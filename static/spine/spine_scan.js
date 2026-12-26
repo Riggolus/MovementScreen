@@ -1,21 +1,27 @@
 /**
  * spine_scan.js
- * Camera screen for the spine baseline: stand, flat hinge, rounded hinge.
+ * Camera screen for anything that follows the back outline: the spine baseline
+ * and the back tests. A session decides what to ask for and when it's finished.
  */
 import { createSpineTracker } from './spine_tracker.js';
 import { createBaselineScan } from './baseline.js';
 import { drawPose } from '../pose/models.js';
 import { say, hush, primeVoice, createGuide } from '../voice.js';
 
-const LABELS = ['Stand tall', 'Flat back', 'Stand up', 'Rounded back'];
+const BASELINE = {
+  create: createBaselineScan,
+  hint: 'Stand side-on with your whole body in view, in fitted clothing. Let your arms hang clear of your back when you bend. Only go as far as is comfortable.',
+};
 
 /**
  * @param {HTMLElement} root
- * @param {{onDone: (baseline) => void, onStop: (message?: string) => void}} handlers
+ * @param {{onDone: (result) => void, onStop: (message?: string) => void}} handlers
+ * @param {{create: () => Object, hint: string, canFinish?: boolean, onStart?: Function, onFrame?: Function}} test
+ *   canFinish adds a Finish button; onStart and onFrame let the caller keep a replay
  * @returns {() => void} stops the scan without calling a handler
  */
-export function startSpineScan(root, { onDone, onStop }, facing = 'user') {
-  let stream = null, raf = 0, stopped = false, tracker = null, restarted = null;
+export function startSpineScan(root, { onDone, onStop }, test = BASELINE, facing = 'user') {
+  let stream = null, raf = 0, stopped = false, tracker = null, restarted = null, wakeLock = null, finishNow = false;
   primeVoice(); // must happen during the tap
 
   root.innerHTML = `
@@ -29,9 +35,10 @@ export function startSpineScan(root, { onDone, onStop }, facing = 'user') {
           <div class="position-progress-wrap"><div class="position-bar"></div></div>
         </div>
       </div>
-      <p class="body-hint">Stand side-on with your whole body in view, in fitted clothing. Let your arms hang clear of your back when you bend. Only go as far as is comfortable.</p>
+      <p class="body-hint">${test.hint}</p>
       <div class="recording-controls">
         <button class="btn-ghost" id="sp-flip"><span>Flip camera</span></button>
+        ${test.canFinish ? '<button class="btn-ghost" id="sp-finish" disabled><span>Finish</span></button>' : ''}
         <button class="btn-ghost" id="sp-cancel"><span>Cancel</span></button>
       </div>
     </div>`;
@@ -47,13 +54,15 @@ export function startSpineScan(root, { onDone, onStop }, facing = 'user') {
     cancelAnimationFrame(raf);
     tracker?.release();
     stream?.getTracks().forEach(t => t.stop());
+    wakeLock?.release().catch(() => {});
     hush();
     restarted?.();
   }
   root.querySelector('#sp-cancel').addEventListener('click', () => { stop(); onStop(); });
+  root.querySelector('#sp-finish')?.addEventListener('click', () => { finishNow = true; });
   root.querySelector('#sp-flip').addEventListener('click', () => {
     stop();
-    restarted = startSpineScan(root, { onDone, onStop }, facing === 'user' ? 'environment' : 'user');
+    restarted = startSpineScan(root, { onDone, onStop }, test, facing === 'user' ? 'environment' : 'user');
   });
 
   (async () => {
@@ -75,9 +84,12 @@ export function startSpineScan(root, { onDone, onStop }, facing = 'user') {
     }
     if (stopped) return;
 
-    const scan = createBaselineScan();
+    // Nobody touches the phone during these, so stop it going to sleep. Not every browser can
+    navigator.wakeLock?.request('screen').then(lock => { if (stopped) lock.release(); else wakeLock = lock; }).catch(() => {});
+
+    const scan = test.create();
     const guide = createGuide();
-    let spokenStep = -1, quietUntil = 0, lastVideoTime = -1, switching = false, logged = false;
+    let spokenStep = -1, quietUntil = 0, lastVideoTime = -1, switching = false, logged = false, started = false;
 
     async function useCpu() {
       switching = true;
@@ -91,7 +103,7 @@ export function startSpineScan(root, { onDone, onStop }, facing = 'user') {
       if (scan.step !== spokenStep) {
         spokenStep = scan.step;
         quietUntil = now + 4500; // let the instruction finish, and give time to move
-        root.querySelector('.spine-step').textContent = LABELS[scan.step];
+        root.querySelector('.spine-step').textContent = scan.label;
         say(scan.instruction);
       }
       const landmarks = tracker.detect(video, now).landmarks?.[0];
@@ -102,7 +114,15 @@ export function startSpineScan(root, { onDone, onStop }, facing = 'user') {
       ctx.clearRect(0, 0, w, h);
       if (frame.reason === 'blank' && tracker.delegate === 'GPU') { useCpu(); return false; }
 
-      const { message, progress, ok, done } = scan.update(frame, now);
+      const { message, progress, ok, done, say: words } = scan.update(frame, now, landmarks, w / h);
+      if (scan.startedAt != null) {
+        if (!started) test.onStart?.({ aspect: w / h, mirrored: facing === 'user' });
+        started = true;
+        if (landmarks) test.onFrame?.(now - scan.startedAt, landmarks);
+        const finish = root.querySelector('#sp-finish');
+        if (finish) finish.disabled = false;
+      }
+      if (words) { say(words); quietUntil = now + 1500; }
       if (landmarks) drawPose(ctx, landmarks, w, h, ok ? 'rgba(16,185,129,.9)' : 'rgba(99,102,241,.85)');
       if (frame.line) {
         ctx.strokeStyle = '#facc15'; ctx.lineWidth = h / 110; ctx.lineJoin = ctx.lineCap = 'round';
@@ -125,11 +145,12 @@ export function startSpineScan(root, { onDone, onStop }, facing = 'user') {
           logged = true;
         }
       }
+      if (finishNow) done = true;
       if (!done) { raf = requestAnimationFrame(loop); return; }
-      const { baseline, problem } = scan.finish(tracker.delegate);
+      const { problem, ...result } = scan.finish(tracker.delegate);
       stop();
       say(problem ? "That didn't work. Come back to the screen." : 'All done. Come back to the screen.');
-      if (problem) onStop(problem); else onDone(baseline);
+      if (problem) onStop(problem); else onDone(result);
     }
     raf = requestAnimationFrame(loop);
   })();

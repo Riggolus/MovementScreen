@@ -36,6 +36,9 @@ const ICONS = {
   lunge:    head(11, 3.2) + '<path d="M11 7v6.2h6V21h2.6"/><path d="M11 13.2 9 19.6l-6 .9"/>',
   overhead: head(12, 6) + '<path d="M6.5 2 8.6 10h6.8l2.1-8"/><path d="M12 10v5.5L9.2 22M12 15.5l2.8 6.5"/>',
   gait:     head(13.2, 3.2) + '<path d="m12.6 7-1 6.4 3.6 3.2.8 5h2.2"/><path d="M11.6 13.4 9.6 18l-4 3"/><path d="m12.6 7.8 2.6 3.4 3 .4M12.5 7.8 9 9.6l-1 3.2"/>',
+  hinge:    head(20, 8.6) + '<path d="M16.8 9.6 7.500 8.800 9 15l-.5 6h3.400"/><path d="m16 10 .3 7"/>',
+  plank:    head(20.300, 9.500) + '<path d="M17 12 2.500 18.500V21"/><path d="M17 12v7.500h4.500"/>',
+  catcow:   head(20.500, 12.500) + '<path d="M17.500 11.500C15 6.500 9 6.500 6.500 11.500V20H2"/><path d="M17.500 11.500V20"/>',
 
   // Camera views
   front: PERSON.head + PERSON.shoulders + PERSON.trunk + PERSON.hips + PERSON.thighs + PERSON.shins + PERSON.feet,

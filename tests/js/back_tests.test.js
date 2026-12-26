@@ -1,0 +1,138 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BACK_TESTS, createSwings, postureOf, toRecord } from '../../static/spine/back_tests.js';
+import { compareRecordings, measurementsOf } from '../../static/analysis/progress.js';
+import { computeGlobalSummary } from '../../static/analysis/movement_summary.js';
+import { statusText } from '../../static/analysis/ratings.js';
+import { readBackup, writeBackup, writeCsv } from '../../static/data/backup.js';
+import { LM } from '../../static/analysis/joint_angles.js';
+import { DEFAULT_THRESHOLDS as D } from '../../static/analysis/thresholds.js';
+
+/** Landmarks from near-side points in picture heights, for a 16:9 picture. */
+const ASPECT = 16 / 9;
+function body(points, near = 'RIGHT') {
+  const lms = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.9 }));
+  for (const [name, [x, y]] of Object.entries(points)) for (const s of ['LEFT', 'RIGHT']) {
+    lms[LM[`${s}_${name}`]] = { x: x / ASPECT, y, z: s === near ? -0.2 : 0.2, visibility: 0.9 };
+  }
+  return lms;
+}
+const rad = d => (d * Math.PI) / 180;
+const standing = lean => {
+  const s = [0.8 + 0.25 * Math.sin(rad(lean)), 0.5 - 0.25 * Math.cos(rad(lean))];
+  return body({ HIP: [0.8, 0.5], SHOULDER: s, KNEE: [0.82, 0.7], ANKLE: [0.8, 0.9], ELBOW: [s[0], s[1] + 0.14], WRIST: [s[0], s[1] + 0.27] });
+};
+const plank = (drop = 0, near) => body({ SHOULDER: [1.2, 0.65], ELBOW: [1.2, 0.8], WRIST: [1.33, 0.81], HIP: [0.95, 0.688 + drop], KNEE: [0.75, 0.718 + drop / 2], ANKLE: [0.55, 0.749] }, near);
+const lying = () => body({ SHOULDER: [1.2, 0.78], ELBOW: [1.25, 0.8], WRIST: [1.33, 0.81], HIP: [0.95, 0.785], KNEE: [0.75, 0.79], ANKLE: [0.55, 0.795] });
+const allFours = () => body({ SHOULDER: [1.0, 0.55], ELBOW: [1.0, 0.68], WRIST: [1.0, 0.81], HIP: [0.75, 0.57], KNEE: [0.74, 0.79], ANKLE: [0.55, 0.8] });
+const curve = total => ({ curve: { total, lower: total * 0.4, upper: total * 0.6 } });
+
+/** Feed a session until it finishes or the time runs out. */
+function play(session, ms, at, step = 66) {
+  const said = [];
+  let last, now = 1000;
+  for (let t = 0; t < ms && !last?.done; t += step) {
+    const { frame, lms } = at(t, session.startedAt === null ? null : now - session.startedAt);
+    last = session.update(frame, now, lms, ASPECT);
+    if (last.say) said.push(last.say);
+    now += step;
+  }
+  return { last, said, result: session.finish() };
+}
+
+test('joint angles read correctly from the side', () => {
+  const p = postureOf(plank(), ASPECT);
+  assert.ok(Math.abs(p.sag) < 1 && p.knee > 178 && p.lean > 75);
+  assert.ok(postureOf(plank(0.05), ASPECT).sag > 10, 'dropped hips are low');
+  assert.ok(postureOf(plank(-0.05), ASPECT).sag < -10, 'raised hips are high');
+  assert.equal(postureOf(plank(0, 'LEFT'), ASPECT).side, 'left');
+  const hidden = plank();
+  hidden[LM.RIGHT_ANKLE].visibility = 0.1;
+  assert.equal(postureOf(hidden, ASPECT), null);
+});
+
+const swing = (t, every = 3000) => (1 - Math.cos((2 * Math.PI * t) / every)) / 2;
+
+test('hinge counts reps, measures the bend and compares with the baseline', () => {
+  const baseline = { flat: { curve: { total: 0, lower: 0, upper: 0 } }, round: { curve: { total: 40, lower: 16, upper: 24 } } };
+  const { last, said, result } = play(BACK_TESTS.hinge.create({ target: 3, baseline }), 30000,
+    (t, t1) => ({ frame: curve(10), lms: standing(t1 === null ? 2 : 2 + 73 * swing(t1)) }));
+  assert.ok(last.done);
+  assert.deepEqual(said, ['one', 'two. One more.', 'three']);
+  assert.equal(result.reps.length, 3);
+  assert.ok(Math.abs(result.metrics.hingeLean - 75) < 2, result.metrics.hingeLean);
+  assert.deepEqual(result.spine.reps, [25, 25, 25]);
+  assert.match(play(BACK_TESTS.hinge.create({ target: 3 }), 5000, () => ({ frame: curve(0), lms: standing(2) })).result.problem, /No hinges/);
+});
+
+test('plank times the hold, sees the hips drop, and ends when they come down', () => {
+  const { last, said, result } = play(BACK_TESTS.plank.create(), 60000, t => ({
+    frame: curve(-5), lms: t < 2000 ? lying() : t < 34000 ? plank(t > 24000 ? 0.05 : 0) : lying() }));
+  assert.ok(last.done);
+  assert.deepEqual(said, ['15 seconds', '30 seconds']);
+  assert.ok(Math.abs(result.metrics.plankHold - 32) < 0.5, result.metrics.plankHold);
+  assert.ok(result.metrics.plankSagChange > 10);
+  assert.equal(result.metrics.plankBackChange, 0);
+});
+
+test('losing sight for a moment does not end a plank, and a short try starts over', () => {
+  const { result } = play(BACK_TESTS.plank.create(), 40000, t => ({
+    frame: curve(0), lms: t > 8000 && t < 10000 ? null : t < 20000 ? plank() : lying() }));
+  assert.ok(Math.abs(result.metrics.plankHold - 20) < 0.5, result.metrics.plankHold);
+  const again = play(BACK_TESTS.plank.create(), 40000, t => ({ frame: curve(0), lms: t < 2000 || (t > 6000 && t < 14000) ? plank() : lying() }));
+  assert.ok(Math.abs(again.result.metrics.plankHold - 8) < 0.5, again.result.metrics.plankHold);
+});
+
+test('waiting for the first picture is not counted as holding', () => {
+  const session = BACK_TESTS.plank.create();
+  session.update(curve(0), 0, plank(), ASPECT);
+  let now = 17000;
+  for (; now < 27000; now += 66) session.update(curve(0), now, plank(), ASPECT);
+  assert.ok(Math.abs(session.finish().metrics.plankHold - 10) < 0.3);
+});
+
+test('cat-cow counts reps whichever way they start', () => {
+  for (const first of [1, -1]) {
+    const { last, said, result } = play(BACK_TESTS.catcow.create({ target: 3 }), 40000, (t, t1) => ({
+      frame: curve(5 + (t1 === null ? 0 : first * 25 * Math.sin((2 * Math.PI * t1) / 5000)) + (t % 3) - 1), lms: allFours() }));
+    assert.ok(last.done);
+    assert.equal(said.length, 3);
+    assert.equal(result.reps.length, 3);
+    assert.ok(Math.abs(result.metrics.catcowRange - 50) < 4, result.metrics.catcowRange);
+    assert.ok(Math.abs(result.metrics.catcowLower - 20) < 3);
+    for (const r of result.reps) assert.ok(r.start < r.bottom && r.bottom < r.end);
+  }
+});
+
+test('a back that hardly moves is measured without inventing reps', () => {
+  const { result } = play(BACK_TESTS.catcow.create({ target: 3 }), 20000, (t, t1) => ({ frame: curve(3 * Math.sin((t1 ?? 0) / 800)), lms: allFours() }));
+  assert.equal(result.reps.length, 0);
+  assert.ok(result.metrics.catcowRange < 8);
+  const swings = createSwings();
+  for (let t = 0; t < 5000; t += 60) swings.update(t, (t % 5) - 2);
+  assert.equal(swings.ends.length, 0);
+  let i = 0;
+  const unseen = play(BACK_TESTS.catcow.create(), 9000, (t, t1) => ({ frame: t1 === null ? curve(0) : { reason: 'arm' }, lms: allFours() }));
+  assert.match(unseen.result.problem, /arm/);
+});
+
+const record = (hold, at) => toRecord('plank', { nearSide: 'left', frameCount: 90, reps: [], metrics: { plankHold: hold, plankSag: 3 } }, { recorded_at: at });
+const older = record(30, '2026-01-01T10:00:00.000Z'), newer = record(45, '2026-01-08T10:00:00.000Z');
+
+test('unrated tests are tracked but never rated', () => {
+  assert.equal(statusText(newer), 'Measured');
+  const { verdict, rows } = compareRecordings(newer, older, D);
+  assert.equal(verdict, 'better');
+  assert.deepEqual(rows.map(r => [r.now, r.limit, r.change]), [['45s', null, 'better'], ['3°', null, 'same']]);
+  assert.ok([...measurementsOf(newer, D).values()].every(m => !m.over));
+  const summary = computeGlobalSummary([newer]);
+  assert.equal(summary.ratedCount, 0);
+  assert.ok(summary.chains.every(c => c.rating === 'not_tested'));
+});
+
+test('unrated tests survive a backup and reach the spreadsheet', () => {
+  const [{ record: back }] = readBackup(writeBackup([{ record: newer, replay: null }], {}).join('')).entries;
+  assert.deepEqual(back.views[0].metrics, newer.views[0].metrics);
+  assert.equal(back.worst_severity, 'measured');
+  assert.match(writeCsv([newer], D), /Time held \(seconds\),Hips away from straight \(degrees\)\r\n.*Measured.*,45,3\r\n$/);
+});

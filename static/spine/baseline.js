@@ -28,13 +28,13 @@ const HOLD_MS = 2000, MIN_FRAMES = 12, STEADY_DEG = 8, LOST_MS = 500;
 const BENT = 35, UPRIGHT = 15, SAME_HEIGHT = 12;
 
 const STEPS = [
-  { key: 'stand', say: 'Stand side-on, tall and still.',
+  { key: 'stand', label: 'Stand tall', say: 'Stand side-on, tall and still.',
     check: lean => (Math.abs(lean) > UPRIGHT ? 'Stand up tall' : null) },
-  { key: 'flat', say: 'Now push your hips back and bend forward with a flat back. Hold it there.',
+  { key: 'flat', label: 'Flat back', say: 'Now push your hips back and bend forward with a flat back. Hold it there.',
     check: lean => (lean < BENT ? 'Bend forward with a flat back' : null) },
-  { key: null, say: 'Good. Stand back up.',
+  { key: null, label: 'Stand up', say: 'Good. Stand back up.',
     check: lean => (lean > UPRIGHT + 5 ? 'Stand back up' : null) },
-  { key: 'round', say: 'Now bend forward to the same height and let your back round. Hold it there.',
+  { key: 'round', label: 'Rounded back', say: 'Now bend forward to the same height and let your back round. Hold it there.',
     check: (lean, flat) => (lean < BENT ? 'Bend forward and round your back'
       : lean < flat.lean - SAME_HEIGHT ? 'Bend a little further' : lean > flat.lean + SAME_HEIGHT ? 'Come up a little' : null) },
 ];
@@ -51,6 +51,7 @@ export function createBaselineScan() {
 
   return {
     get step() { return step; },
+    get label() { return STEPS[step]?.label ?? null; },
     get instruction() { return STEPS[step]?.say ?? null; },
     /**
      * @param {Object} frame - from measureBack()

@@ -38,6 +38,10 @@ import { getBody, createBodyScale, leanAllowance } from './analysis/body_measure
 import { getSpine, measureRounding } from './spine/baseline.js';
 import { createSpineTracker } from './spine/spine_tracker.js';
 import { roundingHtml } from './spine/rounding_card.js';
+import { BACK_TESTS, isBackTest, toRecord } from './spine/back_tests.js';
+import { measuredHtml } from './spine/measured_card.js';
+import { startSpineScan } from './spine/spine_scan.js';
+import { GAIT_ENABLED, isOffered } from './features.js';
 import { createBodyView } from './body/body_view.js';
 
 // ── MediaPipe ────────────────────────────────────────────
@@ -109,6 +113,7 @@ let smoothedAt  = 0;
 let bodyLengths    = null;
 let spine          = null; // { tracker, baseline } while back rounding is being measured
 let spineFrames    = [];
+let stopBackTest   = null; // set while a hinge, plank or cat-cow is being filmed
 let spineProblem   = null; // why it was switched off part way
 let bodyScale      = null;
 let bodyFramesUsed = 0;
@@ -137,6 +142,7 @@ const views = {
   report:     document.getElementById('view-report'),
   settings:   document.getElementById('view-settings'),
   body:       document.getElementById('view-body'),
+  backtest:   document.getElementById('view-backtest'),
   error:      document.getElementById('view-error'),
 };
 const obOverlay = document.getElementById('onboarding-overlay');
@@ -158,6 +164,7 @@ const debugOverlay   = document.getElementById('debug-overlay');
 // ── View helpers ─────────────────────────────────────────
 function showView(name) {
   if (name !== 'body') bodyView.close(); // releases the camera if a scan is running
+  if (name !== 'backtest') { stopBackTest?.(); stopBackTest = null; }
   Object.values(views).forEach(v => v.classList.remove('active'));
   views[name].classList.add('active');
 }
@@ -228,6 +235,39 @@ const SCREEN_INSTRUCTIONS = {
     ],
     camera: 'Set the camera at chest height (~120 cm) so your raised arms stay fully in frame. Anterior view: captures shoulder asymmetry. Lateral view: captures trunk extension and rib flare.',
   },
+  hinge: {
+    title: 'Hip Hinge',
+    desc: 'Stand tall, then push your hips back and bend forward with a flat back and soft knees. Stand up again by driving your hips forward.',
+    cues: [
+      'Stand side-on, with your arms hanging straight down',
+      'Push your hips back as if closing a door behind you',
+      'Keep your back flat and your knees slightly bent',
+      'Only bend as far as is comfortable. Skip this if your back hurts',
+    ],
+    camera: 'Set the camera at hip height, about 2 m away. Wear something fitted so your back can be seen.',
+  },
+  plank: {
+    title: 'Plank',
+    desc: 'Hold yourself up on your forearms or hands with your body in one straight line. The clock starts by itself, and stops when you come down.',
+    cues: [
+      'Lie side-on to the camera, then lift into your plank',
+      'Keep your shoulders, hips and ankles in one line',
+      'Breathe normally. The time is called out every 15 seconds',
+      'Stop when your form goes, or straight away if anything hurts',
+    ],
+    camera: 'Set the phone low, near floor height, about 2 m away. Turning it sideways makes you larger in the picture.',
+  },
+  catcow: {
+    title: 'Cat-Cow',
+    desc: 'On your hands and knees, slowly round your back up as far as you can, then let it sink as far as you can.',
+    cues: [
+      'Hands under your shoulders and knees under your hips, side-on',
+      'Round up: push the floor away and tuck your hips under',
+      'Sink down: let your belly drop and lift your chest',
+      'Pause for a second at each end, and stay within comfort',
+    ],
+    camera: 'Set the phone low, near floor height, about 2 m away and sideways. Wear something fitted so your back can be seen.',
+  },
   gait: {
     title: 'Gait Analysis',
     desc: (side) => `Stand at one end of the frame with your <strong>${side}</strong> leg nearest the camera. Walk at your normal pace past the camera and stop on the other side.`,
@@ -270,6 +310,7 @@ function renderInstructions() {
 // ── Screen / angle / side selectors ──────────────────────
 const angleOptionGroup = document.getElementById('angle-option-group');
 
+document.querySelector('.screen-item[data-screen=gait]').classList.toggle('hidden', !GAIT_ENABLED);
 document.querySelectorAll('.screen-row').forEach(btn => {
   btn.addEventListener('click', () => {
     const isActive = btn.classList.contains('active');
@@ -289,7 +330,7 @@ document.querySelectorAll('.screen-row').forEach(btn => {
 
     currentScreen = btn.dataset.screen;
 
-    const isGait = currentScreen === 'gait';
+    const isGait = currentScreen === 'gait' || isBackTest(currentScreen); // filmed from the side only
     is3D = false;
     if (isGait) {
       currentAngle = 'lateral';
@@ -409,6 +450,7 @@ function checkPosition(lms) {
 document.getElementById('start-btn').addEventListener('click', startRecording);
 
 async function startRecording() {
+  if (isBackTest(currentScreen)) { startBackTest(currentScreen); return; }
   restoreChoices();
   primeVoice();
   const startBtn = document.getElementById('start-btn');
@@ -472,6 +514,63 @@ async function startRecording() {
     drawingUtils = new DrawingUtils(skeletonCtx);
     startSkeletonLoop();
   }
+}
+
+/** Hinge, plank and cat-cow follow the back outline, on their own camera screen. */
+function startBackTest(screen) {
+  const recorder = createReplayRecorder();
+  const { create, hint } = BACK_TESTS[screen];
+  showView('backtest');
+  window.scrollTo(0, 0); // Start is far down the page
+  stopBackTest = startSpineScan(views.backtest, {
+    onStop: message => { stopBackTest = null; showView('setup'); if (message) showToast(message, 'error'); },
+    onDone: measured => {
+      stopBackTest = null;
+      askAboutPain(pain => saveBackTest(screen, measured, recorder.finish(), pain));
+    },
+  }, {
+    hint, canFinish: true,
+    create: () => create({ target: getRepTarget(), baseline: getSpine() }),
+    onStart: info => recorder.startSegment(info),
+    onFrame: (t, landmarks) => recorder.add(t, landmarks),
+  });
+}
+
+async function saveBackTest(screen, measured, replay, pain) {
+  try {
+    const record = toRecord(screen, measured, {
+      pain, pose_model: 'full', scoring_version: SCORING_VERSION, recorded_at: new Date().toISOString(), synced: false, server_id: null,
+    });
+    const id = await saveAssessment(record);
+    await saveReplay(id, replay).catch(() => showToast('Results saved, but there was no room for the replay.', 'error'));
+    const rem = getReminderSettings();
+    if (rem.enabled) saveReminderSettings({ ...rem, lastAssessmentAt: record.recorded_at });
+    renderMeasured(record, replay);
+    showView('results');
+    window.scrollTo(0, 0);
+  } catch (err) { showError(err.message); }
+}
+
+function renderMeasured(data, replay) {
+  views.results.innerHTML = `
+    <div class="results-header">
+      <h1>${data.screen_name}</h1>
+      <p class="results-meta">${repTotal(data) ? `${repTotal(data)} rep${repTotal(data) !== 1 ? 's' : ''} · ` : ''}Lateral view</p>
+      <p class="saved-badge">✓ Saved to your history</p>
+    </div>
+    <div class="results-body">
+      ${painBannerHtml(data.pain)}
+      ${measuredHtml(data, true)}
+      <div data-replay></div>
+      <div class="results-actions">
+        <button class="btn-primary" id="again-btn">New Assessment</button>
+        <button class="btn-ghost" id="history-from-results-btn">${icon('progress', 18)} See progress</button>
+      </div>
+    </div>`;
+  wireReplay(views.results, data, replay);
+  wireSpineSetup();
+  document.getElementById('again-btn').addEventListener('click', resetApp);
+  document.getElementById('history-from-results-btn').addEventListener('click', loadHistory);
 }
 
 /** Back rounding needs a side-view squat and the person's own baseline. */
@@ -946,12 +1045,12 @@ function merge3DResults(phaseResults, screenType) {
 const PAIN_AREAS = ['Foot or ankle', 'Knee', 'Hip', 'Lower back', 'Upper back or neck', 'Shoulder', 'Other'];
 
 /** Pain matters however good the movement looks, so ask before showing results. */
-function askAboutPain() {
+function askAboutPain(then = analyseLocally) {
   say('All done. Come back to the screen for your results.');
   const areas = new Set();
   const finish = reported => {
     showView('processing');
-    analyseLocally({ reported, areas: [...areas] });
+    then({ reported, areas: [...areas] });
   };
   views.pain.innerHTML = `
     <div class="pain-ask">
@@ -1112,6 +1211,14 @@ function wireReplay(container, data, replay) {
   container.querySelectorAll('[data-watch]').forEach(btn => {
     if (player) btn.addEventListener('click', () => player.watch(btn.dataset.watch));
     else btn.remove();
+  });
+}
+
+function wireSpineSetup() {
+  views.results.querySelector('[data-spine-setup]')?.addEventListener('click', () => {
+    bodyView.open();
+    showView('body');
+    bodyView.showSpine();
   });
 }
 
@@ -1280,11 +1387,7 @@ function renderResults(data, replay) {
   views.results.innerHTML = html;
   views.results.scrollTop = 0;
   wireReplay(views.results, data, replay);
-  views.results.querySelector('[data-spine-setup]')?.addEventListener('click', () => {
-    bodyView.open();
-    showView('body');
-    bodyView.showSpine();
-  });
+  wireSpineSetup();
   wireDisputeButtons(views.results, data.findings.map(f => f.name), () => {
     // Refresh adaptive banner
     const banner = document.getElementById('adaptive-banner');
@@ -1338,7 +1441,7 @@ async function loadHistory() {
 
   try {
     const assessments = await getAssessments(200);
-    const summary = computeGlobalSummary(assessments.map(applyDisabledFindings));
+    const summary = computeGlobalSummary(assessments.filter(isOffered).map(applyDisabledFindings));
 
     renderHistory(assessments, summary);
 
@@ -1391,7 +1494,7 @@ function renderHistory(assessments, summary) {
             <div class="summary-score-meta">
               <span class="summary-score-label">${summary.activeChainCount
                 ? `${summary.activeChainCount} area${summary.activeChainCount !== 1 ? 's' : ''} to work on`
-                : 'Tested areas within normal limits'}</span>
+                : summary.ratedCount ? 'Tested areas within normal limits' : 'No rated tests yet'}</span>
               ${summary.painCount ? `<span class="summary-score-sublabel">Pain reported in ${summary.painCount} of ${summary.testCount} test${summary.testCount !== 1 ? 's' : ''}</span>` : ''}
             </div>
           </div>
@@ -1461,7 +1564,7 @@ function renderHistory(assessments, summary) {
   `;
 
   views.history.innerHTML = html;
-  renderByTest(document.getElementById('prog-tab-tests'), assessments.map(applyDisabledFindings), getThresholds());
+  renderByTest(document.getElementById('prog-tab-tests'), assessments.filter(isOffered).map(applyDisabledFindings), getThresholds());
 
   // Tab switching
   views.history.querySelectorAll('[data-prog-tab]').forEach(btn => {
@@ -1525,7 +1628,10 @@ async function toggleAssessmentDetail(id) {
     }
     const displayData = applyDisabledFindings(data);
     let inner = `${painBannerHtml(data.pain)}<div data-replay></div>${replay ? '' : '<p class="test-note">No replay: this was recorded before replays were added.</p>'}${oneOffHtml(displayData)}`;
-    if (displayData.findings.length === 0) {
+    const measured = displayData.worst_severity === 'measured';
+    if (measured) {
+      inner += measuredHtml(displayData);
+    } else if (displayData.findings.length === 0) {
       inner += `<div class="no-findings" style="margin-top:10px"><p>${displayData.not_assessable_reason ?? 'All measurements within normal limits.'}</p></div>`;
     } else {
       inner += confidenceNote(displayData);
@@ -1546,7 +1652,7 @@ async function toggleAssessmentDetail(id) {
         `;
       }
     }
-    if (displayData.worst_severity !== 'not_assessable') inner += roundingHtml(displayData) + missedFindingsPanelHtml(displayData.findings.map(f => f.name), data.recorded_at);
+    if (!measured && displayData.worst_severity !== 'not_assessable') inner += roundingHtml(displayData) + missedFindingsPanelHtml(displayData.findings.map(f => f.name), data.recorded_at);
     inner += `
       <div style="padding:10px 0 4px">
         <button class="btn-ghost report-btn-history" style="font-size:13px;display:flex;align-items:center;gap:6px" data-assessment-id="${id}">
@@ -1766,7 +1872,7 @@ const DIRECT_CALIB_GROUPS = [
     keys: ['gait_tibial_mild',       'gait_tibial_moderate',       'gait_tibial_severe' ] },
 ];
 
-const THRESH_FILTER_LABELS = { all: 'All', squat: 'Squat', lunge: 'Split Squat', overhead: 'Overhead', gait: 'Gait' };
+const THRESH_FILTER_LABELS = { all: 'All', squat: 'Squat', lunge: 'Split Squat', overhead: 'Overhead', ...(GAIT_ENABLED && { gait: 'Gait' }) };
 const THRESH_VIEW_LABELS   = { all: 'All', anterior: 'Anterior', lateral: 'Lateral' };
 
 /**
@@ -1785,7 +1891,7 @@ function renderThresholdSliders(container, userMeans = {}, activeFilter = 'all',
 
   // Filter by test
   const byTest = activeFilter === 'all'
-    ? DIRECT_CALIB_GROUPS
+    ? DIRECT_CALIB_GROUPS.filter(g => g.tests.some(t => t in THRESH_FILTER_LABELS))
     : DIRECT_CALIB_GROUPS.filter(g => g.tests.includes(activeFilter));
 
   // Determine which views are present for this test selection
@@ -2423,6 +2529,7 @@ function getRecommendationInfo(findingName) {
 
 function generateSummary(data) {
   if (data.worst_severity === 'not_assessable') return data.not_assessable_reason;
+  if (data.worst_severity === 'measured') return `Your ${data.screen_name.toLowerCase()} was measured but not rated. This test is experimental.`;
 
   const count = data.findings.length;
   const screenName = data.screen_name || 'movement screen';
@@ -2503,7 +2610,8 @@ function renderReport(data, source) {
     }
   }
 
-  if (data.worst_severity !== 'not_assessable') html += roundingHtml(data);
+  if (data.worst_severity === 'measured') html += measuredHtml(data);
+  else if (data.worst_severity !== 'not_assessable') html += roundingHtml(data);
 
   // Stats table
   if (data.stats && data.stats.length > 0) {
@@ -3095,7 +3203,7 @@ function wireMissedPanel(container, currentFindingNames, onSuggestChange, onAppl
 /** Filter a result object's findings by the current disabled set, recomputing worstSeverity. */
 function applyDisabledFindings(result) {
   const disabled = getDisabledFindings();
-  if (disabled.size === 0 || result.worst_severity === 'not_assessable') return result;
+  if (disabled.size === 0 || ['not_assessable', 'measured'].includes(result.worst_severity)) return result;
   const isOn = f => !FINDING_CATEGORIES.some(cat => disabled.has(cat.key) && f.name.includes(cat.match));
   const filtered = result.findings.filter(isOn);
   return { ...result, findings: filtered, one_off: result.one_off?.filter(isOn), worst_severity: worstRating(filtered), has_findings: filtered.length > 0 };
@@ -3117,9 +3225,9 @@ const TUTORIAL_SLIDES = [
   },
   {
     title: 'Perform the movement',
-    body: 'Select an assessment, then perform 3–5 slow, controlled reps. Tap Stop when finished — your results appear instantly on-device.',
+    body: 'Select an assessment, then perform slow, controlled reps. Recording stops by itself after your last rep, and your results appear instantly on-device.',
     scene: TUTORIAL_SCENES.allMovements,
-    sceneText: 'A squat, a split squat, an overhead reach and a walk',
+    sceneText: GAIT_ENABLED ? 'A squat, a split squat, an overhead reach and a walk' : 'A squat, a split squat and an overhead reach',
   },
   {
     title: 'Your data stays private',
@@ -3367,7 +3475,7 @@ function loadSettings(activeTab = 'profile') {
   // Build findings tab HTML grouped by category
   const groups = [...new Set(FINDING_CATEGORIES.map(c => c.group))];
   const findingsHtml = groups.map(group => {
-    const cats = FINDING_CATEGORIES.filter(c => c.group === group);
+    const cats = FINDING_CATEGORIES.filter(c => c.group === group && (GAIT_ENABLED || c.key !== 'gait'));
     const rows = cats.map(cat => {
       const isEnabled = !disabled.has(cat.key);
       return `
@@ -3497,7 +3605,7 @@ function loadSettings(activeTab = 'profile') {
           <label class="settings-select-row">
             <span class="settings-toggle-label">
               <span>Stop after</span>
-              <span class="settings-toggle-desc">Multi-view uses up to 3 reps per view. Gait stops when you walk out of view.</span>
+              <span class="settings-toggle-desc">Multi-view uses up to 3 reps per view.${GAIT_ENABLED ? ' Gait stops when you walk out of view.' : ''}</span>
             </span>
             <select id="s-reps">${[[3, '3 reps'], [5, '5 reps'], [8, '8 reps'], [0, 'I stop it']].map(([v, l]) => `<option value="${v}" ${getRepTarget() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
           </label>
@@ -3507,7 +3615,7 @@ function loadSettings(activeTab = 'profile') {
           <label class="settings-toggle-row">
             <span class="settings-toggle-label">
               <span>High accuracy</span>
-              <span class="settings-toggle-desc">Tracks joints more precisely but runs slower. Downloads about 30 MB once. Gait always uses standard.</span>
+              <span class="settings-toggle-desc">Tracks joints more precisely but runs slower. Downloads about 30 MB once.${GAIT_ENABLED ? ' Gait always uses standard.' : ''}</span>
             </span>
             <input type="checkbox" id="s-heavy-model" class="settings-toggle" ${getPoseModel() === 'heavy' ? 'checked' : ''} />
           </label>

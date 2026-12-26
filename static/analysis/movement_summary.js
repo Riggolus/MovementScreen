@@ -9,6 +9,7 @@
 
 import { RATING_ORDER, worstRating } from './ratings.js';
 import { latestPerTest } from './progress.js';
+import { GAIT_ENABLED } from '../features.js';
 
 // ---------------------------------------------------------------------------
 // Movement chain definitions
@@ -141,7 +142,8 @@ export function computeGlobalSummary(assessments) {
   }
 
   // Evaluate each chain
-  const chains = MOVEMENT_CHAINS.map(chain => {
+  const offered = MOVEMENT_CHAINS.filter(c => GAIT_ENABLED || c.id !== 'gait_pattern');
+  const chains = offered.map(chain => {
     const matched = allFindings.filter(f =>
       chain.patterns.some(p => f.name.includes(p)),
     );
@@ -174,6 +176,7 @@ export function computeGlobalSummary(assessments) {
 
   return {
     testCount: assessments.length,
+    ratedCount: assessments.filter(a => a.worst_severity !== 'measured').length,
     activeChainCount: activeChains.length,
     painCount: assessments.filter(a => a.pain?.reported).length,
     dateRange: { from: earliest, to: latest },

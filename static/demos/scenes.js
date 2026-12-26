@@ -7,6 +7,7 @@
  * that moment, `still` is the most useful single frame, and units are roughly
  * centimetres with the floor at y = 0 and up negative.
  */
+import { GAIT_ENABLED } from '../features.js';
 
 const LIMB = { shin: 42, thigh: 43, torso: 50, upperArm: 29, forearm: 25 };
 const ANKLE_Y = -6;
@@ -85,6 +86,28 @@ export function overheadSide(k) {
   return { ...sideBody(hip, 1, mix(4, 177, k), mix(10, 2, k)), nearLeg: leg, farLeg: leg };
 }
 
+export function hingeSide(k) {
+  const hip = [mix(0, -20, k), mix(STAND_HIP_Y, -84, k)];
+  const leg = sideLeg(hip, [0, ANKLE_Y]);
+  return { ...sideBody(hip, mix(2, 72, k), mix(4, -4, k), mix(10, 4, k)), nearLeg: leg, farLeg: leg };
+}
+
+export function plankSide() {
+  const ankle = [-81, -11], shoulder = [52, -34];
+  const leg = [mix2(ankle, shoulder, 0.63), mix2(ankle, shoulder, 0.31), ankle, [-77, 0]];
+  const arm = [shoulder, [54, -5], [78, -3]];
+  return { trunk: [leg[0], shoulder], head: [shoulder[0] + 19, shoulder[1] - 6], nearArm: arm, farArm: arm, nearLeg: leg, farLeg: leg };
+}
+
+/** k: 0 = back sunk down (cow), 1 = back rounded up (cat) */
+export function catCowSide(k) {
+  const hip = [-26, -46], shoulder = [24, -54], bow = mix(16, -30, k);
+  const middle = [mix(hip[0], shoulder[0], 0.5), mix(hip[1], shoulder[1], 0.5) + bow];
+  const trunk = Array.from({ length: 13 }, (_, i) => mix2(mix2(hip, middle, i / 12), mix2(middle, shoulder, i / 12), i / 12));
+  const leg = [hip, [-28, -3], [-69, -4], [-80, 0]], arm = [shoulder, [25, -26], [24, 0]];
+  return { trunk, head: [mix(43, 38, k), mix(-65, -40, k)], nearArm: arm, farArm: arm, nearLeg: leg, farLeg: leg };
+}
+
 const STEP = 25; // how far each foot lands in front of the hips
 export const GAIT = { cycle: 1.25, stance: 0.6, travel: (2 * STEP) / 0.6 };
 
@@ -158,7 +181,7 @@ function rep(t) {
 }
 const REP_BOTTOM = 1.9;
 
-const NAME = { squat: 'squat', lunge: 'split squat', overhead: 'overhead reach', gait: 'walk' };
+const NAME = { squat: 'squat', lunge: 'split squat', overhead: 'overhead reach', gait: 'walk', hinge: 'hip hinge', plank: 'plank', catcow: 'cat-cow' };
 const opposite = side => (side === 'left' ? 'right' : 'left');
 
 /** Someone with their left side to the camera faces the left of the picture. */
@@ -179,6 +202,12 @@ function repScene(screen, view, nearSide, leadSide) {
     draw: t => floor() + (front ? drawPose(pose(rep(t))) : facing(nearSide, drawPose(pose(rep(t))))),
   };
 }
+
+const FLOOR_SCENES = {
+  hinge:  { duration: REP, still: REP_BOTTOM, label: () => 'Bend at your hips, back flat', draw: t => floor() + drawPose(hingeSide(rep(t))) },
+  plank:  { duration: 4, still: 2, label: () => 'Hold one straight line', draw: () => floor() + drawPose(plankSide()) },
+  catcow: { duration: REP * 1.4, still: REP_BOTTOM * 1.4, label: t => (rep(t / 1.4) > 0.5 ? 'Round your back up' : 'Let your back sink'), draw: t => floor() + drawPose(catCowSide(rep(t / 1.4))) },
+};
 
 function gaitScene(nearSide) {
   const cycles = 4;
@@ -216,6 +245,7 @@ const titled = (title, scene) => ({ ...scene, label: () => title });
 
 /** Demo for the movement, camera view and side chosen on the home screen. */
 export function movementScene(screen, { view = 'anterior', nearSide = 'left', leadSide = 'left' } = {}) {
+  if (FLOOR_SCENES[screen]) return FLOOR_SCENES[screen];
   if (screen === 'gait') return gaitScene(nearSide);
   if (view !== '3d') return repScene(screen, view, nearSide, leadSide);
   // Same order as the multi-view recording
@@ -268,7 +298,7 @@ const allMovements = sequence([
   titled('Squat',          repScene('squat', 'lateral', 'right', 'right')),
   titled('Split squat',    repScene('lunge', 'lateral', 'right', 'right')),
   titled('Overhead reach', repScene('overhead', 'anterior', null, null)),
-  titled('Walk',           gaitScene('right')),
+  ...(GAIT_ENABLED ? [titled('Walk', gaitScene('right'))] : []),
 ]);
 
 export const TUTORIAL_SCENES = { placePhone, stepBack, allMovements };

@@ -1,3 +1,4 @@
+import { GAIT_ENABLED } from '../../static/features.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -91,7 +92,8 @@ test('overview separates normal from never tested, and counts side bending', () 
   const rating = id => s.chains.find(c => c.id === id).rating;
   assert.equal(rating('trunk_control'), 'mild');
   assert.equal(rating('ankle_foot'), 'none');
-  assert.equal(rating('gait_pattern'), 'not_tested');
+  assert.equal(rating('shoulder_thoracic'), 'not_tested');
+  assert.equal(s.chains.some(c => c.id === 'gait_pattern'), GAIT_ENABLED);
   assert.equal(s.painCount, 1);
   assert.equal(computeGlobalSummary([]), null);
 });

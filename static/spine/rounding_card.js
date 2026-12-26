@@ -27,11 +27,11 @@ function viewHtml(view, showLabel) {
 export function roundingHtml(data, invite = false) {
   const views = (data.views ?? []).filter(v => v.spine);
   if (views.length === 0) {
-    const could = data.screen_type === 'squat' && data.camera_angle !== 'anterior';
+    const could = ['squat', 'hinge'].includes(data.screen_type) && data.camera_angle !== 'anterior';
     return invite && could ? `
       <div class="round-card">
         <h2>Back rounding</h2>
-        <p>Record your spine baseline once, and side-view squats will also show how much your back rounds.</p>
+        <p>Record your spine baseline once, and side-view squats and hip hinges will also show how much your back rounds.</p>
         <button type="button" class="watch-btn" data-spine-setup>Set up spine baseline</button>
       </div>` : '';
   }

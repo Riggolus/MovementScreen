@@ -48,6 +48,7 @@ test('every demo loops smoothly and draws valid shapes', () => {
       }
     }
   }
+  scenes.push(...['hinge', 'plank', 'catcow'].map(k => S.movementScene(k)));
   for (const s of scenes) {
     for (const k of [0, 0.25, 0.5, 0.75, 0.999]) {
       assert.doesNotMatch(s.draw(k * s.duration), /NaN|undefined|null/);

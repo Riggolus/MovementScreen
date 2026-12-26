@@ -16,6 +16,7 @@ export const RATING_LABEL = Object.freeze({
   moderate:       'Moderate',
   severe:         'Severe',
   not_assessable: 'Not assessable',
+  measured:       'Measured',
   not_tested:     'Not tested',
 });
 
@@ -25,6 +26,7 @@ export const RATING_COLOR = Object.freeze({
   moderate:       'var(--sev-moderate)',
   severe:         'var(--sev-severe)',
   not_assessable: 'var(--sev-unknown)',
+  measured:       'var(--sev-unknown)',
   not_tested:     'var(--sev-unknown)',
 });
 
@@ -45,7 +47,7 @@ export function countRatings(findings) {
 
 /** One-line status for an assessment. */
 export function statusText(a) {
-  if (a.worst_severity === 'not_assessable') return RATING_LABEL.not_assessable;
+  if (['not_assessable', 'measured'].includes(a.worst_severity)) return RATING_LABEL[a.worst_severity];
   return countRatings(a.findings) || RATING_LABEL.none;
 }
 
@@ -86,6 +88,8 @@ const METRIC_FORMAT = {
   'head offset (torso lengths)':        v => `${percent(v)} of torso length`,
   'heel rise (tibia-normalised)':       v => `${percent(v)} of shin length`,
   'asymmetry ratio':                    v => `${percent(v)} side-to-side difference`,
+  'share of own range':                 percent,
+  'seconds':                            v => `${Math.round(v)}s`,
   'max depth ratio':                    v => `${percent(v)} of full depth`,
 };
 

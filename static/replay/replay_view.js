@@ -32,7 +32,8 @@ function boundsOf(segment) {
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
   }
-  return x0 < x1 && y0 < y1 ? { x0, x1, y0: y0 - 0.15 * (y1 - y0), y1 } : { x0: 0, x1: segment.aspect, y0: 0, y1: 1 };
+  const side = 0.1 * Math.max(x1 - x0, y1 - y0); // room for the head when lying or on all fours
+  return x0 < x1 && y0 < y1 ? { x0: x0 - side, x1: x1 + side, y0: y0 - 0.15 * (y1 - y0), y1 } : { x0: 0, x1: segment.aspect, y0: 0, y1: 1 };
 }
 
 /**
@@ -48,7 +49,7 @@ export function mountReplay(root, data, replay) {
 
   // Chips reflect only findings still shown to the user
   const shown = new Set([...data.findings, ...(data.one_off ?? [])].map(f => f.name.split(' · ')[0]));
-  const ratingOf = rep => worstRating(rep.findings.filter(f => shown.has(f.name)));
+  const ratingOf = rep => (data.worst_severity === 'measured' ? 'measured' : worstRating(rep.findings.filter(f => shown.has(f.name))));
 
   root.className = 'replay';
   root.innerHTML = `

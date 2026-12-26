@@ -241,7 +241,7 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
       if (message) showToast(message, type);
     };
     stopSpine = startSpineScan(root, {
-      onDone: baseline => { saveSpine(baseline); back('Spine baseline saved'); },
+      onDone: ({ baseline }) => { saveSpine(baseline); back('Spine baseline saved'); },
       onStop: message => back(message, 'error'),
     });
   }

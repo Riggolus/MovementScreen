@@ -11,7 +11,7 @@ test('every icon the app asks for exists', () => {
     ...[...read('app.js').matchAll(/\bicon\('(\w+)'/g)].map(m => m[1]),
     ...[...read('index.html').matchAll(/data-icon="(\w+)"/g)].map(m => m[1]),
     ...MOVEMENT_CHAINS.map(c => c.id),
-    'squat', 'lunge', 'overhead', 'gait', 'improving', 'stable', 'declining',
+    'squat', 'lunge', 'overhead', 'gait', 'hinge', 'plank', 'catcow', 'improving', 'stable', 'declining',
   ];
   assert.ok(used.length > 30);
   assert.deepEqual(used.filter(n => !ICON_NAMES.includes(n)), []);

@@ -12,6 +12,7 @@ import { LM } from '../analysis/joint_angles.js';
 const FROM = 0.15, TO = 0.95, POINTS = 33; // skips the hip joint and the neck
 const MAX_DEPTH = 0.6;                     // torso lengths
 const SIDE_ON = 0.42;                      // same limit as the app's camera check
+const LEVEL = Math.sin(50 / 57.3);         // trunk leaning more than 50 degrees
 const DEGREES = 180 / Math.PI;
 
 export const REASONS = {
@@ -74,8 +75,10 @@ export function measureBack(mask, landmarks) {
   const toes = px(LM.LEFT_FOOT_INDEX).x + px(LM.RIGHT_FOOT_INDEX).x - px(LM.LEFT_HEEL).x - px(LM.RIGHT_HEEL).x;
   // Feet turned to the camera say little, so then go by the nose
   const nose = px(LM.NOSE).x - middle(px(LM.LEFT_EAR), px(LM.RIGHT_EAR)).x;
-  const facing = (Math.abs(toes) > torso * 0.15 ? toes : nose) >= 0 ? 1 : -1; // 1 = facing the right of the picture
   const up = { x: (shoulder.x - hip.x) / torso, y: (shoulder.y - hip.y) / torso };
+  // Bent well forward or on the floor, the back is simply the upper side. Toes point backwards when kneeling
+  const level = Math.abs(up.x) > LEVEL;
+  const facing = (level ? up.x : Math.abs(toes) > torso * 0.15 ? toes : nose) >= 0 ? 1 : -1; // 1 = facing the right of the picture
   const back = { x: up.y * facing, y: -up.x * facing };
 
   // Nothing at all along the torso means the outline is missing, not just unclear

@@ -1705,3 +1705,15 @@ body {
 .round-track i { display: block; height: 100%; background: #257de0; border-radius: 4px; }
 .round-reps { margin-top: 6px; }
 .round-note { font-size: 13px; margin-top: 8px; }
+.measured > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.measured dt { color: var(--text); }
+.measured dt small { display: block; font-size: 12px; color: var(--text-2); }
+.measured dd { font-weight: 700; color: var(--text); text-align: right; white-space: nowrap; }
+.screen-accordion .section-title .round-tag { text-transform: none; letter-spacing: 0; }
+/* On the floor the person is low in the picture, so the text goes above them */
+#view-backtest .body-scan-guide { top: 0; bottom: auto; padding: 16px 20px 32px; gap: 8px; background: linear-gradient(rgba(0,0,0,.75), transparent); }
+@media (orientation: landscape) and (max-height: 500px) {
+  #view-backtest .camera-wrap { margin-top: 8px; }
+  #view-backtest .body-scan-guide { flex-direction: row; justify-content: center; gap: 16px; padding: 10px 16px 20px; }
+  #view-backtest .position-message { font-size: 20px; }
+}

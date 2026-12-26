@@ -72,12 +72,43 @@
             <span class="screen-row-chevron" data-icon="chevronRight" data-size="16"></span>
           </button>
         </div>
-        <div class="screen-item" data-screen="gait">
+        <div class="screen-item hidden" data-screen="gait">
           <button class="screen-row" data-screen="gait">
             <span class="screen-row-icon" data-icon="gait" data-size="32"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Gait</span>
               <span class="screen-row-desc">Walk-past lateral gait screen</span>
+            </div>
+            <span class="screen-row-chevron" data-icon="chevronRight" data-size="16"></span>
+          </button>
+        </div>
+        <h2 class="section-title">Back and core <span class="round-tag">Experimental</span></h2>
+        <div class="screen-item" data-screen="hinge">
+          <button class="screen-row" data-screen="hinge">
+            <span class="screen-row-icon" data-icon="hinge" data-size="32"></span>
+            <div class="screen-row-info">
+              <span class="screen-row-name">Hip Hinge</span>
+              <span class="screen-row-desc">Bending with a flat back</span>
+            </div>
+            <span class="screen-row-chevron" data-icon="chevronRight" data-size="16"></span>
+          </button>
+        </div>
+        <div class="screen-item" data-screen="plank">
+          <button class="screen-row" data-screen="plank">
+            <span class="screen-row-icon" data-icon="plank" data-size="32"></span>
+            <div class="screen-row-info">
+              <span class="screen-row-name">Plank</span>
+              <span class="screen-row-desc">How long and how level you hold</span>
+            </div>
+            <span class="screen-row-chevron" data-icon="chevronRight" data-size="16"></span>
+          </button>
+        </div>
+        <div class="screen-item" data-screen="catcow">
+          <button class="screen-row" data-screen="catcow">
+            <span class="screen-row-icon" data-icon="catcow" data-size="32"></span>
+            <div class="screen-row-info">
+              <span class="screen-row-name">Cat-Cow</span>
+              <span class="screen-row-desc">How far your back rounds and arches</span>
             </div>
             <span class="screen-row-chevron" data-icon="chevronRight" data-size="16"></span>
           </button>
@@ -194,6 +225,7 @@
     <div id="view-history" class="view"></div>
 
     <!-- ── VIEW: PAIN CHECK ─────────────────────────────── -->
+    <div id="view-backtest" class="view"></div>
     <div id="view-pain" class="view"></div>
 
     <!-- ── VIEW: REPORT ─────────────────────────────────── -->
@@ -217,7 +249,7 @@
 
   </main>
 
-  <div style="position:fixed;bottom:6px;right:10px;font-size:11px;color:#555;pointer-events:none;z-index:9999">v65</div>
+  <div style="position:fixed;bottom:6px;right:10px;font-size:11px;color:#555;pointer-events:none;z-index:9999">v66</div>
 
   <script type="module" src="/static/app.js"></script>
   <script>

@@ -25,7 +25,7 @@ function person({ bend = 0, lean = 0, facing = 1, wide = 0, arm = 'front', blank
   for (const j of [LM.LEFT_ELBOW, LM.RIGHT_ELBOW, LM.LEFT_WRIST, LM.RIGHT_WRIST]) lms[j] = at(0.5, arm === 'front' ? -0.4 : 0.2);
   for (const s of ['LEFT', 'RIGHT']) {
     lms[LM[`${s}_HEEL`]] = { x: 0.5, y: 0.95 };
-    lms[LM[`${s}_FOOT_INDEX`]] = { x: 0.5 + (feet ? 0.08 * facing : 0), y: 0.95 };
+    lms[LM[`${s}_FOOT_INDEX`]] = { x: 0.5 + 0.08 * facing * Number(feet), y: 0.95 };
   }
   lms[LM.NOSE] = { x: 0.5 + 0.05 * facing, y: 0.2 };
   if (blank) data.fill(0);
@@ -41,6 +41,8 @@ test('measures a known curve, whichever way the person faces or leans', () => {
     near(person({ lean, facing }).lean, lean, 0.5);
   }
   for (const facing of [1, -1]) near(person({ bend: 50, facing, feet: false }).curve.total, 30, 2);
+  // Kneeling, the toes point backwards
+  for (const facing of [1, -1]) near(person({ bend: 50, lean: 85, facing, feet: -1 }).curve.total, 30, 2);
   assert.ok(person({ bend: -30 }).curve.total < -15, 'hollow is negative');
 });
 

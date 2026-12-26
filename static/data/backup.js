@@ -65,8 +65,8 @@ function cleanSetting(text) {
   try { return JSON.stringify(clean(JSON.parse(text))); } catch { return cleanText(text); }
 }
 
-const SCREENS = ['squat', 'lunge', 'overhead', 'gait'];
-const SEVERITIES = ['none', 'mild', 'moderate', 'severe', 'not_assessable', 'A', 'B', 'C', 'D', 'E', 'F'];
+const SCREENS = ['squat', 'lunge', 'overhead', 'gait', 'hinge', 'plank', 'catcow'];
+const SEVERITIES = ['none', 'mild', 'moderate', 'severe', 'not_assessable', 'measured', 'A', 'B', 'C', 'D', 'E', 'F'];
 const list = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
 const named = v => list(v).filter(x => typeof x.name === 'string');
 const numbers = v => Object.fromEntries(Object.entries(v ?? {}).filter(([, n]) => Number.isFinite(n)));
@@ -147,20 +147,14 @@ const findingText = f => [`${f.name}: ${RATING_LABEL[f.severity].toLowerCase()}`
 /** One row per recording, newest first, with a column for every measurement. */
 export function writeCsv(assessments, thresholds) {
   const rows = assessments.map(a => ({ a, values: [...measurementsOf(a, thresholds).values()] }));
-  const heading = m => `${m.label} (${m.unit.includes('(deg)') ? 'degrees' : '%'})`;
-  for (const { a, values } of rows) {
-    for (const v of a.views ?? []) {
-      if (!Number.isFinite(v.spine?.total)) continue;
-      const label = `Back rounding, experimental${a.views.length > 1 ? ` (${v.label.toLowerCase()})` : ''}`;
-      values.push({ label, unit: 'percent of own range', value: v.spine.total / 100 });
-    }
-  }
+  const whole = m => m.unit.includes('(deg)') || m.unit === 'seconds';
+  const heading = m => `${m.label} (${m.unit === 'seconds' ? 'seconds' : whole(m) ? 'degrees' : '%'})`;
   const measures = [...new Set(rows.flatMap(r => r.values.map(heading)))];
   const pad = n => String(n).padStart(2, '0');
   const lines = [['Date', 'Time', 'Test', 'Result', 'Pain', 'Reps', 'Findings', ...measures]];
   for (const { a, values } of rows) {
     const d = new Date(a.recorded_at);
-    const byHeading = new Map(values.map(m => [heading(m), Math.round(m.value * (m.unit.includes('(deg)') ? 1 : 100) * 10) / 10]));
+    const byHeading = new Map(values.map(m => [heading(m), Math.round(m.value * (whole(m) ? 1 : 100) * 10) / 10]));
     lines.push([
       `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, `${pad(d.getHours())}:${pad(d.getMinutes())}`,
       testLabel(a), RATING_LABEL[a.worst_severity],

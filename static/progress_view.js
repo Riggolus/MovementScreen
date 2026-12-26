@@ -11,9 +11,10 @@ const VERDICT = {
   worse:  ['declining', 'Worse than last time'],
   mixed:  ['compare',   'Some better, some worse than last time'],
   same:   ['stable',    'About the same as last time'],
+  changed: ['compare',  'Changed since last time'],
   ok:     ['check',     'Within limits, like last time'],
 };
-const CHANGE = { better: ['improving', 'Better'], worse: ['declining', 'Worse'], same: ['stable', 'Same'] };
+const CHANGE = { better: ['improving', 'Better'], worse: ['declining', 'Worse'], same: ['stable', 'Same'], changed: ['compare', 'Changed'] };
 const day = (iso, withTime) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', ...(withTime && { hour: '2-digit', minute: '2-digit' }) });
 const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -30,8 +31,8 @@ function changeHtml(sessions, thresholds) {
   return `
     <p class="test-verdict">${icon(name, 18)} ${words}</p>
     ${rows.length ? `<table class="test-changes">
-      <thead><tr><th scope="col">Outside the limit</th><th scope="col">${when(usable[1])}</th><th scope="col">${when(usable[0])}</th><th scope="col">Change</th></tr></thead>
-      <tbody>${rows.map(r => `<tr><th scope="row">${r.label}<small>Limit ${r.limit}</small></th><td>${r.before}</td><td>${r.now}</td><td><span class="test-change">${icon(CHANGE[r.change][0], 14)} ${CHANGE[r.change][1]}</span></td></tr>`).join('')}</tbody>
+      <thead><tr><th scope="col">${rows.some(r => r.limit === null) ? 'Measurement' : 'Outside the limit'}</th><th scope="col">${when(usable[1])}</th><th scope="col">${when(usable[0])}</th><th scope="col">Change</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><th scope="row">${r.label}${r.limit === null ? '' : `<small>Limit ${r.limit}</small>`}</th><td>${r.before}</td><td>${r.now}</td><td><span class="test-change">${icon(CHANGE[r.change][0], 14)} ${CHANGE[r.change][1]}</span></td></tr>`).join('')}</tbody>
     </table>` : ''}`;
 }
 
@@ -45,13 +46,13 @@ function drawChart(root, points, key) {
   const data = points.filter(p => p.values.has(key)).map(p => ({ at: p.at, m: p.values.get(key) }));
   const latest = data.at(-1).m;
   const W = root.clientWidth || 300, H = 170, pad = { l: 44, r: 20, t: 22, b: 26 };
-  const all = [...data.map(d => d.m.value), ...data.map(d => d.m.limit)];
+  const all = [...data.map(d => d.m.value), ...data.map(d => d.m.limit).filter(v => v !== null)];
   const room = (Math.max(...all) - Math.min(...all)) * 0.15 || 1;
   const lo = Math.min(...all) - room, hi = Math.max(...all) + room;
   // Recordings are evenly spaced: several in one day would overlap on a time axis
   const x = i => (data.length === 1 ? (pad.l + W - pad.r) / 2 : pad.l + (i / (data.length - 1)) * (W - pad.l - pad.r));
   const y = v => pad.t + ((hi - v) / (hi - lo)) * (H - pad.t - pad.b);
-  const limitY = y(latest.limit);
+  const limitY = latest.limit === null ? null : y(latest.limit);
   const ends = [Math.min(...data.map(d => d.m.value)), Math.max(...data.map(d => d.m.value))]
     .filter((v, i, a) => i === 0 || Math.abs(y(v) - y(a[0])) > 14);
 
@@ -59,8 +60,8 @@ function drawChart(root, points, key) {
     <p class="chart-readout" role="status"></p>
     <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="${latest.label} over ${data.length} recordings">
       ${ends.map(v => `<line class="c-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text class="c-text" x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end">${shortValue(latest, v)}</text>`).join('')}
-      <line class="c-limit" x1="${pad.l}" x2="${W - pad.r}" y1="${limitY}" y2="${limitY}"/>
-      <text class="c-text" x="${W - pad.r}" y="${limitY + (latest.lowerIsWorse ? 14 : -6)}" text-anchor="end">${latest.lowerIsWorse ? 'Minimum' : 'Limit'} ${shortValue(latest, latest.limit)}</text>
+      ${limitY === null ? '' : `<line class="c-limit" x1="${pad.l}" x2="${W - pad.r}" y1="${limitY}" y2="${limitY}"/>
+      <text class="c-text" x="${W - pad.r}" y="${limitY + (latest.lowerIsWorse ? 14 : -6)}" text-anchor="end">${latest.lowerIsWorse ? 'Minimum' : 'Limit'} ${shortValue(latest, latest.limit)}</text>`}
       <polyline class="c-line" points="${data.map((d, i) => `${x(i)},${y(d.m.value)}`).join(' ')}"/>
       ${data.map((d, i) => `<g class="c-point" tabindex="0" role="button" data-i="${i}" aria-label="${day(d.at, true)}, ${shortValue(d.m)}"><circle r="18" cx="${x(i)}" cy="${y(d.m.value)}" fill="transparent"/><circle class="c-dot" r="5" cx="${x(i)}" cy="${y(d.m.value)}"/></g>`).join('')}
       <text class="c-text" x="${pad.l}" y="${H - 6}">${day(data[0].at)}</text>
@@ -107,12 +108,12 @@ export function renderByTest(root, assessments, thresholds) {
     const points = seriesOf(sessions, thresholds);
     if (!points) return;
     // Offer measurements that have ever been outside the limit first
-    const options = [...points.at(-1).values].map(([key, m]) => ({ key, label: m.label, ever: points.some(p => p.values.get(key)?.over) }))
+    const options = [...points.at(-1).values].map(([key, m]) => ({ key, label: m.label, limited: m.limit !== null, ever: points.some(p => p.values.get(key)?.over) }))
       .sort((a, b) => b.ever - a.ever);
     const box = target.querySelector('.test-trend');
     box.innerHTML = `
       <label class="test-pick">Measurement
-        <select>${options.map(o => `<option value="${o.key}">${o.label}${o.ever ? '' : ' (within limit)'}</option>`).join('')}</select>
+        <select>${options.map(o => `<option value="${o.key}">${o.label}${o.ever || !o.limited ? '' : ' (within limit)'}</option>`).join('')}</select>
       </label>
       <div class="test-chart"></div>`;
     const select = box.querySelector('select'), chart = box.querySelector('.test-chart');
