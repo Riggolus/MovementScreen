@@ -266,3 +266,18 @@ export function acceptFrameGait(landmarks, lateralSide = 'left') {
   const relAnkleY = landmarks[heelIdx].y - landmarks[hipIdx].y;
   return { inFrame: true, relAnkleY };
 }
+
+// ---------------------------------------------------------------------------
+// Shared entry point
+// ---------------------------------------------------------------------------
+
+/**
+ * Run the right depth gate for a rep-based screen (everything except gait).
+ * @returns {{ accepted: boolean, depthRatio: number }}
+ */
+export function acceptFrame(screen, landmarks, { angle, lateralSide, leadSide }) {
+  if (screen === 'squat')    return acceptFrameSquat(landmarks, angle, lateralSide);
+  if (screen === 'lunge')    return { accepted: acceptFrameLunge(landmarks, angle, leadSide), depthRatio: 1 };
+  if (screen === 'overhead') return { accepted: acceptFrameOverhead(landmarks), depthRatio: 1 };
+  return { accepted: false, depthRatio: 1 };
+}

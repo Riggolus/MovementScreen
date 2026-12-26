@@ -8,6 +8,7 @@ import {
   checkScanPose, measureFrame, summariseScan, getBody, saveBody, clearBody,
 } from '../analysis/body_measurements.js';
 import { createFigure } from './figure.js';
+import { drawPose } from '../pose/models.js';
 
 const SCAN_FRAMES     = 60;   // ~2 s of good frames
 const MAX_BAD_STREAK  = 10;
@@ -18,9 +19,9 @@ const validHeight     = h => h >= 100 && h <= 250;
 /**
  * @param {HTMLElement} root
  * @param {{getProfile: Function, saveProfile: Function, getLandmarker: () => Promise<any>,
- *          connections: Array, showToast: Function}} deps
+ *          showToast: Function}} deps
  */
-export function createBodyView(root, { getProfile, saveProfile, getLandmarker, connections, showToast }) {
+export function createBodyView(root, { getProfile, saveProfile, getLandmarker, showToast }) {
   let state = null;   // { heightCm, lengths, scanned, scannedAt, dirty, saved }
   let unit  = 'cm';
   let scan  = null;   // { stream, raf, cancelled }
@@ -270,7 +271,7 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, c
       const lms = landmarker.detectForVideo(video, performance.now()).landmarks?.[0];
       ctx.clearRect(0, 0, w, h);
       const problem = lms ? checkScanPose(lms, w / h) : 'Step into frame';
-      if (lms) drawSkeleton(ctx, lms, w, h, !problem);
+      if (lms) drawPose(ctx, lms, w, h, problem ? 'rgba(99,102,241,.85)' : 'rgba(16,185,129,.9)');
 
       if (problem) {
         if (++badStreak > MAX_BAD_STREAK) samples = [];
@@ -305,17 +306,6 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, c
     renderPage();
     showToast('Scan complete. Check the lengths, then save.');
     root.querySelector('#b-figure').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  function drawSkeleton(ctx, lms, w, h, good) {
-    ctx.strokeStyle = good ? 'rgba(16,185,129,.9)' : 'rgba(99,102,241,.85)';
-    ctx.lineWidth = Math.max(2, h / 200);
-    ctx.beginPath();
-    for (const { start, end } of connections) {
-      ctx.moveTo(lms[start].x * w, lms[start].y * h);
-      ctx.lineTo(lms[end].x * w, lms[end].y * h);
-    }
-    ctx.stroke();
   }
 
   return { open, close: stopScan };

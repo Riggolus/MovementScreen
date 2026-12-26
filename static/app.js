@@ -2,19 +2,15 @@
 
 import {
   PoseLandmarker,
-  FilesetResolver,
   DrawingUtils,
 } from '/static/mediapipe/vision_bundle.mjs';
 
 import { computeJointAngles, LM } from './analysis/joint_angles.js';
 import { toSquare } from './analysis/geometry.js';
 import { createAggregator, createGaitAggregator } from './analysis/aggregator.js';
-import {
-  acceptFrameSquat,
-  acceptFrameLunge,
-  acceptFrameOverhead,
-  acceptFrameGait,
-} from './analysis/screens.js';
+import { acceptFrame, acceptFrameGait } from './analysis/screens.js';
+import { getPoseModel, setPoseModel, loadLandmarker } from './pose/models.js';
+import { compareModels } from './pose/compare_models.js';
 import {
   getThresholds,
   saveThresholdOverrides,
@@ -36,20 +32,23 @@ import { createBodyView } from './body/body_view.js';
 let poseLandmarker = null;
 let drawingUtils   = null;
 let animFrameId    = null;
+let activePoseModel = 'full';
 
-async function initPoseLandmarker() {
-  if (poseLandmarker) return;
-  const vision = await FilesetResolver.forVisionTasks(
-    '/static/mediapipe/wasm'
-  );
-  poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
-    baseOptions: {
-      modelAssetPath: '/static/mediapipe/pose_landmarker_full.task',
-      delegate: 'GPU',
-    },
-    runningMode: 'VIDEO',
-    numPoses: 1,
-  });
+/**
+ * Load the tracking model for a screen. Gait always uses the standard model:
+ * step detection needs the higher frame rate.
+ */
+async function initPoseLandmarker(screen = null) {
+  const wanted = screen === 'gait' ? 'full' : getPoseModel();
+  try {
+    poseLandmarker  = await loadLandmarker(wanted);
+    activePoseModel = wanted;
+  } catch (err) {
+    if (wanted === 'full') throw err;
+    showToast('High accuracy tracking could not load. Using standard.', 'error');
+    poseLandmarker  = await loadLandmarker('full');
+    activePoseModel = 'full';
+  }
 }
 initPoseLandmarker().catch(() => {});
 
@@ -63,7 +62,8 @@ let mediaStream    = null;
 let isRecording        = false;
 let isPositioning      = false;
 let positionGoodFrames = 0;
-const POSITION_HOLD_FRAMES = 45; // ~1.5 s at 30 fps
+let positionGoodSince  = 0;
+const POSITION_HOLD_MS   = 1500;
 
 // Auto-stop: if body fills >92% of frame for 20 consecutive frames after
 // at least 60 recording frames (~2 s), the patient walked toward the camera.
@@ -80,9 +80,12 @@ let timerInterval  = null;
 let bestDepthSnapshot     = null;  // { dataUrl, lms }
 let bestDepthRatioSeen    = 0;
 
-// ── Landmark smoothing (EMA, alpha=0.35 — lower = smoother but more lag) ───
+// ── Landmark smoothing (EMA, alpha=0.35 at 30 fps — lower = smoother but more lag)
+// Scaled by elapsed time so slower devices and models get the same smoothing.
 const SMOOTH_ALPHA = 0.35;
+const smoothAlpha  = dtMs => 1 - Math.pow(1 - SMOOTH_ALPHA, dtMs / (1000 / 30));
 let smoothedLms = null;
+let smoothedAt  = 0;
 
 // ── Saved body measurements (null when the user has none) ──────────────────
 let bodyLengths    = null;
@@ -361,7 +364,13 @@ function checkPosition(lms) {
 document.getElementById('start-btn').addEventListener('click', startRecording);
 
 async function startRecording() {
-  await initPoseLandmarker().catch(() => {});
+  const startBtn = document.getElementById('start-btn');
+  if (startBtn.disabled) return;
+  startBtn.disabled = true; // a first high accuracy load can take a while
+  const slowLoad = setTimeout(() => showToast('Loading body tracking…'), 600);
+  await initPoseLandmarker(currentScreen).catch(() => {});
+  clearTimeout(slowLoad);
+  startBtn.disabled = false;
   try {
     mediaStream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -716,13 +725,15 @@ function startSkeletonLoop() {
           if (!smoothedLms) {
             smoothedLms = rawLms.map(l => ({ ...l }));
           } else {
+            const alpha = smoothAlpha(now - smoothedAt);
             for (let i = 0; i < rawLms.length; i++) {
-              smoothedLms[i].x = SMOOTH_ALPHA * rawLms[i].x + (1 - SMOOTH_ALPHA) * smoothedLms[i].x;
-              smoothedLms[i].y = SMOOTH_ALPHA * rawLms[i].y + (1 - SMOOTH_ALPHA) * smoothedLms[i].y;
-              smoothedLms[i].z = SMOOTH_ALPHA * rawLms[i].z + (1 - SMOOTH_ALPHA) * smoothedLms[i].z;
+              smoothedLms[i].x = alpha * rawLms[i].x + (1 - alpha) * smoothedLms[i].x;
+              smoothedLms[i].y = alpha * rawLms[i].y + (1 - alpha) * smoothedLms[i].y;
+              smoothedLms[i].z = alpha * rawLms[i].z + (1 - alpha) * smoothedLms[i].z;
               smoothedLms[i].visibility = rawLms[i].visibility; // keep raw visibility (not smoothed)
             }
           }
+          smoothedAt = now;
           const lms = smoothedLms;
           // All angles and distances use `square`; `lms` is only for drawing and framing
           const square  = toSquare(lms, preview.videoWidth / preview.videoHeight);
@@ -746,10 +757,11 @@ function startSkeletonLoop() {
           if (isPositioning) {
             const guidance = checkPosition(lms);
             if (guidance === null) {
+              if (positionGoodFrames === 0) positionGoodSince = now;
               positionGoodFrames++;
-              const pct = positionGoodFrames / POSITION_HOLD_FRAMES;
+              const pct = (now - positionGoodSince) / POSITION_HOLD_MS;
               setPositionOverlay('Perfect — hold still', Math.min(pct, 1));
-              if (positionGoodFrames >= POSITION_HOLD_FRAMES) beginRecording();
+              if (pct >= 1) beginRecording();
             } else {
               positionGoodFrames = 0;
               setPositionOverlay(guidance, 0);
@@ -773,13 +785,11 @@ function startSkeletonLoop() {
               const { inFrame, relAnkleY } = acceptFrameGait(square, currentLateralSide);
               if (inFrame) { aggregator.addFrame(computeJointAngles(square), relAnkleY); phase3DFrames++; }
             } else {
-              let atDepth = false;
-              let depthRatio = 1;
-              if (currentScreen === 'squat') {
-                const r = acceptFrameSquat(square, currentAngle, currentLateralSide);
-                atDepth = r.accepted; depthRatio = r.depthRatio;
-              } else if (currentScreen === 'lunge')    atDepth = acceptFrameLunge(square, currentAngle, currentSide);
-              else if (currentScreen === 'overhead') atDepth = acceptFrameOverhead(square);
+              const gate = acceptFrame(currentScreen, square, {
+                angle: currentAngle, lateralSide: currentLateralSide, leadSide: currentSide,
+              });
+              const { depthRatio } = gate;
+              let atDepth = gate.accepted;
               // Skip frames where a limb looks longer than it can be (tracking glitch)
               if (bodyFit && !bodyFit.plausible) atDepth = false;
               const angles = computeJointAngles(square, bodyFit?.body);
@@ -940,6 +950,8 @@ async function analyseLocally() {
     result.body_measurements_used =
       bodyFramesUsed > 0 || (allowance > 0 && result.camera_angle !== 'anterior');
 
+    result.pose_model = activePoseModel;
+
     // Attach depth snapshot for results illustration (not persisted)
     result.snapshot = bestDepthSnapshot;
 
@@ -962,6 +974,9 @@ async function analyseLocally() {
 
     renderResults(applyDisabledFindings(result));
     showView('results');
+    if (activePoseModel === 'heavy' && recordingFrameCount / Math.max(1, secondsElapsed) < 10) {
+      showToast('High accuracy tracking is slow on this device. Standard may work better.');
+    }
 
   } catch (err) {
     showError(err.message);
@@ -3887,6 +3902,34 @@ function loadSettings(activeTab = 'profile') {
           </label>
         </div>
         <div class="settings-section">
+          <p class="settings-section-title">Tracking accuracy</p>
+          <label class="settings-toggle-row">
+            <span class="settings-toggle-label">
+              <span>High accuracy</span>
+              <span class="settings-toggle-desc">Tracks joints more precisely but runs slower. Downloads about 30 MB once. Gait always uses standard.</span>
+            </span>
+            <input type="checkbox" id="s-heavy-model" class="settings-toggle" ${getPoseModel() === 'heavy' ? 'checked' : ''} />
+          </label>
+          <details class="cmp-details">
+            <summary>Compare both on a video</summary>
+            <p class="settings-section-desc">Choose a short clip of one movement. It stays on this device. Only the first 30 seconds are used.</p>
+            <div class="cmp-form">
+              <label>Movement
+                <select id="cmp-screen"><option value="squat">Squat</option><option value="lunge">Split squat</option><option value="overhead">Overhead reach</option></select>
+              </label>
+              <label>View
+                <select id="cmp-angle"><option value="anterior">Front</option><option value="lateral">Side</option></select>
+              </label>
+              <label>Near side / lead leg
+                <select id="cmp-side"><option value="left">Left</option><option value="right">Right</option></select>
+              </label>
+              <label>Video <input type="file" id="cmp-file" accept="video/*" /></label>
+            </div>
+            <button class="btn-primary" id="cmp-run">Compare</button>
+            <div id="cmp-output" role="status"></div>
+          </details>
+        </div>
+        <div class="settings-section">
           <p class="settings-section-title">Tutorial</p>
           <p class="settings-section-desc">Watch the getting started walkthrough again.</p>
           <button class="btn-ghost" id="s-replay-tutorial">
@@ -3994,6 +4037,8 @@ function loadSettings(activeTab = 'profile') {
     angleOverlayToggle.addEventListener('change', () => setShowAngleOverlay(angleOverlayToggle.checked));
   }
 
+  wireTrackingSettings();
+
   const replayBtn = document.getElementById('s-replay-tutorial');
   if (replayBtn) {
     replayBtn.addEventListener('click', () => {
@@ -4030,12 +4075,75 @@ function loadSettings(activeTab = 'profile') {
   showView('settings');
 }
 
+function wireTrackingSettings() {
+  const toggle = document.getElementById('s-heavy-model');
+  toggle.addEventListener('change', async () => {
+    const model = toggle.checked ? 'heavy' : 'full';
+    toggle.disabled = true;
+    if (model === 'heavy') showToast('Downloading high accuracy tracking…');
+    try {
+      await loadLandmarker(model);
+      setPoseModel(model);
+      showToast(model === 'heavy' ? 'High accuracy is on' : 'Standard tracking is on');
+    } catch {
+      toggle.checked = !toggle.checked;
+      showToast('Could not load it. Check your connection and try again.', 'error');
+    }
+    toggle.disabled = false;
+  });
+
+  const runBtn = document.getElementById('cmp-run');
+  const output = document.getElementById('cmp-output');
+  const value  = id => document.getElementById(id).value;
+  runBtn.addEventListener('click', async () => {
+    const file = document.getElementById('cmp-file').files[0];
+    if (!file) { output.textContent = 'Choose a video first.'; return; }
+    runBtn.disabled = true;
+    output.textContent = 'Loading both models…';
+    try {
+      const runs = await compareModels(file, {
+        screen: value('cmp-screen'), angle: value('cmp-angle'), side: value('cmp-side'), thresholds: getThresholds(),
+      }, p => { output.textContent = `Analysing… ${Math.round(p * 100)}%`; });
+      renderComparison(output, runs);
+    } catch (err) {
+      output.textContent = `Comparison failed. ${err.message}`;
+    }
+    runBtn.disabled = false;
+  });
+}
+
+function renderComparison(output, runs) {
+  const row = (label, cell) => `<tr><th scope="row">${label}</th>${runs.map(r => `<td>${cell(r)}</td>`).join('')}</tr>`;
+  const findings = r => r.result.findings
+    .map(f => `${f.name}: ${SEV_LABEL[f.severity]}, ${f.metric_value}`).join('<br>') || 'None';
+  output.innerHTML = `
+    <div class="cmp-frames"></div>
+    <table class="cmp-table">
+      <thead><tr><td></td>${runs.map(r => `<th scope="col">${r.label}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${row('Body found', r => `${Math.round(r.tracked * 100)}% of frames`)}
+        ${row('Joint shake', r => (r.jitter == null ? '—' : `${r.jitter.toFixed(2)}%`))}
+        ${row('Time per frame', r => `${Math.round(r.ms)} ms`)}
+        ${row('Frames at depth', r => r.result.frame_count)}
+        ${row('Findings', findings)}
+      </tbody>
+    </table>
+    <p class="settings-section-desc">Check which skeleton sits closer to the real joints. Less shake is steadier. Above 100 ms per frame is too slow for live recording.</p>`;
+  const frames = output.querySelector('.cmp-frames');
+  for (const r of runs) {
+    if (!r.canvas) continue;
+    const fig = document.createElement('figure');
+    fig.innerHTML = `<figcaption>${r.label}</figcaption>`;
+    fig.prepend(r.canvas);
+    frames.append(fig);
+  }
+}
+
 // ── Body measurements ─────────────────────────────────────
 const bodyView = createBodyView(views.body, {
   getProfile,
   saveProfile,
   getLandmarker: async () => { await initPoseLandmarker().catch(() => {}); return poseLandmarker; },
-  connections: PoseLandmarker.POSE_CONNECTIONS,
   showToast,
 });
 

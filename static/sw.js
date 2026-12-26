@@ -1,4 +1,7 @@
-const CACHE = 'movementscreen-v59';
+const CACHE = 'movementscreen-v60';
+// Optional 30 MB model: fetched only when turned on, and kept across app updates.
+const MODEL_CACHE = 'movementscreen-models-1';
+const isOptionalModel = url => url.pathname.endsWith('/pose_landmarker_heavy.task');
 
 const ASSETS = [
   '/',
@@ -10,6 +13,8 @@ const ASSETS = [
   '/static/analysis/body_measurements.js',
   '/static/body/body_view.js',
   '/static/body/figure.js',
+  '/static/pose/models.js',
+  '/static/pose/compare_models.js',
   '/static/analysis/compensation.js',
   '/static/analysis/geometry.js',
   '/static/analysis/joint_angles.js',
@@ -41,7 +46,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k !== CACHE && k !== MODEL_CACHE).map(k => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -61,7 +66,11 @@ self.addEventListener('fetch', event => {
       if (cached) return cached;
       return fetch(event.request).then(response => {
         if (response.ok) {
-          caches.open(CACHE).then(cache => cache.put(event.request, response.clone()));
+          // Clone now: once the page starts reading the response it can't be cloned
+          const copy = response.clone();
+          event.waitUntil(
+            caches.open(isOptionalModel(url) ? MODEL_CACHE : CACHE).then(cache => cache.put(event.request, copy))
+          );
         }
         return response;
       });
