@@ -3,11 +3,13 @@
  * IndexedDB wrapper for offline assessment storage.
  *
  * DB name    : MovementScreenDB
- * Version    : 1
+ * Version    : 2
  * Object store: assessments
  *   - keyPath      : id  (autoIncrement)
  *   - index recorded_at (not unique)
  *   - index synced      (not unique)
+ * Object store: replays, one per assessment
+ *   - keyPath      : assessment_id
  *
  * All public functions return Promises.
  * Raw IDBRequest events are wrapped manually — no async/await over IDB calls.
@@ -16,8 +18,9 @@
 import { upgradeAssessment } from '../analysis/ratings.js';
 
 const DB_NAME    = 'MovementScreenDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE      = 'assessments';
+const REPLAYS    = 'replays';
 
 // ---------------------------------------------------------------------------
 // openDB
@@ -46,16 +49,21 @@ export function openDB() {
         store.createIndex('recorded_at', 'recorded_at', { unique: false });
         store.createIndex('synced',      'synced',      { unique: false });
       }
+      if (!db.objectStoreNames.contains(REPLAYS)) db.createObjectStore(REPLAYS, { keyPath: 'assessment_id' });
     };
 
     req.onsuccess = (event) => {
       _db = event.target.result;
+      // Let a newer version of the app in another tab upgrade the database
+      _db.onversionchange = () => { _db.close(); _db = null; };
       resolve(_db);
     };
 
     req.onerror = (event) => {
       reject(event.target.error);
     };
+
+    req.onblocked = () => reject(new Error('MovementScreen is open in another tab. Close it and try again.'));
   });
 }
 
@@ -177,12 +185,67 @@ export function getAssessment(id) {
 export function deleteAssessment(id) {
   return openDB().then((db) => {
     return new Promise((resolve, reject) => {
-      const tx  = db.transaction('assessments', 'readwrite');
-      const req = tx.objectStore('assessments').delete(id);
-      req.onsuccess = () => resolve();
-      req.onerror   = (event) => reject(event.target.error);
+      const tx = db.transaction([STORE, REPLAYS], 'readwrite');
+      tx.objectStore(STORE).delete(id);
+      tx.objectStore(REPLAYS).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror    = () => reject(tx.error);
     });
   });
+}
+
+// ---------------------------------------------------------------------------
+// Replays
+// ---------------------------------------------------------------------------
+
+/** Kept apart from assessments so listing history stays fast. */
+export function saveReplay(assessmentId, replay) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(REPLAYS, 'readwrite');
+    tx.objectStore(REPLAYS).put({ ...replay, assessment_id: assessmentId });
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  }));
+}
+
+/** @returns {Promise<Object|null>} null for assessments recorded before replays */
+export function getReplay(assessmentId) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const req = db.transaction(REPLAYS, 'readonly').objectStore(REPLAYS).get(assessmentId);
+    req.onsuccess = () => resolve(req.result ?? null);
+    req.onerror   = () => reject(req.error);
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Backup
+// ---------------------------------------------------------------------------
+
+/** Every assessment exactly as stored, oldest first, with its replay or null. */
+export function getAllEntries() {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE, REPLAYS], 'readonly');
+    const records = tx.objectStore(STORE).getAll();
+    const replays = tx.objectStore(REPLAYS).getAll();
+    tx.oncomplete = () => {
+      const byId = new Map(replays.result.map(r => [r.assessment_id, r]));
+      resolve(records.result.map(record => ({ record, replay: byId.get(record.id) ?? null })));
+    };
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  }));
+}
+
+/** Add assessments with their replays, under new ids. Adds all of them or none. */
+export function addEntries(entries) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction([STORE, REPLAYS], 'readwrite');
+    for (const { record, replay } of entries) {
+      const req = tx.objectStore(STORE).add(record);
+      if (replay) req.onsuccess = () => tx.objectStore(REPLAYS).put({ ...replay, assessment_id: req.result });
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('There may not be enough space.'));
+  }));
 }
 
 // ---------------------------------------------------------------------------

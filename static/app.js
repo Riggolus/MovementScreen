@@ -9,6 +9,14 @@ import { computeJointAngles, LM } from './analysis/joint_angles.js';
 import { icon, mountIcons } from './icons.js';
 import { movementScene, describe, TUTORIAL_SCENES } from './demos/scenes.js';
 import { playDemo } from './demos/player.js';
+import { createRepTracker } from './analysis/reps.js';
+import { testLabel } from './analysis/progress.js';
+import { createReplayRecorder } from './replay/replay_data.js';
+import { mountReplay } from './replay/replay_view.js';
+import { addConfidence, confidenceText } from './analysis/confidence.js';
+import { mountDataPanel } from './data/data_panel.js';
+import { renderByTest } from './progress_view.js';
+import { say, hush, primeVoice, createGuide, repCall, numberWord, getVoiceOn, setVoiceOn, voiceSupported } from './voice.js';
 import { toSquare } from './analysis/geometry.js';
 import { createAggregator, createGaitAggregator } from './analysis/aggregator.js';
 import { acceptFrame, acceptFrameGait } from './analysis/screens.js';
@@ -17,10 +25,10 @@ import { compareModels } from './pose/compare_models.js';
 import { getThresholds, saveThresholdOverrides, resetThresholds } from './analysis/thresholds.js';
 import {
   SCORING_VERSION, RATING_ORDER, RATING_LABEL, RATING_COLOR, worstRating, bySeverity,
-  statusText, groupByRegion, formatMeasurement, formatStat, visibleStats, whyNotAssessable, markNotAssessable,
+  statusText, groupByRegion, formatMeasurement, repsText, formatStat, visibleStats, whyNotAssessable, markNotAssessable,
 } from './analysis/ratings.js';
 import {
-  saveAssessment,
+  saveAssessment, saveReplay, getReplay,
   getAssessments,
   getAssessment,
   deleteAssessment,
@@ -72,6 +80,12 @@ let recordingFrameCount = 0;
 // Whole-session counts, across all views of a multi-view recording
 let trackedFrames   = 0;
 let untrackedFrames = 0;
+let lostFrames      = 0; // since the person was last seen; ignored if they never return
+let lastSeenAt      = 0;
+let recordingStart  = 0;
+let repTracker      = null;
+let replayRecorder  = null;
+let guide           = null;
 let walkTowardFrames    = 0;
 const WALK_TOWARD_THRESHOLD = 0.92;
 const WALK_TOWARD_FRAMES    = 20;
@@ -80,9 +94,6 @@ const MIN_FRAMES_BEFORE_AUTOSTOP = 60;
 let aggregator     = null;
 let timerInterval  = null;
 
-// ── Depth snapshot (best-depth frame for findings illustration) ────────────
-let bestDepthSnapshot     = null;  // { dataUrl, lms }
-let bestDepthRatioSeen    = 0;
 
 // ── Landmark smoothing (EMA, alpha=0.35 at 30 fps — lower = smoother but more lag)
 // Scaled by elapsed time so slower devices and models get the same smoothing.
@@ -365,12 +376,24 @@ function checkPosition(lms) {
   if (bodyH < 0.50) return 'Move closer';
   if (bodyH > 0.88) return 'Move further away';
 
+  // Facing the right way: shoulders look wide from the front, narrow from the side
+  const [ls, rs, lh, rh] = [LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER, LM.LEFT_HIP, LM.RIGHT_HIP].map(i => lms[i]);
+  const aspect = preview.videoWidth / preview.videoHeight;
+  const torso  = Math.abs((lh.y + rh.y) - (ls.y + rs.y)) / 2;
+  const sideOn = Math.abs(ls.x - rs.x) * aspect < torso * 0.42;
+  if (!isLateral && sideOn) return 'Turn to face the camera';
+  if (isLateral) {
+    const nearIsLeft = ls.z + lh.z < rs.z + rh.z; // smaller z is closer to the camera
+    if (!sideOn || nearIsLeft !== (currentLateralSide === 'left')) return `Turn so your ${currentLateralSide} side faces the camera`;
+  }
+
   // Horizontal centering (frontal views only)
   if (!isLateral) {
     const visShoulders = [LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER].filter(i => lms[i].visibility > 0.5);
     const midX = visShoulders.reduce((s, i) => s + lms[i].x, 0) / visShoulders.length;
-    if (midX < 0.35) return 'Step to the right';
-    if (midX > 0.65) return 'Step to the left';
+    // They face the camera, so the left of the picture is their right
+    if (midX < 0.35) return 'Step to your left';
+    if (midX > 0.65) return 'Step to your right';
   }
 
   return null; // good
@@ -380,6 +403,8 @@ function checkPosition(lms) {
 document.getElementById('start-btn').addEventListener('click', startRecording);
 
 async function startRecording() {
+  restoreChoices();
+  primeVoice();
   const startBtn = document.getElementById('start-btn');
   if (startBtn.disabled) return;
   startBtn.disabled = true; // a first high accuracy load can take a while
@@ -426,6 +451,12 @@ async function startRecording() {
   bodyScale      = bodyLengths ? createBodyScale(bodyLengths) : null;
   bodyFramesUsed = 0;
 
+  repTracker     = null;
+  replayRecorder = createReplayRecorder();
+  guide = createGuide();
+  updateRepCount();
+  updateVoiceButton();
+
   isPositioning = true;
   positionGoodFrames = 0;
   setPositionOverlay('Waiting for pose…', 0);
@@ -445,16 +476,77 @@ function getBodyH(lms) {
   return Math.max(...ankleYs) - Math.min(...shoulderYs);
 }
 
+/**
+ * A multi-view recording steps through the views by changing the angle and side,
+ * so read the choices back from the buttons before each start.
+ */
+function restoreChoices() {
+  if (currentScreen === 'gait') return;
+  currentAngle = document.querySelector('.angle-btn.active').dataset.angle;
+  is3D = currentAngle === '3d';
+  currentLateralSide = document.querySelector('.lateral-side-options .toggle-btn.active').dataset.side;
+}
+
+const REPS_KEY = 'ms_rep_target';
+/** Reps before a recording stops itself; 0 means it's stopped by hand. */
+function getRepTarget() {
+  const saved = localStorage.getItem(REPS_KEY);
+  return saved === null ? 5 : Number(saved);
+}
+/** Three per view is enough for multi-view, which is three recordings in one. */
+const repTarget = () => (currentScreen === 'gait' ? 0 : is3D ? Math.min(3, getRepTarget()) : getRepTarget());
+
+function updateRepCount() {
+  const el = document.getElementById('rep-count');
+  el.classList.toggle('hidden', currentScreen === 'gait');
+  const target = repTarget(), done = repTracker?.count ?? 0;
+  el.textContent = target ? `Rep ${done} of ${target}` : `Reps ${done}`;
+  document.getElementById('stop-hint').textContent = currentScreen === 'gait' ? 'Stops when you walk out of view'
+    : target ? `Stops by itself after ${target} reps` : "Press stop when you've finished your reps";
+}
+
+function updateVoiceButton() {
+  const btn = document.getElementById('voice-btn');
+  const on = getVoiceOn();
+  btn.classList.toggle('hidden', !voiceSupported);
+  btn.innerHTML = `${icon(on ? 'voice' : 'voiceOff', 24)}<span>Voice ${on ? 'on' : 'off'}</span>`;
+  btn.setAttribute('aria-pressed', on);
+}
+document.getElementById('voice-btn').addEventListener('click', () => {
+  setVoiceOn(!getVoiceOn());
+  updateVoiceButton();
+});
+
+/** Call out the rep, and finish once there are enough. */
+function onRepDone() {
+  updateRepCount();
+  const target = repTarget(), done = repTracker.count;
+  if (!target || done < target) { say(repCall(done, target)); return; }
+  if (is3D) nextAngle();
+  else { stopRecording(); }
+}
+
+function startMessage() {
+  const target = repTarget();
+  const NAME = { squat: 'squat', lunge: 'split squat', overhead: 'reach' };
+  if (currentScreen === 'gait') return 'Go. Walk past the camera.';
+  return target ? `Go. Do ${numberWord(target)} slow ${NAME[currentScreen]}${currentScreen === 'overhead' ? 'es' : 's'}.` : 'Go.';
+}
+
 function beginRecording() {
   isPositioning = false;
   if (!is3D || phase3DIndex === 0) trackedFrames = untrackedFrames = 0;
+  lostFrames = 0;
+  recordingStart = lastSeenAt = performance.now();
+  repTracker = createRepTracker();
+  replayRecorder.startSegment({ aspect: preview.videoWidth / preview.videoHeight, mirrored: facingMode === 'user' });
+  updateRepCount();
+  say(startMessage());
   recordingFrameCount = 0;
   walkTowardFrames = 0;
   phase3DFrames = 0;
   debugCapturedFrames = 0;
   debugDepthFrames = 0;
-  bestDepthSnapshot  = null;
-  bestDepthRatioSeen = 0;
   smoothedLms        = null;
   document.getElementById('position-overlay').classList.add('hidden');
   nextAngleBtn.classList.add('hidden'); // hidden until minimum frames collected
@@ -478,7 +570,7 @@ function updatePhaseIndicator() {
 
 function nextAngle() {
   // Save the completed phase aggregator
-  aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex] });
+  aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex], reps: repTracker.finish() });
 
   const isLastPhase = phase3DIndex >= PHASES_3D.length - 1;
   if (isLastPhase) {
@@ -516,10 +608,20 @@ function nextAngle() {
 
   // Show turn instruction in overlay
   const prevPhase = PHASES_3D[phase3DIndex - 1];
-  setPositionOverlay(`✓ ${prevPhase.label} done — ${phase.turnMsg}`, 0);
+  setPositionOverlay(`✓ ${prevPhase.label} done — ${prevPhase.turnMsg}`, 0);
+  repTracker = null;
+  updateRepCount();
+  guide = createGuide();
+  say(`Good. Now turn so your ${phase.lateralSide} side faces the camera.`);
 }
 
 nextAngleBtn.addEventListener('click', nextAngle);
+
+const SPOKEN = {
+  'Step fully into frame': 'I need to see your whole body.',
+  'Move closer': 'Move closer to the camera.',
+  'Move further away': 'Step back a little.',
+};
 
 function setPositionOverlay(msg, progress) {
   document.getElementById('position-overlay').classList.remove('hidden');
@@ -560,168 +662,10 @@ function updateDebugOverlay(angles, depthRatio, atDepth, capturedFrames, depthFr
     row('pelvic tilt', fmtDeg(angles.pelvicTiltDegrees));
 }
 
-// ── Depth snapshot capture ─────────────────────────────────────────────────
-const SNAP_W = 360;
-
-/**
- * Composite the current video frame onto a small canvas and return
- * { dataUrl, lms } for use as a finding illustration.
- * lms: array of {x,y} normalised coords (0–1) matching the 33 landmarks.
- */
-function captureDepthSnapshot(lms) {
-  try {
-    if (!preview.videoWidth) return null;
-    const ratio  = preview.videoHeight / preview.videoWidth;
-    const snapH  = Math.round(SNAP_W * ratio);
-    const c      = document.createElement('canvas');
-    c.width = SNAP_W; c.height = snapH;
-    const ctx    = c.getContext('2d');
-    // Mirror if needed (match displayed orientation)
-    if (mirrored) { ctx.translate(SNAP_W, 0); ctx.scale(-1, 1); }
-    ctx.drawImage(preview, 0, 0, SNAP_W, snapH);
-    if (mirrored) ctx.setTransform(1, 0, 0, 1, 0, 0);
-    return { dataUrl: c.toDataURL('image/jpeg', 0.72), lms: lms.map(l => ({ x: l.x, y: l.y })) };
-  } catch { return null; }
-}
-
-// ── Finding → landmark index map ───────────────────────────────────────────
-// Maps substring of a finding name to the LM indices that should be highlighted.
-// Checked in order; first match wins.
-const FINDING_LM_MAP = [
-  { match: 'Left Knee',             indices: [LM.LEFT_KNEE] },
-  { match: 'Right Knee',            indices: [LM.RIGHT_KNEE] },
-  { match: 'Left Foot',             indices: [LM.LEFT_ANKLE, LM.LEFT_HEEL] },
-  { match: 'Right Foot',            indices: [LM.RIGHT_ANKLE, LM.RIGHT_HEEL] },
-  { match: 'Left Heel',             indices: [LM.LEFT_HEEL, LM.LEFT_ANKLE] },
-  { match: 'Right Heel',            indices: [LM.RIGHT_HEEL, LM.RIGHT_ANKLE] },
-  { match: 'Left Restricted',       indices: [LM.LEFT_ANKLE] },
-  { match: 'Right Restricted',      indices: [LM.RIGHT_ANKLE] },
-  { match: 'Pelvic Tilt',           indices: [LM.LEFT_HIP, LM.RIGHT_HIP] },
-  { match: 'Hip Lateral Shift',     indices: [LM.LEFT_HIP, LM.RIGHT_HIP] },
-  { match: 'Shoulder Tilt',         indices: [LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER] },
-  { match: 'Lateral Trunk Flexion', indices: [LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER, LM.LEFT_HIP, LM.RIGHT_HIP] },
-  { match: 'Trunk Lean',            indices: [LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER] },
-  { match: 'Head Forward',          indices: [LM.LEFT_EAR, LM.RIGHT_EAR] },
-  { match: 'Upper Trunk',           indices: [LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER] },
-  { match: 'Spinal',                indices: [LM.LEFT_HIP, LM.RIGHT_HIP, LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER] },
-  { match: 'Left Shoulder',         indices: [LM.LEFT_SHOULDER, LM.LEFT_ELBOW] },
-  { match: 'Right Shoulder',        indices: [LM.RIGHT_SHOULDER, LM.RIGHT_ELBOW] },
-];
-
-function getFindingLmIndices(findingName) {
-  for (const { match, indices } of FINDING_LM_MAP) {
-    if (findingName.includes(match)) return indices;
-  }
-  return null;
-}
-
-/**
- * After renderResults() sets innerHTML, call this to draw annotated thumbnails
- * on all .finding-snap canvas elements.
- */
-function paintFindingSnapshots(snapshot) {
-  if (!snapshot) return;
-  const canvases = views.results.querySelectorAll('.finding-snap');
-  if (!canvases.length) return;
-
-  const img = new Image();
-  img.onload = () => {
-    for (const canvas of canvases) {
-      const indicesRaw = canvas.dataset.lmIndices;
-      if (!indicesRaw) continue;
-      const indices = indicesRaw.split(',').map(Number);
-
-      // Compute bounding box of target landmarks (normalised)
-      const points = indices
-        .filter(i => i < snapshot.lms.length)
-        .map(i => snapshot.lms[i]);
-      if (!points.length) continue;
-
-      const xs   = points.map(p => p.x);
-      const ys   = points.map(p => p.y);
-      let cx = xs.reduce((a, b) => a + b) / xs.length;
-      let cy = ys.reduce((a, b) => a + b) / ys.length;
-
-      // Zoom: show a region that's 40% of image height centred on the target
-      const zoom     = 0.40;
-      const iw       = img.naturalWidth;
-      const ih       = img.naturalHeight;
-      const cropH    = ih * zoom;
-      const cropW    = cropH; // square crop
-      let srcX = cx * iw - cropW / 2;
-      let srcY = cy * ih - cropH / 2;
-      // Clamp to image bounds
-      srcX = Math.max(0, Math.min(iw - cropW, srcX));
-      srcY = Math.max(0, Math.min(ih - cropH, srcY));
-
-      const cw = canvas.width;
-      const ch = canvas.height;
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, cw, ch);
-
-      // Draw cropped image
-      ctx.drawImage(img, srcX, srcY, cropW, cropH, 0, 0, cw, ch);
-
-      // Scale landmark coords to canvas space
-      const scaleX = cw / cropW;
-      const scaleY = ch / cropH;
-
-      // Draw glowing highlight circles for each landmark
-      const sevColor = canvas.dataset.sevColor || '#f59e0b';
-      for (const i of indices) {
-        if (i >= snapshot.lms.length) continue;
-        const lm = snapshot.lms[i];
-        const px = (lm.x * iw - srcX) * scaleX;
-        const py = (lm.y * ih - srcY) * scaleY;
-        const r  = cw * 0.15; // circle radius ~15% of canvas width
-
-        // Outer glow
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.strokeStyle = sevColor;
-        ctx.lineWidth   = 3;
-        ctx.globalAlpha = 0.35;
-        ctx.stroke();
-
-        // Inner solid ring
-        ctx.beginPath();
-        ctx.arc(px, py, r * 0.65, 0, Math.PI * 2);
-        ctx.strokeStyle = sevColor;
-        ctx.lineWidth   = 2.5;
-        ctx.globalAlpha = 0.90;
-        ctx.stroke();
-
-        ctx.globalAlpha = 1;
-      }
-
-      // Subtle rounded-rect vignette border
-      ctx.strokeStyle = sevColor;
-      ctx.lineWidth   = 3;
-      ctx.globalAlpha = 0.5;
-      roundRect(ctx, 1.5, 1.5, cw - 3, ch - 3, 8);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-  };
-  img.src = snapshot.dataUrl;
-}
-
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
 // ── Skeleton loop ─────────────────────────────────────────
+let loopErrorLogged = false;
 function startSkeletonLoop() {
+  loopErrorLogged = false;
   let lastTs = -1;
   function loop() {
     if (!poseLandmarker) return;
@@ -777,14 +721,22 @@ function startSkeletonLoop() {
               positionGoodFrames++;
               const pct = (now - positionGoodSince) / POSITION_HOLD_MS;
               setPositionOverlay('Perfect — hold still', Math.min(pct, 1));
+              guide.update('Good. Hold still.', now);
               if (pct >= 1) beginRecording();
             } else {
               positionGoodFrames = 0;
               setPositionOverlay(guidance, 0);
+              guide.update(SPOKEN[guidance] ?? guidance, now);
             }
           } else if (isRecording && aggregator) {
             recordingFrameCount++;
             trackedFrames++;
+            untrackedFrames += lostFrames;
+            lostFrames = 0;
+            lastSeenAt = now;
+            guide.update(null, now);
+            const t = now - recordingStart;
+            replayRecorder.add(t, lms);
 
             // Auto-stop: patient walked toward camera after exercise
             const bodyH = getBodyH(lms);
@@ -806,18 +758,18 @@ function startSkeletonLoop() {
                 angle: currentAngle, lateralSide: currentLateralSide, leadSide: currentSide,
               });
               const { depthRatio } = gate;
+              if (repTracker.update(t, gate.accepted)) {
+                onRepDone();
+                if (!isRecording && !isPositioning) return; // that was the last one
+                if (isPositioning) { animFrameId = requestAnimationFrame(loop); return; }
+              }
               let atDepth = gate.accepted;
               // Skip frames where a limb looks longer than it can be (tracking glitch)
               if (bodyFit && !bodyFit.plausible) atDepth = false;
               const angles = computeJointAngles(square, bodyFit?.body);
               if (atDepth) {
                 if (bodyFit?.body) bodyFramesUsed++;
-                aggregator.addFrame(angles, depthRatio); phase3DFrames++; debugCapturedFrames++; if (depthRatio >= 0.88) debugDepthFrames++;
-                // Capture snapshot at the deepest frame seen so far
-                if (depthRatio > bestDepthRatioSeen + 0.02) {
-                  bestDepthRatioSeen = depthRatio;
-                  bestDepthSnapshot  = captureDepthSnapshot(lms);
-                }
+                aggregator.addFrame(angles, depthRatio, t); phase3DFrames++; debugCapturedFrames++; if (depthRatio >= 0.88) debugDepthFrames++;
               }
               if (recordingFrameCount % 4 === 0) updateDebugOverlay(angles, depthRatio, atDepth, debugCapturedFrames, debugDepthFrames);
             }
@@ -832,13 +784,24 @@ function startSkeletonLoop() {
         } else {
           poseStatus.textContent = 'Waiting for pose…';
           poseStatus.classList.remove('detected');
-          if (isRecording) untrackedFrames++;
+          if (isRecording) {
+            lostFrames++;
+            const lostFor = now - lastSeenAt;
+            // Walking out of the picture is how a gait recording ends
+            if (currentScreen === 'gait' && recordingFrameCount >= 20 && lostFor > 2500) { stopRecording(); return; }
+            if (lostFor > 1500) guide.update("I can't see you. Step back into view.", now);
+          }
           if (isPositioning) {
             positionGoodFrames = 0;
             setPositionOverlay('Step fully into frame', 0);
+            guide.update(SPOKEN['Step fully into frame'], now);
           }
         }
-      } catch { /* skip frame */ }
+      } catch (err) {
+        // Skip the frame, but leave a trace: a repeated error would look like a freeze
+        if (!loopErrorLogged) console.error('Pose loop', err);
+        loopErrorLogged = true;
+      }
     }
     animFrameId = requestAnimationFrame(loop);
   }
@@ -853,20 +816,23 @@ function stopSkeletonLoop() {
 document.getElementById('stop-btn').addEventListener('click', stopRecording);
 
 function stopRecording() {
+  const wasPositioning = isPositioning;
   stopTimer(); stopSkeletonLoop();
-  isRecording = false;
+  isRecording = isPositioning = false;
   nextAngleBtn.classList.add('hidden');
   phaseIndicator.classList.add('hidden');
   debugOverlay.classList.add('hidden');
   // In 3D mode: save current phase aggregator then finalize all
   if (is3D && aggregator) {
-    aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex] });
+    // Stopped while turning to a view that never started: nothing to save
+    if (!wasPositioning) aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex], reps: repTracker.finish() });
   }
   mediaStream?.getTracks().forEach(t => t.stop());
   askAboutPain();
 }
 
 document.getElementById('cancel-btn').addEventListener('click', () => {
+  hush();
   isPositioning = false; positionGoodFrames = 0;
   recordingFrameCount = 0; walkTowardFrames = 0;
   phase3DFrames = 0; aggregators3D = [];
@@ -911,7 +877,7 @@ function updateTimerDisplay() {
 function merge3DResults(phaseResults, screenType) {
   const findings = [];
   let frameCount = 0;
-  const stats = [];
+  const stats = [], oneOff = [];
   const SCREEN_NAMES = { squat: 'Bodyweight Squat', lunge: 'Split Squat', overhead: 'Overhead Reach' };
 
   for (const r of phaseResults) {
@@ -920,6 +886,7 @@ function merge3DResults(phaseResults, screenType) {
     for (const f of (r.findings ?? [])) {
       findings.push({ ...f, name: `${f.name} · ${r._phaseLabel}` });
     }
+    for (const o of r.one_off) oneOff.push({ ...o, name: `${o.name} · ${r._phaseLabel}` });
   }
 
   return {
@@ -931,6 +898,7 @@ function merge3DResults(phaseResults, screenType) {
     worst_severity: worstRating(findings),
     has_findings:   findings.length > 0,
     findings,
+    one_off:        oneOff,
     stats,
     is_3d:          true,
     saved:          false,
@@ -941,6 +909,7 @@ const PAIN_AREAS = ['Foot or ankle', 'Knee', 'Hip', 'Lower back', 'Upper back or
 
 /** Pain matters however good the movement looks, so ask before showing results. */
 function askAboutPain() {
+  say('All done. Come back to the screen for your results.');
   const areas = new Set();
   const finish = reported => {
     showView('processing');
@@ -986,18 +955,22 @@ function painBannerHtml(pain) {
     </div>`;
 }
 
+const viewOf = (r, angle, nearSide, label) => ({ label, angle, near_side: nearSide ?? null, metrics: r.metrics ?? {}, reps: r.reps ?? [] });
+
 async function analyseLocally(pain) {
   try {
     let result;
+    let views; // one per camera view, in the same order as the replay
     const allowance = bodyLengths && currentScreen === 'squat' ? leanAllowance(bodyLengths) : 0;
     if (is3D && aggregators3D.length > 0) {
       // Finalize each phase and merge
-      const results = aggregators3D.map(({ aggregator: agg, phase }) => {
+      const results = aggregators3D.map(({ aggregator: agg, phase, reps }) => {
         const lateralSide = phase.angle === 'lateral' ? phase.lateralSide : null;
-        const r = agg.finalize(phase.angle, currentScreen, getThresholds(), lateralSide, allowance);
+        const r = agg.finalize(phase.angle, currentScreen, getThresholds(), lateralSide, allowance, reps);
         r._phaseLabel = phase.label;
         return r;
       });
+      views = results.map((r, i) => viewOf(r, aggregators3D[i].phase.angle, aggregators3D[i].phase.lateralSide, r._phaseLabel));
       // Leave out angles with too little data rather than rate them
       const usable = results.filter(r => !whyNotAssessable({ screen: currentScreen, frameCount: r.frame_count, trackedFraction: 1 }));
       result = merge3DResults(usable, currentScreen);
@@ -1008,8 +981,13 @@ async function analyseLocally(pain) {
     } else {
       if (!aggregator) { showError('No recording data found. Please try again.'); return; }
       const lateralSide = (currentAngle === 'lateral' && currentScreen === 'squat') ? currentLateralSide : null;
-      result = aggregator.finalize(currentAngle, currentScreen, getThresholds(), lateralSide, allowance);
+      result = aggregator.finalize(currentAngle, currentScreen, getThresholds(), lateralSide, allowance, repTracker?.finish() ?? []);
     }
+
+    const nearSide = result.camera_angle === 'lateral' ? currentLateralSide : null;
+    views ??= [viewOf(result, result.camera_angle, nearSide, ANGLE_LABEL[result.camera_angle])];
+    delete result.metrics; // now held per view
+    delete result.reps;
 
     const reason = whyNotAssessable({
       screen:          currentScreen,
@@ -1018,7 +996,13 @@ async function analyseLocally(pain) {
       trackedFraction: trackedFrames / Math.max(1, trackedFrames + untrackedFrames),
     });
     if (reason) result = markNotAssessable(result, reason);
+    const replay = replayRecorder.finish();
+    result = addConfidence(result, views, replay);
     result.pain = pain;
+    result.views = views;
+    result.near_side = nearSide;
+    result.lead_side = currentScreen === 'lunge' ? currentSide : null;
+    result.lean_allowance = allowance;
 
     // The lean allowance only affects side views
     result.body_measurements_used =
@@ -1026,19 +1010,16 @@ async function analyseLocally(pain) {
 
     result.pose_model = activePoseModel;
 
-    // Attach depth snapshot for results illustration (not persisted)
-    result.snapshot = bestDepthSnapshot;
-
     const record = {
       ...result,
-      lead_side:   currentScreen === 'lunge' ? currentSide : null,
       recorded_at: new Date().toISOString(),
       synced:      false,
       server_id:   null,
-      snapshot:    undefined, // exclude from IndexedDB record
     };
 
     const localId = await saveAssessment(record);
+    // The result matters more than its replay, so a full device doesn't lose it
+    await saveReplay(localId, replay).catch(() => showToast('Results saved, but there was no room for the replay.', 'error'));
     result.recorded_at = record.recorded_at;
     result.saved = true;
 
@@ -1046,7 +1027,7 @@ async function analyseLocally(pain) {
     const rem = getReminderSettings();
     if (rem.enabled) saveReminderSettings({ ...rem, lastAssessmentAt: record.recorded_at });
 
-    renderResults(applyDisabledFindings(result));
+    renderResults(applyDisabledFindings(result), replay);
     showView('results');
     if (activePoseModel === 'heavy' && recordingFrameCount / Math.max(1, secondsElapsed) < 10) {
       showToast('High accuracy tracking is slow on this device. Standard may work better.');
@@ -1062,14 +1043,44 @@ const ANGLE_LABEL = { anterior: 'Anterior', lateral: 'Lateral', '3d': 'Multi-Vie
 
 const SCREENING_NOTE = 'This is a screening tool, not a diagnosis. Its cutoffs have not been clinically validated.';
 
-function renderResults(data) {
+const repTotal = data => (data.views ?? []).reduce((n, v) => n + v.reps.length, 0);
+
+/** Things seen on one rep only: worth a mention, not a rating. */
+function oneOffHtml(data) {
+  if (!data.one_off?.length) return '';
+  return `<p class="one-off">Seen on one rep only, so not rated: ${data.one_off.map(o => `${o.name.toLowerCase()} (rep ${o.rep + 1})`).join(', ')}.</p>`;
+}
+
+/** "9% of hip width (limit 4%)" plus how often, and a link into the replay. */
+function measureHtml(f, canWatch) {
+  return `<p class="finding-measure">${formatMeasurement(f)}</p>
+    ${repsText(f) ? `<p class="finding-reps">${repsText(f)}</p>` : ''}
+    ${f.confidence ? `<p class="finding-confidence"><span class="conf-bars" data-level="${f.confidence.level}" aria-hidden="true"><i></i><i></i><i></i></span>${confidenceText(f)}</p>` : ''}
+    ${canWatch ? `<button type="button" class="watch-btn" data-watch="${f.name}">${icon('play', 14)} Watch this</button>` : ''}`;
+}
+
+/** Shown once wherever findings carry a confidence. */
+const confidenceNote = data => (data.findings.some(f => f.confidence)
+  ? '<p class="confidence-note">Confidence is how sure the tracking is, not how serious the finding is.</p>' : '');
+
+/** Fill a [data-replay] slot and connect the "Watch this" buttons around it. */
+function wireReplay(container, data, replay) {
+  const slot = container.querySelector('[data-replay]');
+  const player = slot && mountReplay(slot, data, replay);
+  container.querySelectorAll('[data-watch]').forEach(btn => {
+    if (player) btn.addEventListener('click', () => player.watch(btn.dataset.watch));
+    else btn.remove();
+  });
+}
+
+function renderResults(data, replay) {
   const notAssessable = data.worst_severity === 'not_assessable';
 
   // ── Header ──────────────────────────────────────────────
   let html = `
     <div class="results-header">
       <h1>${data.screen_name}</h1>
-      <p class="results-meta">${data.screen_type === 'gait' && data.step_count != null ? `${data.step_count} step${data.step_count !== 1 ? 's' : ''} detected · ` : ''}${data.frame_count} frames · ${ANGLE_LABEL[data.camera_angle] ?? ''} view</p>
+      <p class="results-meta">${data.screen_type === 'gait' && data.step_count != null ? `${data.step_count} step${data.step_count !== 1 ? 's' : ''} detected · ` : ''}${repTotal(data) ? `${repTotal(data)} rep${repTotal(data) !== 1 ? 's' : ''} · ` : ''}${data.is_3d ? 'Multi-view' : `${ANGLE_LABEL[data.camera_angle] ?? ''} view`}</p>
       <p class="results-status">${statusText(data)}</p>
       ${data.saved ? `<p class="saved-badge">✓ Saved to your history</p>` : ''}
     </div>
@@ -1086,6 +1097,8 @@ function renderResults(data) {
     ${data.skipped_views?.length && !notAssessable ? `<p class="body-used">Not enough was captured to rate: ${data.skipped_views.join(', ')}.</p>` : ''}
     ${data.body_measurements_used ? '<p class="body-used">Scored using your body measurements.</p>' : ''}
   `;
+
+  html += `${oneOffHtml(data)}<div data-replay></div>`;
 
   // ── Findings ─────────────────────────────────────────────
   if (data.findings.length > 0) {
@@ -1108,6 +1121,7 @@ function renderResults(data) {
       }
     }
 
+    html += confidenceNote(data);
     for (const [region, regionFindings] of groupByRegion(data.findings)) {
     html += `<h2 class="section-title">${region}</h2>`;
     for (const f of regionFindings) {
@@ -1140,21 +1154,13 @@ function renderResults(data) {
         }
       }
 
-      const lmIndices = data.snapshot ? getFindingLmIndices(f.name) : null;
-      const snapHtml  = lmIndices
-        ? `<canvas class="finding-snap" width="110" height="110"
-             data-lm-indices="${lmIndices.join(',')}"
-             data-sev-color="${c}"></canvas>`
-        : '';
-
       html += `
         <div class="finding-card${isDisputed(f.name, data.recorded_at) ? ' is-disputed' : ''}" style="--border-color:${c}">
           <div class="finding-header">
             <span class="severity-badge" style="background:${c}">${RATING_LABEL[f.severity]}</span>
             <span class="finding-name">${f.name}</span>
-            ${snapHtml}
           </div>
-          <p class="finding-measure">${formatMeasurement(f)}</p>
+          ${measureHtml(f, true)}
           <p class="finding-desc">${f.description}</p>
           ${asymHtml}
           ${whatHtml}
@@ -1231,7 +1237,7 @@ function renderResults(data) {
 
   views.results.innerHTML = html;
   views.results.scrollTop = 0;
-  paintFindingSnapshots(data.snapshot);
+  wireReplay(views.results, data, replay);
   wireDisputeButtons(views.results, data.findings.map(f => f.name), () => {
     // Refresh adaptive banner
     const banner = document.getElementById('adaptive-banner');
@@ -1276,12 +1282,8 @@ function renderResults(data) {
 }
 
 // ── History / Progress ────────────────────────────────────
-const SCREEN_COLORS = { squat: '#6366f1', lunge: '#8b5cf6', overhead: '#0ea5e9', gait: '#0d9488' };
 
 // ── Global Movement Summary ───────────────────────────────
-
-const TREND_LABEL = { improving: 'Improving', stable: 'Stable', declining: 'Declining' };
-const TREND_CLASS = { improving: 'trend-up', stable: 'trend-stable', declining: 'trend-down' };
 
 async function loadHistory() {
   showView('history');
@@ -1291,22 +1293,14 @@ async function loadHistory() {
     const assessments = await getAssessments(200);
     const summary = computeGlobalSummary(assessments.map(applyDisabledFindings));
 
-    // Build by_screen progress (oldest-first for the trend chart)
-    const by_screen = { squat: [], lunge: [], overhead: [], gait: [] };
-    for (const a of assessments.map(applyDisabledFindings).reverse()) {
-      if (by_screen[a.screen_type] && a.worst_severity !== 'not_assessable') {
-        by_screen[a.screen_type].push({ recorded_at: a.recorded_at, worst_severity: a.worst_severity });
-      }
-    }
-
-    renderHistory(assessments.slice(0, 50), by_screen, summary);
+    renderHistory(assessments, summary);
 
   } catch (err) {
     views.history.innerHTML = `<div class="error-content"><div class="error-icon">${icon('warning', 44)}</div><p>${err.message}</p></div>`;
   }
 }
 
-function renderHistory(assessments, byScreen, summary) {
+function renderHistory(assessments, summary) {
   const firstName = getUserFirstName();
   const headerHtml = `
     <div class="history-header">
@@ -1321,17 +1315,10 @@ function renderHistory(assessments, byScreen, summary) {
     const fromDate = summary.dateRange.from.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     const toDate   = summary.dateRange.to.toLocaleDateString('en-US',   { month: 'short', day: 'numeric', year: 'numeric' });
     const sameDay  = fromDate === toDate;
-    const overallTrendClass = summary.overallTrend ? TREND_CLASS[summary.overallTrend] : '';
-    const overallTrendIcon  = summary.overallTrend ? icon(summary.overallTrend, 18) : '';
-    const overallTrendLabel = summary.overallTrend ? TREND_LABEL[summary.overallTrend] : '';
-
     const chainCards = summary.chains.map(chain => {
       const isPassing  = !(chain.priority > 0);
-      const trendHtml  = chain.trend
-        ? `<span class="chain-trend ${TREND_CLASS[chain.trend]}">${icon(chain.trend, 14)}${TREND_LABEL[chain.trend]}</span>`
-        : '';
       const confirmedHtml = chain.confirmedIn.length
-        ? `<div class="chain-confirmed">Confirmed in: ${chain.confirmedIn.map(s => `<span class="chain-tag">${s}</span>`).join('')}</div>`
+        ? `<div class="chain-confirmed">Seen in: ${chain.confirmedIn.map(s => `<span class="chain-tag">${s}</span>`).join('')}</div>`
         : '';
       const correctionsHtml = !isPassing
         ? `<div class="chain-corrections"><p class="chain-corrections-label">Recommended focus</p><ul>${chain.corrections.map(c => `<li>${c}</li>`).join('')}</ul></div>`
@@ -1343,7 +1330,6 @@ function renderHistory(assessments, byScreen, summary) {
             <div class="chain-title-group"><span class="chain-label">${chain.label}</span>${confirmedHtml}</div>
             <div class="chain-grade-wrap">
               <span class="chain-rating" style="background:${RATING_COLOR[chain.rating]}">${RATING_LABEL[chain.rating]}</span>
-              ${trendHtml}
             </div>
           </div>
           <p class="chain-description">${chain.description}</p>
@@ -1359,13 +1345,12 @@ function renderHistory(assessments, byScreen, summary) {
               <span class="summary-score-label">${summary.activeChainCount
                 ? `${summary.activeChainCount} area${summary.activeChainCount !== 1 ? 's' : ''} to work on`
                 : 'Tested areas within normal limits'}</span>
-              ${summary.painCount ? `<span class="summary-score-sublabel">Pain reported in ${summary.painCount} of ${summary.assessmentCount} assessments</span>` : ''}
+              ${summary.painCount ? `<span class="summary-score-sublabel">Pain reported in ${summary.painCount} of ${summary.testCount} test${summary.testCount !== 1 ? 's' : ''}</span>` : ''}
             </div>
           </div>
-          ${summary.overallTrend ? `<div class="summary-trend-block ${overallTrendClass}"><span class="summary-trend-icon">${overallTrendIcon}</span><span class="summary-trend-label">${overallTrendLabel}</span></div>` : ''}
         </div>
         <div class="summary-meta-row">
-          <span>${summary.assessmentCount} assessment${summary.assessmentCount !== 1 ? 's' : ''}</span>
+          <span>Latest result of ${summary.testCount} test${summary.testCount !== 1 ? 's' : ''}</span>
           <span>·</span>
           <span>${sameDay ? fromDate : `${fromDate} – ${toDate}`}</span>
         </div>
@@ -1378,22 +1363,7 @@ function renderHistory(assessments, byScreen, summary) {
   }
 
   // ── Sessions tab content ───────────────────────────────────
-  const hasData = Object.values(byScreen).some(pts => pts.length > 0);
-  let sessionsHtml = `<div class="card chart-card"><h2 class="card-title">Most serious finding over time</h2>`;
-  if (hasData) {
-    sessionsHtml += `<div id="trend-chart-container" class="trend-chart"></div>`;
-    sessionsHtml += `<div class="trend-legend">`;
-    for (const [screen, color] of Object.entries(SCREEN_COLORS)) {
-      if (byScreen[screen]?.length) {
-        sessionsHtml += `<div class="legend-item"><div class="legend-dot" style="background:${color}"></div>${screen.charAt(0).toUpperCase() + screen.slice(1)}</div>`;
-      }
-    }
-    sessionsHtml += `</div>`;
-  } else {
-    sessionsHtml += `<p class="empty-state">No assessments yet. Record your first movement screen to see your trend.</p>`;
-  }
-  sessionsHtml += `</div>`;
-
+  let sessionsHtml = '';
   sessionsHtml += `<h2 class="section-title">${assessments.length} Assessment${assessments.length !== 1 ? 's' : ''}</h2>`;
   if (assessments.length === 0) {
     sessionsHtml += `<p class="empty-state">No assessments recorded yet.</p>`;
@@ -1403,13 +1373,12 @@ function renderHistory(assessments, byScreen, summary) {
       const displayA   = applyDisabledFindings(a);
       const color      = RATING_COLOR[displayA.worst_severity];
       const date  = new Date(a.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-      const screenName = a.screen_type.charAt(0).toUpperCase() + a.screen_type.slice(1);
       sessionsHtml += `
         <div class="assessment-card">
           <div class="assessment-card-header" data-id="${a.id}">
             <div class="assessment-screen-badge">${icon(a.screen_type, 26)}</div>
             <div class="assessment-info">
-              <div class="assessment-title">${screenName}${a.screen_type === 'lunge' && a.lead_side ? ` (${a.lead_side})` : ''} · ${ANGLE_LABEL[a.camera_angle] ?? a.camera_angle}</div>
+              <div class="assessment-title">${testLabel(a)}</div>
               <div class="assessment-date">${date}</div>
             </div>
             <span class="assessment-sev-pill" style="background:${color}">${statusText(displayA)}${a.pain?.reported ? ' · Pain' : ''}</span>
@@ -1436,13 +1405,16 @@ function renderHistory(assessments, byScreen, summary) {
   const html = headerHtml + `
     <div class="settings-tabs prog-tabs">
       <button class="stab-btn active" data-prog-tab="overview">Overview</button>
-      <button class="stab-btn" data-prog-tab="sessions">Sessions</button>
+      <button class="stab-btn" data-prog-tab="tests">By test</button>
+      <button class="stab-btn" data-prog-tab="sessions">All sessions</button>
     </div>
     <div class="stab-panel active" id="prog-tab-overview">${overviewHtml}</div>
+    <div class="stab-panel" id="prog-tab-tests"></div>
     <div class="stab-panel" id="prog-tab-sessions">${sessionsHtml}</div>
   `;
 
   views.history.innerHTML = html;
+  renderByTest(document.getElementById('prog-tab-tests'), assessments.map(applyDisabledFindings), getThresholds());
 
   // Tab switching
   views.history.querySelectorAll('[data-prog-tab]').forEach(btn => {
@@ -1481,12 +1453,6 @@ function renderHistory(assessments, byScreen, summary) {
     });
   });
 
-  // Draw chart
-  if (hasData) {
-    const container = document.getElementById('trend-chart-container');
-    drawTrendChart(container, byScreen);
-  }
-
   // Expandable assessment cards
   document.querySelectorAll('.assessment-card-header').forEach(header => {
     header.addEventListener('click', () => toggleAssessmentDetail(header.dataset.id));
@@ -1505,16 +1471,17 @@ async function toggleAssessmentDetail(id) {
   body.classList.add('open');
 
   try {
-    const data = await getAssessment(parseInt(id, 10));
+    const [data, replay] = await Promise.all([getAssessment(parseInt(id, 10)), getReplay(parseInt(id, 10))]);
     if (!data) {
       body.innerHTML = `<p style="padding:16px;color:var(--text-3);font-size:13px">Assessment not found.</p>`;
       return;
     }
     const displayData = applyDisabledFindings(data);
-    let inner = painBannerHtml(data.pain);
+    let inner = `${painBannerHtml(data.pain)}<div data-replay></div>${replay ? '' : '<p class="test-note">No replay: this was recorded before replays were added.</p>'}${oneOffHtml(displayData)}`;
     if (displayData.findings.length === 0) {
       inner += `<div class="no-findings" style="margin-top:10px"><p>${displayData.not_assessable_reason ?? 'All measurements within normal limits.'}</p></div>`;
     } else {
+      inner += confidenceNote(displayData);
       for (const f of [...displayData.findings].sort(bySeverity)) {
         const c = RATING_COLOR[f.severity];
         inner += `
@@ -1523,7 +1490,7 @@ async function toggleAssessmentDetail(id) {
               <span class="severity-badge" style="background:${c}">${RATING_LABEL[f.severity]}</span>
               <span class="finding-name">${f.name}</span>
             </div>
-            <p class="finding-measure">${formatMeasurement(f)}</p>
+            ${measureHtml(f, !!replay)}
             <p class="finding-desc">${f.description}</p>
             <div class="finding-footer">
               ${disputeBtnHtml(f.name, f.metric_value, data.recorded_at)}
@@ -1542,6 +1509,7 @@ async function toggleAssessmentDetail(id) {
       </div>
     `;
     body.innerHTML = inner;
+    wireReplay(body, displayData, replay);
     wireDisputeButtons(body, displayData.findings.map(f => f.name), null);
     wireAdaptiveBtn(body);
     wireMissedPanel(body, displayData.findings.map(f => f.name), null);
@@ -1549,54 +1517,6 @@ async function toggleAssessmentDetail(id) {
   } catch {
     body.innerHTML = `<p style="padding:16px;color:var(--severe);font-size:13px">Failed to load details.</p>`;
   }
-}
-
-// ── Trend chart (SVG) ─────────────────────────────────────
-function drawTrendChart(container, byScreen) {
-  const W   = container.clientWidth || 320;
-  const H   = 160;
-  const PAD = { top: 12, right: 16, bottom: 28, left: 44 };
-  // From bottom (severe) to top (normal), so an improving line goes up
-  const YLABELS = ['Severe', 'Mod', 'Mild', 'Normal'];
-
-  const allPoints = Object.values(byScreen).flat();
-  if (!allPoints.length) return;
-
-  const dates = allPoints.map(p => new Date(p.recorded_at).getTime());
-  const minT = Math.min(...dates), maxT = Math.max(...dates);
-  const cW = W - PAD.left - PAD.right;
-  const cH = H - PAD.top - PAD.bottom;
-
-  const xS = t => PAD.left + (minT === maxT ? cW / 2 : ((t - minT) / (maxT - minT)) * cW);
-  const yS = s => PAD.top + (RATING_ORDER[s] / 3) * cH;
-
-  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;overflow:visible">`;
-
-  // Grid + Y labels
-  for (let i = 0; i <= 3; i++) {
-    const y = PAD.top + cH - (i / 3) * cH;
-    svg += `<line x1="${PAD.left}" y1="${y}" x2="${W - PAD.right}" y2="${y}" stroke="var(--border)" stroke-width="1"/>`;
-    svg += `<text x="${PAD.left - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="var(--text-3)">${YLABELS[i]}</text>`;
-  }
-
-  // Lines + dots per screen
-  for (const [screen, pts] of Object.entries(byScreen)) {
-    if (!pts.length) continue;
-    const color = SCREEN_COLORS[screen] || '#94a3b8';
-    const d = pts.map((p, i) => {
-      const x = xS(new Date(p.recorded_at).getTime());
-      const y = yS(p.worst_severity);
-      return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    }).join(' ');
-    svg += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
-    for (const p of pts) {
-      const x = xS(new Date(p.recorded_at).getTime()), y = yS(p.worst_severity);
-      svg += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="${color}" stroke="white" stroke-width="1.5"/>`;
-    }
-  }
-
-  svg += '</svg>';
-  container.innerHTML = svg;
 }
 
 // ── Error ─────────────────────────────────────────────────
@@ -2515,6 +2435,7 @@ function renderReport(data, source) {
       </div>
     `;
   } else {
+    html += confidenceNote(data);
     for (const f of [...data.findings].sort(bySeverity)) {
       const c    = RATING_COLOR[f.severity];
       const info = getRecommendationInfo(f.name);
@@ -2525,7 +2446,7 @@ function renderReport(data, source) {
             <span class="report-finding-name">${f.name}</span>
           </div>
           ${info ? `<p class="report-what">${info.what}</p>` : `<p class="report-what">${f.description}</p>`}
-          <p class="finding-measure">${formatMeasurement(f)}</p>
+          ${measureHtml(f, false)}
           ${info ? `
             <p class="report-tips-title">What to do</p>
             <ul class="report-tips">${info.tips.map(t => `<li>${t}</li>`).join('')}</ul>
@@ -3126,11 +3047,9 @@ function wireMissedPanel(container, currentFindingNames, onSuggestChange, onAppl
 function applyDisabledFindings(result) {
   const disabled = getDisabledFindings();
   if (disabled.size === 0 || result.worst_severity === 'not_assessable') return result;
-  const filtered = result.findings.filter(f =>
-    !FINDING_CATEGORIES.some(cat => disabled.has(cat.key) && f.name.includes(cat.match))
-  );
-  if (filtered.length === result.findings.length) return result;
-  return { ...result, findings: filtered, worst_severity: worstRating(filtered), has_findings: filtered.length > 0 };
+  const isOn = f => !FINDING_CATEGORIES.some(cat => disabled.has(cat.key) && f.name.includes(cat.match));
+  const filtered = result.findings.filter(isOn);
+  return { ...result, findings: filtered, one_off: result.one_off?.filter(isOn), worst_severity: worstRating(filtered), has_findings: filtered.length > 0 };
 }
 
 // ── Onboarding ────────────────────────────────────────────
@@ -3425,6 +3344,7 @@ function loadSettings(activeTab = 'profile') {
         <button class="stab-btn${activeTab === 'profile' ? ' active' : ''}" data-tab="profile">Profile</button>
         <button class="stab-btn${activeTab === 'findings' ? ' active' : ''}" data-tab="findings">Findings</button>
         <button class="stab-btn${activeTab === 'advanced' ? ' active' : ''}" data-tab="advanced">Advanced</button>
+        <button class="stab-btn${activeTab === 'data' ? ' active' : ''}" data-tab="data">Data</button>
       </div>
 
       <!-- Profile tab -->
@@ -3517,6 +3437,23 @@ function loadSettings(activeTab = 'profile') {
           </label>
         </div>
         <div class="settings-section">
+          <p class="settings-section-title">Guidance</p>
+          ${voiceSupported ? `<label class="settings-toggle-row">
+            <span class="settings-toggle-label">
+              <span>Voice guidance</span>
+              <span class="settings-toggle-desc">Helps you get into position, counts reps and tells you when to turn or stop</span>
+            </span>
+            <input type="checkbox" id="s-voice" class="settings-toggle" ${getVoiceOn() ? 'checked' : ''} />
+          </label>` : ''}
+          <label class="settings-select-row">
+            <span class="settings-toggle-label">
+              <span>Stop after</span>
+              <span class="settings-toggle-desc">Multi-view uses up to 3 reps per view. Gait stops when you walk out of view.</span>
+            </span>
+            <select id="s-reps">${[[3, '3 reps'], [5, '5 reps'], [8, '8 reps'], [0, 'I stop it']].map(([v, l]) => `<option value="${v}" ${getRepTarget() === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          </label>
+        </div>
+        <div class="settings-section">
           <p class="settings-section-title">Tracking accuracy</p>
           <label class="settings-toggle-row">
             <span class="settings-toggle-label">
@@ -3558,6 +3495,9 @@ function loadSettings(activeTab = 'profile') {
           <div id="s-calib-panel"></div>
         </div>
       </div>
+
+      <!-- Data tab -->
+      <div class="stab-panel${activeTab === 'data' ? ' active' : ''}" id="stab-data"></div>
     </div>
   `;
 
@@ -3653,6 +3593,7 @@ function loadSettings(activeTab = 'profile') {
   }
 
   wireTrackingSettings();
+  mountDataPanel(document.getElementById('stab-data'), { thresholds: getThresholds(), visible: applyDisabledFindings });
 
   const replayBtn = document.getElementById('s-replay-tutorial');
   if (replayBtn) {
@@ -3691,6 +3632,9 @@ function loadSettings(activeTab = 'profile') {
 }
 
 function wireTrackingSettings() {
+  document.getElementById('s-voice')?.addEventListener('change', e => setVoiceOn(e.target.checked));
+  document.getElementById('s-reps').addEventListener('change', e => localStorage.setItem(REPS_KEY, e.target.value));
+
   const toggle = document.getElementById('s-heavy-model');
   toggle.addEventListener('change', async () => {
     const model = toggle.checked ? 'heavy' : 'full';

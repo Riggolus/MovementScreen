@@ -8,11 +8,7 @@
  */
 
 import { RATING_ORDER, worstRating } from './ratings.js';
-
-function averageRating(findings) {
-  if (!findings.length) return 0;
-  return findings.reduce((sum, f) => sum + RATING_ORDER[f.severity], 0) / findings.length;
-}
+import { latestPerTest } from './progress.js';
 
 // ---------------------------------------------------------------------------
 // Movement chain definitions
@@ -110,26 +106,6 @@ export const MOVEMENT_CHAINS = [
 ];
 
 // ---------------------------------------------------------------------------
-// Trend computation
-// ---------------------------------------------------------------------------
-
-/**
- * Given findings sorted oldest→newest, compare the first half vs second half
- * average rating. Returns 'improving', 'declining', or 'stable'.
- * Returns null when there are fewer than 4 data points.
- */
-function computeTrend(sortedFindings) {
-  if (sortedFindings.length < 4) return null;
-  const mid = Math.floor(sortedFindings.length / 2);
-  const older = sortedFindings.slice(0, mid);
-  const newer = sortedFindings.slice(mid);
-  const diff = averageRating(newer) - averageRating(older);
-  if (diff < -0.4) return 'improving';
-  if (diff >  0.4) return 'declining';
-  return 'stable';
-}
-
-// ---------------------------------------------------------------------------
 // Screen-type display labels
 // ---------------------------------------------------------------------------
 const SCREEN_LABEL = { squat: 'Squat', lunge: 'Split squat', overhead: 'Overhead', gait: 'Gait' };
@@ -145,7 +121,8 @@ const SCREEN_LABEL = { squat: 'Squat', lunge: 'Split squat', overhead: 'Overhead
  * @returns {object|null}
  */
 export function computeGlobalSummary(assessments) {
-  assessments = (assessments ?? []).filter(a => a.worst_severity !== 'not_assessable');
+  // Where things stand now: only the latest result of each test counts
+  assessments = latestPerTest(assessments ?? []);
   if (assessments.length === 0) return null;
   const screensDone = new Set(assessments.map(a => a.screen_type));
 
@@ -163,11 +140,6 @@ export function computeGlobalSummary(assessments) {
     }
   }
 
-  // Sort oldest→newest for trend calc
-  const byDate = [...allFindings].sort(
-    (a, b) => new Date(a.recorded_at) - new Date(b.recorded_at),
-  );
-
   // Evaluate each chain
   const chains = MOVEMENT_CHAINS.map(chain => {
     const matched = allFindings.filter(f =>
@@ -176,7 +148,7 @@ export function computeGlobalSummary(assessments) {
 
     if (matched.length === 0) {
       const tested = chain.screens.some(s => screensDone.has(s));
-      return { ...chain, rating: tested ? 'none' : 'not_tested', confirmedIn: [], trend: null, priority: tested ? 0 : -1 };
+      return { ...chain, rating: tested ? 'none' : 'not_tested', confirmedIn: [], priority: tested ? 0 : -1 };
     }
 
     const rating = worstRating(matched);
@@ -184,15 +156,10 @@ export function computeGlobalSummary(assessments) {
     // Unique screen types that confirmed this chain
     const confirmedIn = [...new Set(matched.map(f => SCREEN_LABEL[f.screen_type] || f.screen_type))];
 
-    // Trend: use time-ordered subset
-    const trend = computeTrend(
-      byDate.filter(f => chain.patterns.some(p => f.name.includes(p))),
-    );
-
     // Priority: severity × confirmation breadth (cross-assessment credibility)
     const priority = RATING_ORDER[rating] * 10 + confirmedIn.length;
 
-    return { ...chain, rating, confirmedIn, trend, priority };
+    return { ...chain, rating, confirmedIn, priority };
   });
 
   // Worst and most confirmed first, then normal, then not tested
@@ -200,22 +167,13 @@ export function computeGlobalSummary(assessments) {
 
   const activeChains = chains.filter(c => c.priority > 0);
 
-  // Overall trend
-  const trends = chains.map(c => c.trend).filter(Boolean);
-  const nImproving = trends.filter(t => t === 'improving').length;
-  const nDeclining = trends.filter(t => t === 'declining').length;
-  const overallTrend =
-    nImproving > nDeclining ? 'improving' :
-    nDeclining > nImproving ? 'declining' : 'stable';
-
   // Date range
   const dates = assessments.map(a => new Date(a.recorded_at));
   const earliest = new Date(Math.min(...dates));
   const latest   = new Date(Math.max(...dates));
 
   return {
-    overallTrend,
-    assessmentCount: assessments.length,
+    testCount: assessments.length,
     activeChainCount: activeChains.length,
     painCount: assessments.filter(a => a.pain?.reported).length,
     dateRange: { from: earliest, to: latest },

@@ -108,6 +108,9 @@ const PERCENT_FIELDS = /frontal_angle|trunk_shift|head_forward|pronation|hip_lat
 export const isRatioField = field => PERCENT_FIELDS.test(field);
 export const formatStat = (field, v) => (isRatioField(field) ? percent(v) : degrees(v));
 
+/** "On 4 of 5 reps", or nothing when reps weren't counted. */
+export const repsText = f => (f.reps_total > 1 ? `On ${f.reps_flagged} of ${f.reps_total} reps` : '');
+
 const FRONT_ONLY_FIELDS = /frontal_angle|trunk_shift|pronation|hip_lateral_shift|pelvic_tilt|shoulder_tilt|lateral_flexion/;
 
 /** Measurements worth showing: side-to-side ones mean nothing filmed from the side. */

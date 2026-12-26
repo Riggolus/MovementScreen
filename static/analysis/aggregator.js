@@ -145,66 +145,56 @@ function toStored(f) {
 // the wide capture gate (0.75) from diluting the peak valgus signal.
 const VALGUS_DEPTH_FRACTION = 0.88;
 
+const MIN_FRAMES_PER_REP = 3;
+
+/** When a rep was at its lowest: the most bent knee, or its middle if unknown. */
+function bottomOf(set) {
+  const bend = f => Math.min(f.angles.leftKneeFlexion ?? 180, f.angles.rightKneeFlexion ?? 180);
+  const lowest = set.reduce((a, b) => (bend(b) < bend(a) ? b : a));
+  const highest = Math.max(...set.map(bend));
+  return highest - bend(lowest) > 5 ? lowest.t : (set[0].t + set.at(-1).t) / 2;
+}
+
+/** Merge the findings of each rep into one list, by how often each one shows. */
+function combineReps(perRep) {
+  const seen = new Map(); // name → [{ rep, finding }]
+  perRep.forEach((list, rep) => list.forEach(finding => {
+    if (!seen.has(finding.name)) seen.set(finding.name, []);
+    seen.get(finding.name).push({ rep, finding });
+  }));
+  const needed = perRep.length >= 3 ? 2 : 1;
+  const findings = [], oneOff = [];
+  for (const [name, hits] of seen) {
+    const middle = [...hits].sort((a, b) => a.finding.metricValue - b.finding.metricValue)[Math.floor((hits.length - 1) / 2)].finding;
+    if (hits.length < needed) oneOff.push({ name, rep: hits[0].rep });
+    else findings.push({ ...toStored(middle), reps_flagged: hits.length, reps_total: perRep.length });
+  }
+  return { findings, oneOff };
+}
+
 export function createAggregator(screenName) {
-  /** @type {Object[]} */
-  const frames = [];
-  // Subset of frames captured at adequate depth — used for valgus only
-  const depthFrames = [];
-  let maxDepthRatio = 0;
+  /** @type {{angles: Object, depthRatio: number, t: number}[]} */
+  const captured = [];
 
   /**
    * Add a per-frame angles object to the internal buffer.
    * @param {Object} angles     - camelCase angle fields
    * @param {number} [depthRatio=1] - hip/knee depth ratio from acceptFrameSquat (0–1+)
+   * @param {number} [t=0]        - ms since the recording began
    */
-  function addFrame(angles, depthRatio = 1) {
-    frames.push(angles);
-    if (depthRatio >= VALGUS_DEPTH_FRACTION) depthFrames.push(angles);
-    if (depthRatio > maxDepthRatio) maxDepthRatio = depthRatio;
+  function addFrame(angles, depthRatio = 1, t = 0) {
+    captured.push({ angles, depthRatio, t });
   }
 
-  /**
-   * Finalize the trial and return the result object.
-   * Port of: TrialAggregator.finalize() in aggregator.py
-   *
-   * @param {string}      [cameraAngle='anterior']
-   * @param {string}      [screenType='']
-   * @param {Object|null} [thresholds=null]
-   * @param {string|null} [lateralSide=null]  - 'left'|'right' for lateral squat
-   * @param {number}      [leanAllowance=0]   - see leanAllowance() in body_measurements.js
-   * @returns {Object}
-   */
-  function finalize(cameraAngle = 'anterior', screenType = '', thresholds = null, lateralSide = null, leanAllowance = 0) {
-
+  /** Rate one set of frames: a single rep, or everything when reps are unknown. */
+  function rateFrames(subset, cameraAngle, screenType, thresholds, lateralSide, leanAllowance) {
     // -----------------------------------------------------------------------
-    // 1. Collect stats for each tracked field
-    // -----------------------------------------------------------------------
-    const statsOut = [];
-
-    for (const { key, field, name } of TRACKED_FIELDS) {
-      const vals = frames
-        .map(f => f[key])
-        .filter(v => v != null);
-
-      if (vals.length === 0) continue;
-
-      const sum = vals.reduce((a, b) => a + b, 0);
-      const mean = sum / vals.length;
-      const round = isRatioField(field) ? round3 : round1; // ratios are mostly below 0.1
-
-      statsOut.push({
-        field,
-        name,
-        min:  round(Math.min(...vals)),
-        max:  round(Math.max(...vals)),
-        mean: round(mean),
-      });
-    }
-
-    // -----------------------------------------------------------------------
-    // 2. Build representative "worst" angles object for compensation detection
+    // Build representative "worst" angles object for compensation detection
     //    Strategy mirrors Python TrialAggregator.finalize()
     // -----------------------------------------------------------------------
+    const frames = subset.map(f => f.angles);
+    const depthFrames = subset.filter(f => f.depthRatio >= VALGUS_DEPTH_FRACTION).map(f => f.angles);
+    const maxDepthRatio = Math.max(0, ...subset.map(f => f.depthRatio));
     const worst = {};
 
     // Valgus metrics use only deep frames to avoid dilution from descent/ascent
@@ -288,7 +278,7 @@ export function createAggregator(screenName) {
     }
 
     // -----------------------------------------------------------------------
-    // 3. Run compensation detection on the worst-case angles
+    // Run compensation detection on the worst-case angles
     // -----------------------------------------------------------------------
     const { findings: rawFindings } =
       detectCompensations(worst, cameraAngle, thresholds, screenType, lateralSide, leanAllowance);
@@ -305,6 +295,7 @@ export function createAggregator(screenName) {
         const kneeAngles = frames.map(f => f[nearKneeKey]).filter(v => v != null);
         if (kneeAngles.length > 0) {
           const minKnee = Math.min(...kneeAngles);
+          worst.deepestKneeAngle = minKnee;
           let sev = null;
           if      (minKnee >= 108) sev = 'moderate'; // barely past gate — very shallow
           else if (minKnee >= 100) sev = 'mild';     // clearly partial squat
@@ -322,9 +313,10 @@ export function createAggregator(screenName) {
             });
           }
         }
-      } else if (maxDepthRatio < FRONTAL_FULL_DEPTH_FRACTION) {
+      } else {
+        worst.deepestRatio = maxDepthRatio;
         // Frontal: frames captured but depth was reduced
-        rawFindings.push({
+        if (maxDepthRatio < FRONTAL_FULL_DEPTH_FRACTION) rawFindings.push({
           name: 'Reduced Squat Depth',
           severity: 'mild',
           description:
@@ -338,10 +330,72 @@ export function createAggregator(screenName) {
       }
     }
 
-    const findings = rawFindings.map(toStored);
+    return { worst, findings: rawFindings };
+  }
+
+  /**
+   * Finalize the trial and return the result object.
+   *
+   * With `reps`, each rep is rated on its own. A finding is reported when it
+   * shows on at least two reps, using the middle one of those; something seen on
+   * a single rep out of three or more goes in `one_off` instead.
+   *
+   * @param {string}      [cameraAngle='anterior']
+   * @param {string}      [screenType='']
+   * @param {Object|null} [thresholds=null]
+   * @param {string|null} [lateralSide=null]  - 'left'|'right' for lateral squat
+   * @param {number}      [leanAllowance=0]   - see leanAllowance() in body_measurements.js
+   * @param {{start: number, end: number}[]} [reps=[]] - from createRepTracker()
+   * @returns {Object}
+   */
+  function finalize(cameraAngle = 'anterior', screenType = '', thresholds = null, lateralSide = null, leanAllowance = 0, reps = []) {
+    const rateSet = subset => rateFrames(subset, cameraAngle, screenType, thresholds, lateralSide, leanAllowance);
+    const repFrames = reps
+      .map(rep => ({ rep, set: captured.filter(f => f.t >= rep.start && f.t <= rep.end) }))
+      .filter(r => r.set.length >= MIN_FRAMES_PER_REP);
+    const used = repFrames.length ? repFrames.flatMap(r => r.set) : captured;
+    const frames = used.map(f => f.angles);
 
     // -----------------------------------------------------------------------
-    // 4. Return result object matching server response format
+    // 1. Collect stats for each tracked field
+    // -----------------------------------------------------------------------
+    const statsOut = [];
+
+    for (const { key, field, name } of TRACKED_FIELDS) {
+      const vals = frames
+        .map(f => f[key])
+        .filter(v => v != null);
+
+      if (vals.length === 0) continue;
+
+      const sum = vals.reduce((a, b) => a + b, 0);
+      const mean = sum / vals.length;
+      const round = isRatioField(field) ? round3 : round1; // ratios are mostly below 0.1
+
+      statsOut.push({
+        field,
+        name,
+        min:  round(Math.min(...vals)),
+        max:  round(Math.max(...vals)),
+        mean: round(mean),
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. Rate each rep, then keep what repeats
+    // -----------------------------------------------------------------------
+    const rated = (repFrames.length ? repFrames : [{ rep: null, set: used }])
+      .map(({ rep, set }) => ({ rep, set, ...rateSet(set) }));
+    const { findings, oneOff } = combineReps(rated.map(r => r.findings));
+
+    // The typical rep, for tracking change between recordings
+    const metrics = {};
+    for (const key of new Set(rated.flatMap(r => Object.keys(r.worst)))) {
+      metrics[key] = round3(median(rated.map(r => r.worst[key]).filter(v => v != null).sort((x, y) => x - y)));
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. Return result object
     // -----------------------------------------------------------------------
     return {
       screen_name:    screenName,
@@ -352,7 +406,15 @@ export function createAggregator(screenName) {
       worst_severity: worstRating(findings),
       has_findings:   findings.length > 0,
       findings,
+      one_off:        oneOff,
       stats:          statsOut,
+      metrics,
+      reps: rated.filter(r => r.rep).map(r => ({
+        start:    Math.round(r.rep.start),
+        end:      Math.round(r.rep.end),
+        bottom:   Math.round(bottomOf(r.set)),
+        findings: r.findings.map(f => ({ name: f.name, severity: f.severity })),
+      })),
     };
   }
 
@@ -544,6 +606,7 @@ export function createGaitAggregator(screenName) {
       has_findings:   hasFindings,
       findings,
       stats,
+      metrics: Object.fromEntries(Object.entries(gaitAngles).filter(([, v]) => v != null).map(([k, v]) => [k, round3(v)])),
     };
   }
 
