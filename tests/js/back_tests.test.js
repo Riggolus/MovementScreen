@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BACK_TESTS, createSwings, postureOf, toRecord } from '../../static/spine/back_tests.js';
-import { compareRecordings, measurementsOf } from '../../static/analysis/progress.js';
+import { compareRecordings, groupByTest, measurementsOf } from '../../static/analysis/progress.js';
 import { computeGlobalSummary } from '../../static/analysis/movement_summary.js';
 import { statusText } from '../../static/analysis/ratings.js';
 import { readBackup, writeBackup, writeCsv } from '../../static/data/backup.js';
@@ -100,6 +100,7 @@ test('cat-cow counts reps whichever way they start', () => {
     assert.equal(result.reps.length, 3);
     assert.ok(Math.abs(result.metrics.catcowRange - 50) < 4, result.metrics.catcowRange);
     assert.ok(Math.abs(result.metrics.catcowLower - 20) < 3);
+    for (const i of [1, 2, 3]) assert.ok(Math.abs(result.metrics[`catcowRep${i}`] - 50) < 4);
     for (const r of result.reps) assert.ok(r.start < r.bottom && r.bottom < r.end);
   }
 });
@@ -128,6 +129,19 @@ test('unrated tests are tracked but never rated', () => {
   const summary = computeGlobalSummary([newer]);
   assert.equal(summary.ratedCount, 0);
   assert.ok(summary.chains.every(c => c.rating === 'not_tested'));
+});
+
+test('a normal difference between two cat-cow sets is not called progress', () => {
+  const set = range => toRecord('catcow', { nearSide: 'left', frameCount: 90, reps: [], metrics: { catcowRange: range } }, { recorded_at: '2026-01-01T10:00:00.000Z' });
+  assert.equal(compareRecordings(set(75), set(56), D).verdict, 'same');
+  assert.equal(compareRecordings(set(80), set(56), D).verdict, 'better');
+});
+
+test('back tests are compared whichever way the person faced', () => {
+  const set = (screen, nearSide) => toRecord(screen, { nearSide, frameCount: 90, reps: [], metrics: {} }, { recorded_at: '2026-01-01T10:00:00.000Z' });
+  assert.equal(groupByTest([set('catcow', 'left'), set('catcow', 'right')]).length, 1);
+  assert.equal(groupByTest([set('catcow', 'left')])[0].label, 'Cat-cow');
+  assert.equal(groupByTest(['left', 'right'].map(s => ({ ...set('catcow', s), screen_type: 'squat' }))).length, 2);
 });
 
 test('unrated tests survive a backup and reach the spreadsheet', () => {

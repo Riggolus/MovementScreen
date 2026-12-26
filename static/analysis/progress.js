@@ -9,14 +9,18 @@ import { shownPercent } from '../spine/baseline.js';
 const SCREEN = { squat: 'Squat', lunge: 'Split squat', overhead: 'Overhead reach', gait: 'Walk', hinge: 'Hip hinge', plank: 'Plank', catcow: 'Cat-cow' };
 const sideOf = a => a.near_side ?? a.views?.[0]?.near_side ?? null;
 
+// These measure the back or the whole body, so it doesn't matter which side is filmed
+const EITHER_SIDE = ['hinge', 'plank', 'catcow'];
+
 /** Recordings with the same key can be compared. */
 export function testKey(a) {
-  const side = a.camera_angle === 'lateral' ? sideOf(a) ?? 'unknown' : '';
+  const side = a.camera_angle === 'lateral' && !EITHER_SIDE.includes(a.screen_type) ? sideOf(a) ?? 'unknown' : '';
   return [a.screen_type, a.camera_angle, side, a.lead_side ?? ''].join('|');
 }
 
 /** "Split squat, left side view, right foot forward" */
 export function testLabel(a) {
+  if (EITHER_SIDE.includes(a.screen_type)) return SCREEN[a.screen_type];
   const side = sideOf(a);
   const view = a.camera_angle === 'anterior' ? 'front view'
     : a.camera_angle === '3d' ? 'multi-view'
@@ -46,6 +50,9 @@ const pair = (key, label, rest) => ['left', 'right'].map(side => ({
   key: key(side), side, label: label(side === 'left' ? 'Left' : 'Right'), ...rest,
 }));
 const suffixed = base => side => `${base}${side === 'left' ? 'Left' : 'Right'}`;
+
+// Two sets by one person, minutes apart and with equal effort, differed by 19 degrees
+const CATCOW_MARGIN = 20;
 
 /**
  * `margin` is how much a value can move between recordings from tracking noise
@@ -79,9 +86,9 @@ const MEASURES = [
   { key: 'hingeKneeBend', label: 'Knee bend', view: 'lateral', screens: ['hinge'], unit: DEG, margin: 5 },
   { key: 'plankHold', label: 'Time held', view: 'lateral', screens: ['plank'], unit: 'seconds', margin: 5, more: true },
   { key: 'plankSag', label: 'Hips away from straight', view: 'lateral', screens: ['plank'], unit: DEG, margin: 4, signed: true },
-  { key: 'catcowRange', label: 'Whole back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: 8, more: true },
-  { key: 'catcowLower', label: 'Lower back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: 8, more: true },
-  { key: 'catcowUpper', label: 'Upper back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: 8, more: true },
+  { key: 'catcowRange', label: 'Whole back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: CATCOW_MARGIN, more: true },
+  { key: 'catcowLower', label: 'Lower back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: CATCOW_MARGIN, more: true },
+  { key: 'catcowUpper', label: 'Upper back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: CATCOW_MARGIN, more: true },
 ];
 
 /**

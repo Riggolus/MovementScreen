@@ -38,11 +38,14 @@ export function measuredHtml(data, invite = false) {
   const rows = (ROWS[data.screen_type] ?? []).filter(([key]) => Number.isFinite(metrics[key]));
   const few = data.screen_type === 'catcow' && data.views[0].reps.length === 0
     ? '<p class="round-note">Your back moved too little to count reps, so this is the most it moved.</p>' : '';
+  const perRep = data.screen_type === 'catcow' ? data.views[0].reps.map((_, i) => metrics[`catcowRep${i + 1}`]) : [];
+  const repsLine = perRep.length > 1 && perRep.every(Number.isFinite)
+    ? `<p class="round-reps">Whole back, ${perRep.map((v, i) => `rep ${i + 1}: ${deg(v)}`).join(', ')}</p>` : '';
   return `
     <div class="round-card">
       <h2>Measurements <span class="round-tag">Experimental</span></h2>
       <dl class="measured">${rows.map(([key, label, show, help]) => `<div><dt>${label}${help ? `<small>${help}</small>` : ''}</dt><dd>${show(metrics[key])}</dd></div>`).join('')}</dl>
-      ${few}
+      ${repsLine}${few}
       <p class="round-note">${data.screen_type === 'hinge' ? NOTE.slice(NOTE.indexOf("It isn't")) : NOTE}</p>
     </div>
     ${roundingHtml(data, invite && !getSpine())}`;

@@ -295,12 +295,15 @@ function createCatCow({ target = 5 } = {}) {
         const sorted = [...clear].sort((a, b) => a.curve.total - b.curve.total), at = q => sorted[Math.floor((sorted.length - 1) * q)];
         peaks = [at(0.95)]; dips = [at(0.05)];
       }
+      // Kept as plain numbers so they survive backups. Shows whether reps agree or grow as the back loosens
+      const perRep = Object.fromEntries(swings.ends.map((_, i) => [`catcowRep${i + 1}`,
+        swings.dips[i] ? typical([swings.peaks[i]], 'total') - typical([swings.dips[i]], 'total') : NaN]));
       const range = region => typical(peaks, region) - typical(dips, region);
       return {
         nearSide: start.nearSide, frameCount: frames.length,
         reps: swings.ends.map((end, i) => plainRep(i ? swings.ends[i - 1] : 0, end, swings.peaks[i].t)),
         metrics: tidy({ catcowRange: range('total'), catcowLower: range('lower'), catcowUpper: range('upper'),
-          catcowRounded: typical(peaks, 'total'), catcowArched: typical(dips, 'total') }),
+          catcowRounded: typical(peaks, 'total'), catcowArched: typical(dips, 'total'), ...perRep }),
       };
     },
   };

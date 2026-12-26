@@ -15,7 +15,8 @@ import { createReplayRecorder } from './replay/replay_data.js';
 import { mountReplay } from './replay/replay_view.js';
 import { addConfidence, confidenceText } from './analysis/confidence.js';
 import { mountDataPanel } from './data/data_panel.js';
-import { renderByTest } from './progress_view.js';
+import { renderByTest, changeHtml } from './progress_view.js';
+import { testKey } from './analysis/progress.js';
 import { say, hush, primeVoice, createGuide, repCall, numberWord, getVoiceOn, setVoiceOn, voiceSupported } from './voice.js';
 import { toSquare } from './analysis/geometry.js';
 import { createAggregator, createGaitAggregator } from './analysis/aggregator.js';
@@ -545,13 +546,14 @@ async function saveBackTest(screen, measured, replay, pain) {
     await saveReplay(id, replay).catch(() => showToast('Results saved, but there was no room for the replay.', 'error'));
     const rem = getReminderSettings();
     if (rem.enabled) saveReminderSettings({ ...rem, lastAssessmentAt: record.recorded_at });
-    renderMeasured(record, replay);
+    const sameTest = (await getAssessments(200)).filter(a => testKey(a) === testKey(record));
+    renderMeasured(record, replay, sameTest);
     showView('results');
     window.scrollTo(0, 0);
   } catch (err) { showError(err.message); }
 }
 
-function renderMeasured(data, replay) {
+function renderMeasured(data, replay, sameTest) {
   views.results.innerHTML = `
     <div class="results-header">
       <h1>${data.screen_name}</h1>
@@ -561,6 +563,7 @@ function renderMeasured(data, replay) {
     <div class="results-body">
       ${painBannerHtml(data.pain)}
       ${measuredHtml(data, true)}
+      ${sameTest.length > 1 ? `<div class="round-card"><h2>Compared with last time</h2>${changeHtml(sameTest, getThresholds())}</div>` : ''}
       <div data-replay></div>
       <div class="results-actions">
         <button class="btn-primary" id="again-btn">New Assessment</button>
