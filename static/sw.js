@@ -72,6 +72,9 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(event.request.url);
 
+  // The test page changes often, so always load it fresh
+  if (url.pathname.startsWith('/static/spine_test/')) return;
+
   // Let CDN requests (MediaPipe, Google Fonts) go straight to network
   if (url.origin !== self.location.origin) return;
 

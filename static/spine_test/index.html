@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Back outline test</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/spine_test/spine_test.css" />
+</head>
+<body>
+  <main class="st">
+    <h1>Back outline test</h1>
+    <p class="st-intro">An experiment, not part of the app yet. It checks whether the camera can tell a rounded back from a flat one. Nothing is saved or uploaded.</p>
+    <ul class="st-tips">
+      <li>Stand side-on, with your whole body in view and a plain background if you can.</li>
+      <li>Wear something fitted. Loose clothing hides the shape of your back.</li>
+      <li>When you bend, let your arms hang straight down, clear of your back.</li>
+      <li>Only bend as far as is comfortable. Skip this if your back hurts.</li>
+    </ul>
+    <div id="steps"></div>
+    <section id="results" class="st-card" hidden></section>
+    <section class="st-card">
+      <h2>Speed on this device</h2>
+      <p>Finds out how much the outline slows down tracking. Record or load one position first.</p>
+      <button type="button" class="btn-ghost" id="speed" disabled>Measure speed</button>
+      <p id="speed-out" class="st-status" role="status"></p>
+    </section>
+    <button type="button" class="btn-ghost" id="copy" disabled>Copy the numbers</button>
+    <p id="copy-out" class="st-status" role="status"></p>
+    <a class="st-back" href="/">Back to MovementScreen</a>
+  </main>
+  <div id="camera" hidden>
+    <video id="cam-video" playsinline muted></video>
+    <p id="cam-message" role="status"></p>
+    <button type="button" class="btn-ghost" id="cam-stop">Cancel</button>
+  </div>
+  <script type="module" src="/static/spine_test/spine_test.js"></script>
+</body>
+</html>
