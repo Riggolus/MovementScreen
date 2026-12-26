@@ -4,14 +4,14 @@
  * data and saves none.
  */
 import { PoseLandmarker, FilesetResolver } from '/static/mediapipe/vision_bundle.mjs';
-import { measureBack, summarise, verdict } from './outline.js';
+import { measureBack, summarise, verdict } from '../spine/outline.js';
+import { outlineChart, OUTLINE } from '../spine/outline_chart.js';
 import { say, hush, primeVoice } from '../voice.js';
 
-// Colours: first three slots of a palette checked for colour blindness
 const STEPS = [
-  { key: 'stand', title: '1. Stand tall', name: 'Standing', color: '#257de0', text: 'Your normal upright posture.', cue: 'Stand tall and still.', standing: true },
-  { key: 'flat',  title: '2. Hinge with a flat back', name: 'Flat back', color: '#f47230', text: 'Push your hips back and bend forward, keeping your back flat. Hold for three seconds.', cue: 'Hinge forward with a flat back, and hold.' },
-  { key: 'round', title: '3. Hinge with a rounded back', name: 'Rounded', color: '#00b894', text: 'Bend forward to about the same height, letting your back round. Hold for three seconds.', cue: 'Bend forward with a rounded back, and hold.' },
+  { key: 'stand', title: '1. Stand tall', ...OUTLINE.stand, text: 'Your normal upright posture.', cue: 'Stand tall and still.', standing: true },
+  { key: 'flat',  title: '2. Hinge with a flat back', ...OUTLINE.flat, text: 'Push your hips back and bend forward, keeping your back flat. Hold for three seconds.', cue: 'Hinge forward with a flat back, and hold.' },
+  { key: 'round', title: '3. Hinge with a rounded back', ...OUTLINE.round, text: 'Bend forward to about the same height, letting your back round. Hold for three seconds.', cue: 'Bend forward with a rounded back, and hold.' },
 ];
 const LONG_SIDE = 640;        // pictures are shrunk to this, which is plenty for the model
 const GET_READY_S = 8, RECORD_S = 8, MAX_VIDEO_S = 20, VIDEO_FPS = 10;
@@ -260,8 +260,7 @@ function showResults() {
     <h2>Can it tell a flat back from a rounded one?</h2>
     ${v ? `<p class="st-verdict">${VERDICT[v.level][0]}</p><p>${VERDICT[v.level][1]} Difference: ${deg(v.gap)}.${v.leanDiffers ? ' You leaned by different amounts, so repeat it at the same height for a fair test.' : ''}</p>`
     : '<p>Do both hinges to find out.</p>'}
-    ${chart(done)}
-    <div class="st-legend">${done.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('')}</div>
+    ${outlineChart(done.map(s => ({ key: s.key, points: results[s.key].points })))}
     <table class="st-table">
       <thead><tr><th></th>${done.map(s => `<th scope="col">${s.name}</th>`).join('')}</tr></thead>
       <tbody>
@@ -273,18 +272,6 @@ function showResults() {
       </tbody>
     </table>
     <p style="margin:12px 0 0">Higher curve means more rounded, and below zero means hollow. This follows your skin or clothing, not your spine itself, so compare the columns rather than reading them as medical angles.</p>`;
-}
-
-/** The back outlines on top of each other, as if everyone stood upright facing right. */
-function chart(done) {
-  const all = done.flatMap(s => results[s.key].points.map(p => p.d));
-  const deepest = Math.max(...all), W = 300, H = 250, scale = 240;
-  const x = d => W / 2 + ((deepest + Math.min(...all)) / 2 - d) * scale, y = u => H - 5 - (u - 0.1) * scale * 1.1;
-  return `<svg class="st-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Back outlines compared. The numbers are in the table below.">
-    ${done.map(s => `<polyline fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${results[s.key].points.map(p => `${x(p.d).toFixed(1)},${y(p.u).toFixed(1)}`).join(' ')}"/>`).join('')}
-    <text x="4" y="16">Shoulders</text><text x="4" y="${H - 8}">Hips</text>
-    <text x="${W - 4}" y="${H / 2}" text-anchor="end">Front</text><text x="4" y="${H / 2}">Behind</text>
-  </svg>`;
 }
 
 // ── Speed ─────────────────────────────────────────────────

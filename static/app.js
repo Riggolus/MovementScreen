@@ -35,6 +35,9 @@ import {
 } from './db/local_db.js';
 import { computeGlobalSummary } from './analysis/movement_summary.js';
 import { getBody, createBodyScale, leanAllowance } from './analysis/body_measurements.js';
+import { getSpine, measureRounding } from './spine/baseline.js';
+import { createSpineTracker } from './spine/spine_tracker.js';
+import { roundingHtml } from './spine/rounding_card.js';
 import { createBodyView } from './body/body_view.js';
 
 // ── MediaPipe ────────────────────────────────────────────
@@ -104,6 +107,9 @@ let smoothedAt  = 0;
 
 // ── Saved body measurements (null when the user has none) ──────────────────
 let bodyLengths    = null;
+let spine          = null; // { tracker, baseline } while back rounding is being measured
+let spineFrames    = [];
+let spineProblem   = null; // why it was switched off part way
 let bodyScale      = null;
 let bodyFramesUsed = 0;
 let secondsElapsed = 0;
@@ -410,6 +416,7 @@ async function startRecording() {
   startBtn.disabled = true; // a first high accuracy load can take a while
   const slowLoad = setTimeout(() => showToast('Loading body tracking…'), 600);
   await initPoseLandmarker(currentScreen).catch(() => {});
+  await startSpine();
   clearTimeout(slowLoad);
   startBtn.disabled = false;
   try {
@@ -465,6 +472,30 @@ async function startRecording() {
     drawingUtils = new DrawingUtils(skeletonCtx);
     startSkeletonLoop();
   }
+}
+
+/** Back rounding needs a side-view squat and the person's own baseline. */
+async function startSpine() {
+  spine = spineProblem = null;
+  const baseline = getSpine();
+  if (!baseline || currentScreen !== 'squat' || (currentAngle !== 'lateral' && !is3D)) return;
+  try {
+    spine = { baseline, tracker: await createSpineTracker(activePoseModel, baseline.delegate) };
+  } catch { spineProblem = 'the outline tracking could not load'; }
+}
+
+/** Carry on without it: the assessment itself doesn't need the outline. */
+function dropSpine(problem) {
+  spine.tracker.release();
+  spine = null;
+  spineProblem = problem;
+}
+
+/** Null when it wasn't attempted, as in front views or without a baseline. */
+function roundingOf(frames, reps, angle) {
+  if (angle !== 'lateral' || currentScreen !== 'squat') return null;
+  if (spineProblem) return { problem: spineProblem };
+  return spine ? measureRounding(frames, reps, spine.baseline) : null;
 }
 
 function getBodyH(lms) {
@@ -539,6 +570,7 @@ function beginRecording() {
   lostFrames = 0;
   recordingStart = lastSeenAt = performance.now();
   repTracker = createRepTracker();
+  spineFrames = [];
   replayRecorder.startSegment({ aspect: preview.videoWidth / preview.videoHeight, mirrored: facingMode === 'user' });
   updateRepCount();
   say(startMessage());
@@ -570,7 +602,7 @@ function updatePhaseIndicator() {
 
 function nextAngle() {
   // Save the completed phase aggregator
-  aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex], reps: repTracker.finish() });
+  aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex], reps: repTracker.finish(), spineFrames });
 
   const isLastPhase = phase3DIndex >= PHASES_3D.length - 1;
   if (isLastPhase) {
@@ -678,7 +710,8 @@ function startSkeletonLoop() {
     if (now !== lastTs && preview.readyState >= 2) {
       lastTs = now;
       try {
-        const result = poseLandmarker.detectForVideo(preview, now);
+        if (spine?.tracker.tooSlow()) dropSpine('this device is too slow to follow your outline');
+        const result = spine ? spine.tracker.detect(preview, now) : poseLandmarker.detectForVideo(preview, now);
         if (result.landmarks?.length > 0) {
           const rawLms = result.landmarks[0];
           // EMA smoothing — blends current frame toward previous to reduce jitter
@@ -758,6 +791,10 @@ function startSkeletonLoop() {
                 angle: currentAngle, lateralSide: currentLateralSide, leadSide: currentSide,
               });
               const { depthRatio } = gate;
+              if (spine && gate.accepted && currentAngle === 'lateral') {
+                const back = spine.tracker.measure(now);
+                if (back) spineFrames.push({ t, curve: back.curve, reason: back.reason });
+              }
               if (repTracker.update(t, gate.accepted)) {
                 onRepDone();
                 if (!isRecording && !isPositioning) return; // that was the last one
@@ -809,6 +846,7 @@ function startSkeletonLoop() {
 }
 
 function stopSkeletonLoop() {
+  spine?.tracker.release();
   if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
   skeletonCtx.clearRect(0, 0, skeletonCanvas.width, skeletonCanvas.height);
 }
@@ -825,7 +863,7 @@ function stopRecording() {
   // In 3D mode: save current phase aggregator then finalize all
   if (is3D && aggregator) {
     // Stopped while turning to a view that never started: nothing to save
-    if (!wasPositioning) aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex], reps: repTracker.finish() });
+    if (!wasPositioning) aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex], reps: repTracker.finish(), spineFrames });
   }
   mediaStream?.getTracks().forEach(t => t.stop());
   askAboutPain();
@@ -955,7 +993,11 @@ function painBannerHtml(pain) {
     </div>`;
 }
 
-const viewOf = (r, angle, nearSide, label) => ({ label, angle, near_side: nearSide ?? null, metrics: r.metrics ?? {}, reps: r.reps ?? [] });
+function viewOf(r, angle, nearSide, label, frames) {
+  const reps = r.reps ?? [];
+  const rounding = roundingOf(frames, reps, angle);
+  return { label, angle, near_side: nearSide ?? null, metrics: r.metrics ?? {}, reps, ...(rounding && { spine: rounding }) };
+}
 
 async function analyseLocally(pain) {
   try {
@@ -970,7 +1012,7 @@ async function analyseLocally(pain) {
         r._phaseLabel = phase.label;
         return r;
       });
-      views = results.map((r, i) => viewOf(r, aggregators3D[i].phase.angle, aggregators3D[i].phase.lateralSide, r._phaseLabel));
+      views = results.map((r, i) => viewOf(r, aggregators3D[i].phase.angle, aggregators3D[i].phase.lateralSide, r._phaseLabel, aggregators3D[i].spineFrames));
       // Leave out angles with too little data rather than rate them
       const usable = results.filter(r => !whyNotAssessable({ screen: currentScreen, frameCount: r.frame_count, trackedFraction: 1 }));
       result = merge3DResults(usable, currentScreen);
@@ -985,7 +1027,7 @@ async function analyseLocally(pain) {
     }
 
     const nearSide = result.camera_angle === 'lateral' ? currentLateralSide : null;
-    views ??= [viewOf(result, result.camera_angle, nearSide, ANGLE_LABEL[result.camera_angle])];
+    views ??= [viewOf(result, result.camera_angle, nearSide, ANGLE_LABEL[result.camera_angle], spineFrames)];
     delete result.metrics; // now held per view
     delete result.reps;
 
@@ -1098,7 +1140,7 @@ function renderResults(data, replay) {
     ${data.body_measurements_used ? '<p class="body-used">Scored using your body measurements.</p>' : ''}
   `;
 
-  html += `${oneOffHtml(data)}<div data-replay></div>`;
+  html += `${oneOffHtml(data)}<div data-replay></div>${notAssessable ? '' : roundingHtml(data, !getSpine())}`;
 
   // ── Findings ─────────────────────────────────────────────
   if (data.findings.length > 0) {
@@ -1238,6 +1280,11 @@ function renderResults(data, replay) {
   views.results.innerHTML = html;
   views.results.scrollTop = 0;
   wireReplay(views.results, data, replay);
+  views.results.querySelector('[data-spine-setup]')?.addEventListener('click', () => {
+    bodyView.open();
+    showView('body');
+    bodyView.showSpine();
+  });
   wireDisputeButtons(views.results, data.findings.map(f => f.name), () => {
     // Refresh adaptive banner
     const banner = document.getElementById('adaptive-banner');
@@ -1499,7 +1546,7 @@ async function toggleAssessmentDetail(id) {
         `;
       }
     }
-    if (displayData.worst_severity !== 'not_assessable') inner += missedFindingsPanelHtml(displayData.findings.map(f => f.name), data.recorded_at);
+    if (displayData.worst_severity !== 'not_assessable') inner += roundingHtml(displayData) + missedFindingsPanelHtml(displayData.findings.map(f => f.name), data.recorded_at);
     inner += `
       <div style="padding:10px 0 4px">
         <button class="btn-ghost report-btn-history" style="font-size:13px;display:flex;align-items:center;gap:6px" data-assessment-id="${id}">
@@ -2455,6 +2502,8 @@ function renderReport(data, source) {
       `;
     }
   }
+
+  if (data.worst_severity !== 'not_assessable') html += roundingHtml(data);
 
   // Stats table
   if (data.stats && data.stats.length > 0) {

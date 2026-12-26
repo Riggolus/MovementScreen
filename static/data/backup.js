@@ -91,6 +91,7 @@ function readRecord(raw) {
       label: String(v.label), angle: v.angle, near_side: v.near_side ?? null, metrics: numbers(v.metrics),
       reps: list(v.reps).filter(r => [r.start, r.end, r.bottom].every(Number.isFinite))
         .map(r => ({ start: r.start, end: r.end, bottom: r.bottom, findings: named(r.findings).filter(rated) })),
+      ...(readRounding(v.spine) && { spine: readRounding(v.spine) }),
     })),
   };
 }
@@ -123,6 +124,14 @@ export function newEntries(entries, existing) {
   return entries.filter(({ record }) => !seen.has(identity(record)) && seen.add(identity(record)));
 }
 
+/** Percentages from baseline.js, or null for anything unexpected. */
+function readRounding(s) {
+  const percent = v => (Number.isFinite(v) ? v : null);
+  if (typeof s?.problem === 'string') return { problem: s.problem };
+  if (!Number.isFinite(s?.total) || !Array.isArray(s.reps)) return null;
+  return { total: s.total, lower: percent(s.lower), upper: percent(s.upper), reps: s.reps.map(percent) };
+}
+
 // ── Spreadsheet ───────────────────────────────────────────
 function cell(value) {
   if (value == null) return '';
@@ -139,6 +148,13 @@ const findingText = f => [`${f.name}: ${RATING_LABEL[f.severity].toLowerCase()}`
 export function writeCsv(assessments, thresholds) {
   const rows = assessments.map(a => ({ a, values: [...measurementsOf(a, thresholds).values()] }));
   const heading = m => `${m.label} (${m.unit.includes('(deg)') ? 'degrees' : '%'})`;
+  for (const { a, values } of rows) {
+    for (const v of a.views ?? []) {
+      if (!Number.isFinite(v.spine?.total)) continue;
+      const label = `Back rounding, experimental${a.views.length > 1 ? ` (${v.label.toLowerCase()})` : ''}`;
+      values.push({ label, unit: 'percent of own range', value: v.spine.total / 100 });
+    }
+  }
   const measures = [...new Set(rows.flatMap(r => r.values.map(heading)))];
   const pad = n => String(n).padStart(2, '0');
   const lines = [['Date', 'Time', 'Test', 'Result', 'Pain', 'Reps', 'Findings', ...measures]];

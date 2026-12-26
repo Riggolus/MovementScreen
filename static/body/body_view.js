@@ -9,6 +9,9 @@ import {
 } from '../analysis/body_measurements.js';
 import { createFigure } from './figure.js';
 import { drawPose } from '../pose/models.js';
+import { getSpine, saveSpine, clearSpine } from '../spine/baseline.js';
+import { startSpineScan } from '../spine/spine_scan.js';
+import { outlineChart } from '../spine/outline_chart.js';
 
 const SCAN_FRAMES     = 60;   // ~2 s of good frames
 const MAX_BAD_STREAK  = 10;
@@ -25,6 +28,7 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
   let state = null;   // { heightCm, lengths, scanned, scannedAt, dirty, saved }
   let unit  = 'cm';
   let scan  = null;   // { stream, raf, cancelled }
+  let stopSpine = null;
 
   // ── Units ───────────────────────────────────────────────
   const toUnit   = cm => (unit === 'cm' ? cm : cm / CM_PER_IN).toFixed(1);
@@ -95,7 +99,16 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
             <button class="btn-ghost" id="b-clear">Delete measurements</button>
           </div>
         </div>
+        ${spineSection()}
       </div>`;
+
+    root.querySelector('#b-spine').addEventListener('click', openSpineScan);
+    root.querySelector('#b-spine-clear')?.addEventListener('click', () => {
+      if (!confirm('Delete your spine baseline? Squats will no longer show back rounding.')) return;
+      clearSpine();
+      renderPage();
+      showToast('Spine baseline deleted');
+    });
 
     const figure = createFigure(root.querySelector('#b-figure'), {
       getLengths: () => state.lengths,
@@ -172,7 +185,8 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
       saveProfile({ ...getProfile(), heightCm: state.heightCm });
       state.saved = true; state.dirty = false;
       refresh();
-      showToast('Measurements saved');
+      showToast(getSpine() ? 'Measurements saved' : 'Measurements saved. Next, your spine baseline.');
+      if (!getSpine()) showSpine();
     });
     root.querySelector('#b-reset').addEventListener('click', () => {
       state.lengths = { ...state.scanned };
@@ -196,8 +210,46 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
     return `Saved and used in your assessments.${when}`;
   }
 
+  // ── Spine baseline ──────────────────────────────────────
+  function spineSection() {
+    const spine = getSpine();
+    return `
+        <div class="settings-section" id="b-spine-section">
+          <p class="settings-section-title">Spine baseline <span class="round-tag">Experimental</span></p>
+          <p class="settings-section-desc">${spine
+            ? `Recorded ${new Date(spine.recordedAt).toLocaleDateString()}. Side-view squats show how much your back rounds compared with this.`
+            : 'Stand side-on, then bend forward with a flat back and again with a rounded back. Side-view squats can then show how much your back rounds.'}</p>
+          ${spine ? `
+            ${outlineChart(['stand', 'flat', 'round'].map(key => ({ key, points: spine[key].points })))}
+            <p class="body-hint">Your back curved ${Math.round(spine.round.curve.total - spine.flat.curve.total)}° more when rounded than when flat. This follows your skin or clothing, so it isn't a medical angle.</p>` : ''}
+          <p class="body-hint">It takes about a minute and guides you by voice. Skip it if your back hurts.</p>
+          <div class="body-actions">
+            <button class="btn-primary" id="b-spine">${spine ? 'Record again' : 'Record spine baseline'}</button>
+            ${spine ? '<button class="btn-ghost" id="b-spine-clear">Delete spine baseline</button>' : ''}
+          </div>
+        </div>`;
+  }
+
+  const showSpine = () => root.querySelector('#b-spine-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  function openSpineScan() {
+    stopScan();
+    const back = (message, type) => {
+      stopSpine = null;
+      renderPage(); // keeps any lengths that haven't been saved yet
+      root.querySelector('#b-spine-section').scrollIntoView({ block: 'start' });
+      if (message) showToast(message, type);
+    };
+    stopSpine = startSpineScan(root, {
+      onDone: baseline => { saveSpine(baseline); back('Spine baseline saved'); },
+      onStop: message => back(message, 'error'),
+    });
+  }
+
   // ── Scan ────────────────────────────────────────────────
   function stopScan() {
+    stopSpine?.();
+    stopSpine = null;
     if (!scan) return;
     scan.cancelled = true;
     cancelAnimationFrame(scan.raf);
@@ -308,5 +360,5 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
     root.querySelector('#b-figure').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
-  return { open, close: stopScan };
+  return { open, close: stopScan, showSpine };
 }

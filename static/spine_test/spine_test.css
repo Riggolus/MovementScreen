@@ -20,11 +20,6 @@
 .st-shot { display: block; max-width: 100%; max-height: 300px; border-radius: var(--r-sm); margin-top: 12px; }
 .st-verdict { font-size: 18px; font-weight: 700; }
 .st-card > .st-verdict { color: var(--text); margin-bottom: 4px; }
-.st-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; }
-.st-legend span { display: inline-flex; align-items: center; gap: 6px; }
-.st-legend i { width: 16px; height: 3px; border-radius: 2px; }
-.st-chart { display: block; width: 100%; max-width: 300px; margin: 14px auto 0; }
-.st-chart text { font: 500 12px Inter, sans-serif; fill: var(--text-2); }
 .st-table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .st-table th, .st-table td { text-align: right; padding: 8px 0 8px 8px; border-top: 1px solid var(--border); font-weight: 500; }
 .st-table th:first-child { text-align: left; padding-left: 0; }

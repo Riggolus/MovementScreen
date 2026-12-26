@@ -72,7 +72,9 @@ export function measureBack(mask, landmarks) {
 
   // Toes point forward, so the back is on the other side
   const toes = px(LM.LEFT_FOOT_INDEX).x + px(LM.RIGHT_FOOT_INDEX).x - px(LM.LEFT_HEEL).x - px(LM.RIGHT_HEEL).x;
-  const facing = toes >= 0 ? 1 : -1; // 1 = facing the right of the picture
+  // Feet turned to the camera say little, so then go by the nose
+  const nose = px(LM.NOSE).x - middle(px(LM.LEFT_EAR), px(LM.RIGHT_EAR)).x;
+  const facing = (Math.abs(toes) > torso * 0.15 ? toes : nose) >= 0 ? 1 : -1; // 1 = facing the right of the picture
   const up = { x: (shoulder.x - hip.x) / torso, y: (shoulder.y - hip.y) / torso };
   const back = { x: up.y * facing, y: -up.x * facing };
 

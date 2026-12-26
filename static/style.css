@@ -1685,3 +1685,23 @@ body {
 .c-point { cursor: pointer; outline: none; }
 .c-point.on .c-dot { r: 7px; }
 .c-point:focus-visible .c-dot { stroke: var(--text); }
+
+/* ── Spine baseline and back rounding ──────────────────── */
+.outline-chart { display: block; width: 100%; max-width: 300px; margin: 14px auto 0; }
+.outline-chart text { font: 500 12px Inter, sans-serif; fill: var(--text-2); }
+.outline-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 8px; font-size: 13px; }
+.outline-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.outline-legend i { width: 16px; height: 3px; border-radius: 2px; }
+.spine-step { font-size: 14px; font-weight: 700; color: #fff; opacity: .85; }
+.round-tag { font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: 50px; padding: 2px 9px; margin-left: 4px; white-space: nowrap; }
+.round-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 16px; margin: 14px 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+.round-card h2 { font-size: 15px; color: var(--text); margin-bottom: 10px; }
+.round-card .watch-btn { margin: 12px 0 0; }
+.round-view { font-weight: 600; color: var(--text); margin-top: 12px; }
+.round-row { display: flex; align-items: center; gap: 12px; padding: 5px 0; color: var(--text); }
+.round-row > span:first-child { width: 84px; flex-shrink: 0; }
+.round-row strong { width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+.round-track { flex: 1; height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.round-track i { display: block; height: 100%; background: #257de0; border-radius: 4px; }
+.round-reps { margin-top: 6px; }
+.round-note { font-size: 13px; margin-top: 8px; }

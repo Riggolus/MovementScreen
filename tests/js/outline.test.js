@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { measureBack, summarise, verdict } from '../../static/spine_test/outline.js';
+import { measureBack, summarise, verdict } from '../../static/spine/outline.js';
 import { LM } from '../../static/analysis/joint_angles.js';
 
 const W = 480, H = 640, TORSO = 180;
@@ -8,7 +8,7 @@ const W = 480, H = 640, TORSO = 180;
  * A side-on person whose back is a known arc. `bend` is the arc's angle from
  * hip to shoulder in degrees, `lean` the tilt of the torso.
  */
-function person({ bend = 0, lean = 0, facing = 1, wide = 0, arm = 'front', blank = false } = {}) {
+function person({ bend = 0, lean = 0, facing = 1, wide = 0, arm = 'front', blank = false, feet = true } = {}) {
   const a = lean * Math.PI / 180, up = { x: Math.sin(a) * facing, y: -Math.cos(a) }, back = { x: up.y * facing, y: -up.x * facing };
   const hip = { x: 240, y: 380 }, k = (bend * Math.PI) / 180;
   const depth = u => 0.2 + (k / 2) * u * (1 - u); // slope falls by k from hip to shoulder
@@ -25,8 +25,9 @@ function person({ bend = 0, lean = 0, facing = 1, wide = 0, arm = 'front', blank
   for (const j of [LM.LEFT_ELBOW, LM.RIGHT_ELBOW, LM.LEFT_WRIST, LM.RIGHT_WRIST]) lms[j] = at(0.5, arm === 'front' ? -0.4 : 0.2);
   for (const s of ['LEFT', 'RIGHT']) {
     lms[LM[`${s}_HEEL`]] = { x: 0.5, y: 0.95 };
-    lms[LM[`${s}_FOOT_INDEX`]] = { x: 0.5 + 0.08 * facing, y: 0.95 };
+    lms[LM[`${s}_FOOT_INDEX`]] = { x: 0.5 + (feet ? 0.08 * facing : 0), y: 0.95 };
   }
+  lms[LM.NOSE] = { x: 0.5 + 0.05 * facing, y: 0.2 };
   if (blank) data.fill(0);
   return measureBack({ data, width: W, height: H }, lms);
 }
@@ -39,6 +40,7 @@ test('measures a known curve, whichever way the person faces or leans', () => {
     near(person({ bend: 0, lean, facing }).curve.total, 0, 1);
     near(person({ lean, facing }).lean, lean, 0.5);
   }
+  for (const facing of [1, -1]) near(person({ bend: 50, facing, feet: false }).curve.total, 30, 2);
   assert.ok(person({ bend: -30 }).curve.total < -15, 'hollow is negative');
 });
 
