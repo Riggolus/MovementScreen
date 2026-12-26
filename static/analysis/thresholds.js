@@ -178,11 +178,11 @@ export const DEFAULT_THRESHOLDS = Object.freeze({
   // Heel rise — lateral squat; (foot_index.y - heel.y) / tibiaLen.
   // 0 = both at ground level; positive = heel risen above ball of foot.
   // Higher is worse.
-  heel_rise_b: 0.05,   // slight heel elevation
-  heel_rise_c: 0.10,   // clear heel rise
-  heel_rise_d: 0.15,   // significant heel elevation
-  heel_rise_e: 0.22,   // severe heel-off
-  heel_rise_f: 0.30,   // heel fully off the ground
+  heel_rise_b: 0.60,   // heel clearly off the floor (user-calibrated)
+  heel_rise_c: 0.10,   // (unused — heel rise is binary; only _b threshold is checked)
+  heel_rise_d: 0.15,
+  heel_rise_e: 0.22,
+  heel_rise_f: 0.30,
 });
 
 // ---------------------------------------------------------------------------

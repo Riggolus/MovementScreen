@@ -1,4 +1,4 @@
-const CACHE = 'movementscreen-v58';
+const CACHE = 'movementscreen-v59';
 
 const ASSETS = [
   '/',
@@ -7,6 +7,9 @@ const ASSETS = [
   '/static/app.js',
   '/static/analysis/movement_summary.js',
   '/static/analysis/aggregator.js',
+  '/static/analysis/body_measurements.js',
+  '/static/body/body_view.js',
+  '/static/body/figure.js',
   '/static/analysis/compensation.js',
   '/static/analysis/geometry.js',
   '/static/analysis/joint_angles.js',

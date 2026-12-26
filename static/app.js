@@ -28,6 +28,8 @@ import {
   deleteAssessment,
 } from './db/local_db.js';
 import { computeGlobalSummary } from './analysis/movement_summary.js';
+import { getBody, createBodyScale, leanAllowance } from './analysis/body_measurements.js';
+import { createBodyView } from './body/body_view.js';
 
 // ── MediaPipe ────────────────────────────────────────────
 let poseLandmarker = null;
@@ -80,6 +82,11 @@ let bestDepthRatioSeen    = 0;
 // ── Landmark smoothing (EMA, alpha=0.35 — lower = smoother but more lag) ───
 const SMOOTH_ALPHA = 0.35;
 let smoothedLms = null;
+
+// ── Saved body measurements (null when the user has none) ──────────────────
+let bodyLengths    = null;
+let bodyScale      = null;
+let bodyFramesUsed = 0;
 let secondsElapsed = 0;
 
 // ── 3D capture state ──────────────────────────────────────
@@ -105,6 +112,7 @@ const views = {
   admin:      document.getElementById('view-admin'),
   report:     document.getElementById('view-report'),
   settings:   document.getElementById('view-settings'),
+  body:       document.getElementById('view-body'),
   error:      document.getElementById('view-error'),
 };
 const obOverlay = document.getElementById('onboarding-overlay');
@@ -125,6 +133,7 @@ const debugOverlay   = document.getElementById('debug-overlay');
 
 // ── View helpers ─────────────────────────────────────────
 function showView(name) {
+  if (name !== 'body') bodyView.close(); // releases the camera if a scan is running
   Object.values(views).forEach(v => v.classList.remove('active'));
   views[name].classList.add('active');
 }
@@ -139,6 +148,10 @@ function updateHeader() {
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
       <span>Progress</span>
     </button>
+    <button class="nav-btn" id="nav-body-btn" aria-label="Body measurements">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2"/><path d="M12 6v8"/><path d="M5 9h14"/><path d="M12 14l-4 7"/><path d="M12 14l4 7"/></svg>
+      <span>Body</span>
+    </button>
     <button class="nav-btn" id="nav-settings-btn">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       <span>Settings</span>
@@ -146,6 +159,7 @@ function updateHeader() {
   `;
   document.getElementById('nav-home-btn').addEventListener('click', () => showView('setup'));
   document.getElementById('nav-progress-btn').addEventListener('click', loadHistory);
+  document.getElementById('nav-body-btn').addEventListener('click', () => { bodyView.open(); showView('body'); });
   document.getElementById('nav-settings-btn').addEventListener('click', () => loadSettings('profile'));
 }
 
@@ -382,6 +396,10 @@ async function startRecording() {
       : createAggregator(SCREEN_NAMES[currentScreen] || currentScreen);
   }
 
+  bodyLengths    = currentScreen === 'gait' ? null : getBody()?.lengths ?? null;
+  bodyScale      = bodyLengths ? createBodyScale(bodyLengths) : null;
+  bodyFramesUsed = 0;
+
   isPositioning = true;
   positionGoodFrames = 0;
   setPositionOverlay('Waiting for pose…', 0);
@@ -459,6 +477,8 @@ function nextAngle() {
   // Create aggregator for new phase
   const SCREEN_NAMES = { squat: 'Bodyweight Squat', lunge: 'Split Squat', overhead: 'Overhead Reach' };
   aggregator = createAggregator(SCREEN_NAMES[currentScreen] || currentScreen);
+
+  bodyScale?.reset();
 
   // Transition: stop recording, restart positioning for new angle
   isRecording    = false;
@@ -703,6 +723,10 @@ function startSkeletonLoop() {
             }
           }
           const lms = smoothedLms;
+          const bodyFit = bodyScale?.update(
+            lms, preview.videoWidth / preview.videoHeight,
+            currentAngle === 'lateral' ? currentLateralSide : null,
+          );
 
           // Skeleton colour: green when position is good, indigo otherwise
           const skelColor = (isPositioning && positionGoodFrames > 0)
@@ -756,8 +780,11 @@ function startSkeletonLoop() {
                 atDepth = r.accepted; depthRatio = r.depthRatio;
               } else if (currentScreen === 'lunge')    atDepth = acceptFrameLunge(lms, currentAngle, currentSide);
               else if (currentScreen === 'overhead') atDepth = acceptFrameOverhead(lms);
-              const angles = computeJointAngles(lms);
+              // Skip frames where a limb looks longer than it can be (tracking glitch)
+              if (bodyFit && !bodyFit.plausible) atDepth = false;
+              const angles = computeJointAngles(lms, bodyFit?.body);
               if (atDepth) {
+                if (bodyFit?.body) bodyFramesUsed++;
                 aggregator.addFrame(angles, depthRatio); phase3DFrames++; debugCapturedFrames++; if (depthRatio >= 0.88) debugDepthFrames++;
                 // Capture snapshot at the deepest frame seen so far
                 if (depthRatio > bestDepthRatioSeen + 0.02) {
@@ -827,6 +854,7 @@ document.getElementById('cancel-btn').addEventListener('click', () => {
 
 document.getElementById('flip-btn').addEventListener('click', async () => {
   facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  bodyScale?.reset();
   stopSkeletonLoop();
   mediaStream?.getTracks().forEach(t => t.stop());
   try {
@@ -887,11 +915,12 @@ function merge3DResults(phaseResults, screenType) {
 async function analyseLocally() {
   try {
     let result;
+    const allowance = bodyLengths && currentScreen === 'squat' ? leanAllowance(bodyLengths) : 0;
     if (is3D && aggregators3D.length > 0) {
       // Finalize each phase and merge
       const results = aggregators3D.map(({ aggregator: agg, phase }) => {
         const lateralSide = phase.angle === 'lateral' ? phase.lateralSide : null;
-        const r = agg.finalize(phase.angle, currentScreen, getThresholds(), lateralSide);
+        const r = agg.finalize(phase.angle, currentScreen, getThresholds(), lateralSide, allowance);
         r._phaseLabel = phase.label;
         return r;
       });
@@ -903,9 +932,13 @@ async function analyseLocally() {
     } else {
       if (!aggregator) { showError('No recording data found. Please try again.'); return; }
       const lateralSide = (currentAngle === 'lateral' && currentScreen === 'squat') ? currentLateralSide : null;
-      result = aggregator.finalize(currentAngle, currentScreen, getThresholds(), lateralSide);
+      result = aggregator.finalize(currentAngle, currentScreen, getThresholds(), lateralSide, allowance);
       if (result.frame_count < 5) result.depth_warning = true;
     }
+
+    // The lean allowance only affects side views
+    result.body_measurements_used =
+      bodyFramesUsed > 0 || (allowance > 0 && result.camera_angle !== 'anterior');
 
     // Attach depth snapshot for results illustration (not persisted)
     result.snapshot = bestDepthSnapshot;
@@ -986,6 +1019,7 @@ function renderResults(data) {
     <div class="results-summary-card">
       <p class="results-summary-text">${summary}</p>
     </div>
+    ${data.body_measurements_used ? '<p class="body-used">Scored using your body measurements.</p>' : ''}
   `;
 
   // ── Findings ─────────────────────────────────────────────
@@ -3995,6 +4029,15 @@ function loadSettings(activeTab = 'profile') {
 
   showView('settings');
 }
+
+// ── Body measurements ─────────────────────────────────────
+const bodyView = createBodyView(views.body, {
+  getProfile,
+  saveProfile,
+  getLandmarker: async () => { await initPoseLandmarker().catch(() => {}); return poseLandmarker; },
+  connections: PoseLandmarker.POSE_CONNECTIONS,
+  showToast,
+});
 
 // ── Boot ─────────────────────────────────────────────────
 initDisabledFindings();

@@ -101,6 +101,9 @@ function bilateralVisible(landmarks, leftIdx, rightIdx) {
  *
  * @param {Array<{x:number, y:number, z:number, visibility:number, presence:number}>} landmarks
  *   The 33-element array from MediaPipe BlazePose.
+ * @param {{shinY:number, hipWidthX:number}|null} [body]
+ *   Saved shin length and hip width in image units (see createBodyScale). When
+ *   given, they replace the per-frame estimates used to normalise distances.
  * @returns {{
  *   leftKneeFlexion: number|null,
  *   rightKneeFlexion: number|null,
@@ -125,7 +128,7 @@ function bilateralVisible(landmarks, leftIdx, rightIdx) {
  *   headForwardOffset: number|null,
  * }}
  */
-export function computeJointAngles(landmarks) {
+export function computeJointAngles(landmarks, body = null) {
   const angles = {
     leftKneeFlexion: null,
     rightKneeFlexion: null,
@@ -302,6 +305,7 @@ export function computeJointAngles(landmarks) {
       landmarks[LM.LEFT_HIP].x - landmarks[LM.RIGHT_HIP].x,
     );
     if (hipWidth > 0.06) {
+      const hipNorm = body?.hipWidthX ?? hipWidth;
       const sides = [
         { side: 'left',  hipIdx: LM.LEFT_HIP,  kneeIdx: LM.LEFT_KNEE,  ankleIdx: LM.LEFT_ANKLE  },
         { side: 'right', hipIdx: LM.RIGHT_HIP, kneeIdx: LM.RIGHT_KNEE, ankleIdx: LM.RIGHT_ANKLE },
@@ -319,11 +323,11 @@ export function computeJointAngles(landmarks) {
             if (side === 'left') {
               // Left knee is on the RIGHT side of the image (large x).
               // Valgus = knee moves toward centre = x decreases = expectedX - knee[0] > 0.
-              deviation = (expectedX - knee[0]) / hipWidth;
+              deviation = (expectedX - knee[0]) / hipNorm;
             } else {
               // Right knee is on the LEFT side of the image (small x).
               // Valgus = knee moves toward centre = x increases = knee[0] - expectedX > 0.
-              deviation = (knee[0] - expectedX) / hipWidth;
+              deviation = (knee[0] - expectedX) / hipNorm;
             }
             if (side === 'left') {
               angles.leftKneeFrontalAngle = deviation;
@@ -351,6 +355,7 @@ export function computeJointAngles(landmarks) {
       landmarks[LM.LEFT_HIP].x - landmarks[LM.RIGHT_HIP].x,
     );
     if (hipWidthFoot > 0.06) {
+      const hipNorm = body?.hipWidthX ?? hipWidthFoot;
       for (const { side, ankleIdx, heelIdx } of [
         { side: 'left',  ankleIdx: LM.LEFT_ANKLE,  heelIdx: LM.LEFT_HEEL  },
         { side: 'right', ankleIdx: LM.RIGHT_ANKLE, heelIdx: LM.RIGHT_HEEL },
@@ -363,8 +368,8 @@ export function computeJointAngles(landmarks) {
           // Right leg sits on the left side (small x).
           //   Pronation = heel rolls inward = heel.x increases = heel.x > ankle.x > 0.
           const deviation = side === 'left'
-            ? (ankle[0] - heel[0]) / hipWidthFoot
-            : (heel[0] - ankle[0]) / hipWidthFoot;
+            ? (ankle[0] - heel[0]) / hipNorm
+            : (heel[0] - ankle[0]) / hipNorm;
           if (side === 'left') angles.leftFootPronation  = deviation;
           else                 angles.rightFootPronation = deviation;
         }
@@ -405,7 +410,7 @@ export function computeJointAngles(landmarks) {
     if (hw > 0.01) {
       const mHip   = midpoint(lHip, rHip);
       const mAnkle = midpoint(lAnk, rAnk);
-      angles.hipLateralShift = (mHip[0] - mAnkle[0]) / hw;
+      angles.hipLateralShift = (mHip[0] - mAnkle[0]) / (body?.hipWidthX ?? hw);
     }
   }
 
@@ -434,7 +439,9 @@ export function computeJointAngles(landmarks) {
     { heelRiseKey: 'heelRiseRight', kneeIdx: LM.RIGHT_KNEE, ankleIdx: LM.RIGHT_ANKLE, heelIdx: LM.RIGHT_HEEL, footIdx: LM.RIGHT_FOOT_INDEX },
   ]) {
     if (allVisible(landmarks, [kneeIdx, ankleIdx, footIdx])) {
-      const tibiaLen = landmarks[ankleIdx].y - landmarks[kneeIdx].y; // positive (ankle is below knee in image)
+      // Without a saved shin length, fall back to the shin's vertical extent, which
+      // shrinks as the shin tips forward and so overstates heel rise at depth.
+      const tibiaLen = body?.shinY ?? (landmarks[ankleIdx].y - landmarks[kneeIdx].y);
       if (tibiaLen > 0.01) {
         angles[heelRiseKey] = (landmarks[footIdx].y - landmarks[heelIdx].y) / tibiaLen;
       }

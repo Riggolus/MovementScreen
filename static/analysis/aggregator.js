@@ -155,9 +155,10 @@ export function createAggregator(screenName) {
    * @param {string}      [screenType='']
    * @param {Object|null} [thresholds=null]
    * @param {string|null} [lateralSide=null]  - 'left'|'right' for lateral squat
+   * @param {number}      [leanAllowance=0]   - see leanAllowance() in body_measurements.js
    * @returns {Object}
    */
-  function finalize(cameraAngle = 'anterior', screenType = '', thresholds = null, lateralSide = null) {
+  function finalize(cameraAngle = 'anterior', screenType = '', thresholds = null, lateralSide = null, leanAllowance = 0) {
 
     // -----------------------------------------------------------------------
     // 1. Collect stats for each tracked field
@@ -273,7 +274,7 @@ export function createAggregator(screenName) {
     // 3. Run compensation detection on the worst-case angles
     // -----------------------------------------------------------------------
     const { findings: rawFindings, worstSeverity: detectedWorst, hasFindings: detectedHasFindings } =
-      detectCompensations(worst, cameraAngle, thresholds, screenType, lateralSide);
+      detectCompensations(worst, cameraAngle, thresholds, screenType, lateralSide, leanAllowance);
 
     // Depth findings for squat — independent of compensation results.
     // Uses maxDepthRatio tracked across all captured frames.

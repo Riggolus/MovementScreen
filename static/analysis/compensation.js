@@ -105,6 +105,7 @@ const GRADE_ORDER = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5 };
  * @param {Object|null} [thresholds=null]    - threshold config (from getThresholds())
  * @param {string}      [screenType='']
  * @param {string|null} [lateralSide=null]   - 'left'|'right' — for lateral view, only analyse this side
+ * @param {number}      [leanAllowance=0]    - extra squat trunk lean (deg) allowed for body proportions
  * @returns {{ findings: Array, worstSeverity: string, hasFindings: boolean }}
  */
 export function detectCompensations(
@@ -113,6 +114,7 @@ export function detectCompensations(
   thresholds = null,
   screenType = '',
   lateralSide = null,
+  leanAllowance = 0,
 ) {
   const t = thresholds ?? getThresholds();
   const findings = [];
@@ -336,12 +338,14 @@ export function detectCompensations(
     if (angles.trunkLeanDegrees != null) {
       let lb, lc, ld, le, lf, note;
       if (screenType === 'squat') {
-        lb = t.squat_trunk_lean_b;
-        lc = t.squat_trunk_lean_c;
-        ld = t.squat_trunk_lean_d;
-        le = t.squat_trunk_lean_e;
-        lf = t.squat_trunk_lean_f;
-        note = ' (optimal squat range: 20–40°)';
+        lb = t.squat_trunk_lean_b + leanAllowance;
+        lc = t.squat_trunk_lean_c + leanAllowance;
+        ld = t.squat_trunk_lean_d + leanAllowance;
+        le = t.squat_trunk_lean_e + leanAllowance;
+        lf = t.squat_trunk_lean_f + leanAllowance;
+        note = leanAllowance >= 0.5
+          ? ` (optimal squat range: 20–40°, plus ${leanAllowance.toFixed(0)}° allowed for your proportions)`
+          : ' (optimal squat range: 20–40°)';
       } else {
         lb = t.trunk_lean_b;
         lc = t.trunk_lean_c;
