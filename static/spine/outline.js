@@ -10,7 +10,7 @@
 import { LM } from '../analysis/joint_angles.js';
 
 const FROM = 0.15, TO = 0.95, POINTS = 33; // skips the hip joint and the neck
-const MAX_DEPTH = 0.6;                     // torso lengths
+const MAX_DEPTH = 1;                       // torso lengths. Rounding brings hip and shoulder closer, so this grows
 const SIDE_ON = 0.42;                      // same limit as the app's camera check
 const LEVEL = Math.sin(50 / 57.3);         // trunk leaning more than 50 degrees
 const DEGREES = 180 / Math.PI;

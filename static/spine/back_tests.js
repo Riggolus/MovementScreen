@@ -213,37 +213,72 @@ function createPlank() {
 
 // ── Cat-cow ───────────────────────────────────────────────
 const MIN_SWING = 12;      // degrees between rounded and arched before it counts
+const UNSEEN_MS = 1500;
 const SETTLED_MS = 700, AROUND_MS = 200, MIN_CLEAR = 10;
 
 function allFoursProblem(p) {
   return p.lean < 50 || p.lean > 130 || p.kneeDrop < 0.35 || p.armDrop < 0.5 || p.hip > 140 ? 'Get onto your hands and knees' : null;
 }
 
-/** Finds the rounded and arched ends of each rep from the curve of the back. */
+/**
+ * Counts cat-cow reps from the curve of the back, starting in either direction.
+ * A rep is one end and then the other. Turning back only counts once it covers
+ * a good share of the person's own movement, so a wobble isn't a rep.
+ */
 export function createSwings() {
-  const peaks = [], dips = [], ends = [];
-  let going = null, high = null, low = null, settle = 0;
+  const first = [], second = [], ends = []; // `first` is whichever end they went to first
+  const opening = [];
+  let sign = 0, rest = null, going = null, high = null, low = null, settle = 0, widest = 0;
+  const at = p => ({ t: p.t, v: p.v * sign });
+  const needed = share => Math.max(MIN_SWING, widest * share);
+
+  /** Decide which way they went first. From then on that direction is "up". */
+  function open(t, v) {
+    if (opening.length < 5) { opening.push(v); rest = median(opening); }
+    if (!high || v > high.v) high = { t, v };
+    if (!low || v < low.v) low = { t, v };
+    if (high.v - low.v < MIN_SWING) return;
+    const rose = high.v - rest, sank = rest - low.v, roseFirst = high.t < low.t ? rose >= MIN_SWING / 2 : sank < MIN_SWING / 2;
+    sign = roseFirst ? 1 : -1;
+    const start = roseFirst ? high : low;
+    going = 'up';
+    high = { t: start.t, v: start.v * sign };
+    widest = high.v - rest * sign;
+    low = null;
+  }
+
+  function finishRep(t) { second.push(low); ends.push(t); }
+
   return {
-    peaks, dips, ends,
-    /** @returns {boolean} true when a rounded and then arched back have both been seen */
-    update(t, v) {
-      if (going !== 'down' && (!high || v > high.v)) high = { t, v };
-      if (going !== 'up' && (!low || v < low.v)) {
-        if (!low || v < low.v - 1) settle = t;
-        low = { t, v };
-        if (going && ends.length === peaks.length && dips.length) dips[dips.length - 1] = low; // sank further after it was counted
-      }
-      if (going !== 'down' && high.v - v >= MIN_SWING) {
-        if (going) peaks.push(high); // before that it was only the resting position
+    get peaks() { return (sign < 0 ? second : first).map(at); },
+    get dips() { return (sign < 0 ? first : second).map(at); },
+    ends,
+    /** @returns {boolean} true when a rep has just been completed */
+    update(t, raw) {
+      if (!sign) open(t, raw);
+      if (!sign) return false;
+      const v = raw * sign;
+      if (going === 'up') {
+        if (v > high.v) high = { t, v };
+        widest = Math.max(widest, high.v - (low ? low.v : rest * sign));
+        // Until they've been to both ends, only half of their range is known
+        if (high.v - v < needed(first.length ? 0.5 : 0.7)) return false;
+        first.push(high);
         going = 'down'; low = { t, v }; settle = t;
-      } else if (going !== 'up' && v - low.v >= MIN_SWING) {
-        if (going && ends.length < peaks.length) { dips.push(low); ends.push(low.t); going = 'up'; high = { t, v }; return true; }
-        going = 'up'; high = { t, v };
-      } else if (going === 'down' && ends.length < peaks.length && t - settle >= SETTLED_MS) {
-        dips.push(low); ends.push(t);
-        return true;
+        return false;
       }
-      return false;
+      if (v < low.v) {
+        if (v < low.v - 1) settle = t;
+        low = { t, v };
+        if (ends.length === first.length) { second[second.length - 1] = low; ends[ends.length - 1] = t; } // went further after it was counted
+      }
+      const top = first.at(-1), counted = ends.length === first.length;
+      widest = Math.max(widest, top.v - low.v);
+      const turned = v - low.v >= needed(0.5);
+      const completed = !counted && (turned || (t - settle >= SETTLED_MS && top.v - low.v >= needed(0.5)));
+      if (completed) finishRep(t);
+      if (turned) { going = 'up'; high = { t, v }; }
+      return completed;
     },
   };
 }
@@ -252,7 +287,7 @@ function createCatCow({ target = 5 } = {}) {
   const start = createStart(1200, (p, f) => allFoursProblem(p) ?? (f.curve ? null : f.reason === 'arm' ? 'Move your arm clear of your back' : "I can't see your back clearly"));
   const frames = [], recent = [];
   const swings = createSwings();
-  let t0 = null, lastSeen = 0;
+  let t0 = null, lastSeen = 0, lastClear = 0;
   return {
     get step() { return t0 === null ? 0 : 1; },
     get label() { return t0 === null ? 'Get ready' : 'Cat-cow'; },
@@ -267,20 +302,23 @@ function createCatCow({ target = 5 } = {}) {
       if (t0 === null) {
         const s = start.check(frame, posture, now);
         if (s.message) return result(s.message);
-        if (s.progress >= 1) { t0 = now; lastSeen = now; }
+        if (s.progress >= 1) t0 = lastSeen = lastClear = now;
         return result('Good. Hold still', s.progress, true);
       }
-      if (posture && !allFoursProblem(posture)) lastSeen = now;
+      // Looser than at the start: the joints shift a lot as the back moves
+      if (posture && posture.lean > 45 && posture.lean < 135 && posture.kneeDrop > 0.25) lastSeen = now;
       else return result('Get onto your hands and knees', 0, false, { done: now - lastSeen > LOST_MS });
       const t = now - t0;
       frames.push({ t, curve: frame.curve, reason: frame.reason });
       let finished = false;
       if (frame.curve) {
+        lastClear = now;
         recent.push(frame.curve.total);
-        if (recent.length > 3) recent.shift();
+        if (recent.length > 5) recent.shift();
         finished = swings.update(t, median(recent));
       }
       const count = swings.ends.length;
+      if (now - lastClear > UNSEEN_MS) return result(frame.reason === 'arm' ? 'Move your arm clear of your back' : "I can't see your back clearly", target ? count / target : 0);
       return result(repsText(count, target), target ? count / target : 0, true,
         { say: finished ? repCall(count, target) : undefined, done: !!target && count >= target });
     },

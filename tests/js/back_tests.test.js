@@ -105,6 +105,28 @@ test('cat-cow counts reps whichever way they start', () => {
   }
 });
 
+test('cat-cow counts every rep once, however untidy the movement', () => {
+  let seed = 7;
+  const noise = size => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647 - 0.5) * 2 * size; };
+  const ease = k => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, k)))) / 2;
+  const styles = { steady: {}, jittery: { jitter: 6 }, 'wobbling at each end': { wobble: 15 }, quick: { move: 900, hold: 100 }, slow: { move: 2500, hold: 1500 }, 'small range': { up: 15, down: -5 }, 'partly unseen': { hide: true } };
+  for (const [name, style] of Object.entries(styles)) for (const first of ['up', 'down']) {
+    const s = { up: 40, down: -20, move: 1800, hold: 700, jitter: 2, wobble: 0, ...style }, second = first === 'up' ? 'down' : 'up';
+    const { result, said } = play(BACK_TESTS.catcow.create({ target: 0 }), 5 * 2 * (s.move + s.hold) + 3500, (t, t1) => {
+      const lms = allFours();
+      if (t1 === null) return { frame: curve(5), lms };
+      const n = Math.min(9, Math.floor(t1 / (s.move + s.hold))), k = (t1 - n * (s.move + s.hold)) / s.move;
+      const from = n === 0 ? 5 : s[n % 2 ? first : second], to = s[n % 2 ? second : first];
+      if (s.hide && k > 0.9 && to > 0 && noise(1) > -0.4) return { frame: { reason: 'outline' }, lms };
+      const v = from + (to - from) * ease(k) + noise(s.jitter) - (k > 1 ? Math.sign(to) * s.wobble * Math.max(0, Math.sin(t1 / 110)) : 0);
+      return { frame: curve(v), lms };
+    });
+    assert.equal(result.reps.length, 5, `${name}, ${first} first`);
+    assert.equal(said.length, 5, `${name}, ${first} first`);
+    for (const r of result.reps) assert.ok(r.start < r.bottom && r.bottom <= r.end);
+  }
+});
+
 test('a back that hardly moves is measured without inventing reps', () => {
   const { result } = play(BACK_TESTS.catcow.create({ target: 3 }), 20000, (t, t1) => ({ frame: curve(3 * Math.sin((t1 ?? 0) / 800)), lms: allFours() }));
   assert.equal(result.reps.length, 0);
