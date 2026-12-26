@@ -102,3 +102,16 @@ export function asymmetryRatio(left, right) {
   const denom = Math.max(Math.abs(left), Math.abs(right), 1e-6);
   return Math.abs(left - right) / denom;
 }
+
+/**
+ * MediaPipe gives x as a fraction of frame WIDTH and y as a fraction of frame
+ * HEIGHT, so raw coordinates distort every angle unless the frame is square.
+ * Rescale x so both axes are in frame heights. Do this once per frame, before
+ * any angle or distance is calculated.
+ *
+ * @param {Array<{x:number, y:number}>} landmarks - raw MediaPipe landmarks
+ * @param {number} aspect - video width / height
+ */
+export function toSquare(landmarks, aspect) {
+  return landmarks.map(l => ({ ...l, x: l.x * aspect }));
+}

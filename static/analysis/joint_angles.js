@@ -5,7 +5,8 @@
  *
  * The `landmarks` parameter is the array of 33 objects produced by the
  * MediaPipe JS Pose solution, each with {x, y, z, visibility, presence}.
- * x/y are normalised [0,1] image coordinates; y increases downward.
+ * x and y must share one scale (pass landmarks through toSquare() first), in
+ * frame heights; y increases downward.
  * Visibility threshold: 0.5 (mirrors the Python `visible` property).
  */
 
@@ -231,14 +232,19 @@ export function computeJointAngles(landmarks, body = null) {
     // negate because y is down: vertical_angle(-trunk_vec)
     angles.trunkLeanDegrees = verticalAngle([-trunkVec[0], -trunkVec[1]]);
 
+    // Offsets below are a fraction of torso length, so they don't depend on
+    // how far the person is from the camera.
+    const torsoLen = Math.hypot(trunkVec[0], trunkVec[1]) || 1;
+
     // Lateral shift: signed horizontal distance (shoulder vs hip)
-    angles.lateralTrunkShift = midShoulder[0] - midHip[0];
+    const shiftX = midShoulder[0] - midHip[0];
+    angles.lateralTrunkShift = shiftX / torsoLen;
 
     // Lateral flexion angle: convert horizontal offset to degrees
     const vertDist = midHip[1] - midShoulder[1]; // positive (hip is below shoulder in image coords)
     if (vertDist > 0) {
       angles.lateralFlexionDegrees =
-        (Math.atan2(Math.abs(angles.lateralTrunkShift), vertDist) * 180) / Math.PI;
+        (Math.atan2(Math.abs(shiftX), vertDist) * 180) / Math.PI;
     }
 
     // --- Spine segmentation using ears ---
@@ -257,7 +263,7 @@ export function computeJointAngles(landmarks, body = null) {
       angles.spineSegmentalAngle = angleBetween(midEar, midShoulder, midHip);
 
       // Head forward offset: horizontal ear position relative to shoulder
-      angles.headForwardOffset = midEar[0] - midShoulder[0];
+      angles.headForwardOffset = (midEar[0] - midShoulder[0]) / torsoLen;
     }
   }
 
@@ -297,14 +303,14 @@ export function computeJointAngles(landmarks, body = null) {
   // Measures how far the knee deviates medially from the hip-ankle alignment line.
   // Positive = medial collapse (valgus); negative = lateral bow (varus).
   // Normalised by hip width so the metric is body-size independent.
-  // Minimum hip width of 0.06 (6 % of image width) ensures the person is large enough
+  // Minimum hip width of 0.05 (5 % of frame height) ensures the person is large enough
   // in the frame for reliable frontal-plane tracking — smaller values cause the
   // normalisation to amplify landmark noise into unrealistically large deviations.
   if (bilateralVisible(landmarks, LM.LEFT_HIP, LM.RIGHT_HIP)) {
     const hipWidth = Math.abs(
       landmarks[LM.LEFT_HIP].x - landmarks[LM.RIGHT_HIP].x,
     );
-    if (hipWidth > 0.06) {
+    if (hipWidth > 0.05) {
       const hipNorm = body?.hipWidthX ?? hipWidth;
       const sides = [
         { side: 'left',  hipIdx: LM.LEFT_HIP,  kneeIdx: LM.LEFT_KNEE,  ankleIdx: LM.LEFT_ANKLE  },
@@ -354,7 +360,7 @@ export function computeJointAngles(landmarks, body = null) {
     const hipWidthFoot = Math.abs(
       landmarks[LM.LEFT_HIP].x - landmarks[LM.RIGHT_HIP].x,
     );
-    if (hipWidthFoot > 0.06) {
+    if (hipWidthFoot > 0.05) {
       const hipNorm = body?.hipWidthX ?? hipWidthFoot;
       for (const { side, ankleIdx, heelIdx } of [
         { side: 'left',  ankleIdx: LM.LEFT_ANKLE,  heelIdx: LM.LEFT_HEEL  },

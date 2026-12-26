@@ -40,13 +40,13 @@ export const DEFAULT_THRESHOLDS = Object.freeze({
   ankle_df_e: 80.0,
   ankle_df_f: 70.0,
 
-  // Lateral trunk shift — normalised image coords (higher is worse)
+  // Lateral trunk shift — fraction of torso length (higher is worse)
   // Kept for stats reference; frontal compensation check now uses lateral_flexion_*.
-  lateral_shift_b: 0.015,
-  lateral_shift_c: 0.02,
-  lateral_shift_d: 0.05,
-  lateral_shift_e: 0.065,
-  lateral_shift_f: 0.08,
+  lateral_shift_b: 0.03,
+  lateral_shift_c: 0.045,
+  lateral_shift_d: 0.11,
+  lateral_shift_e: 0.14,
+  lateral_shift_f: 0.17,
 
   // Knee varus: lateral bow of knee from hip-ankle line, normalised by hip width.
   // Positive = varus (knee bows outward); higher = worse.
@@ -120,12 +120,12 @@ export const DEFAULT_THRESHOLDS = Object.freeze({
   upper_trunk_e: 30.0,
   upper_trunk_f: 35.0,
 
-  // Head forward offset — normalised image coords, lateral view (higher is worse)
-  head_forward_b: 0.02,
-  head_forward_c: 0.03,
-  head_forward_d: 0.05,
-  head_forward_e: 0.06,
-  head_forward_f: 0.07,
+  // Head forward offset — fraction of torso length, lateral view (higher is worse)
+  head_forward_b: 0.045,
+  head_forward_c: 0.065,
+  head_forward_d: 0.11,
+  head_forward_e: 0.13,
+  head_forward_f: 0.15,
 
   // Squat-specific trunk lean (optimal: 20–40°; flag above 40°+; higher is worse)
   squat_trunk_lean_b: 40.0,

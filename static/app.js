@@ -7,6 +7,7 @@ import {
 } from '/static/mediapipe/vision_bundle.mjs';
 
 import { computeJointAngles, LM } from './analysis/joint_angles.js';
+import { toSquare } from './analysis/geometry.js';
 import { createAggregator, createGaitAggregator } from './analysis/aggregator.js';
 import {
   acceptFrameSquat,
@@ -723,10 +724,9 @@ function startSkeletonLoop() {
             }
           }
           const lms = smoothedLms;
-          const bodyFit = bodyScale?.update(
-            lms, preview.videoWidth / preview.videoHeight,
-            currentAngle === 'lateral' ? currentLateralSide : null,
-          );
+          // All angles and distances use `square`; `lms` is only for drawing and framing
+          const square  = toSquare(lms, preview.videoWidth / preview.videoHeight);
+          const bodyFit = bodyScale?.update(square, 1, currentAngle === 'lateral' ? currentLateralSide : null);
 
           // Skeleton colour: green when position is good, indigo otherwise
           const skelColor = (isPositioning && positionGoodFrames > 0)
@@ -770,19 +770,19 @@ function startSkeletonLoop() {
             }
 
             if (currentScreen === 'gait') {
-              const { inFrame, relAnkleY } = acceptFrameGait(lms, currentLateralSide);
-              if (inFrame) { aggregator.addFrame(computeJointAngles(lms), relAnkleY); phase3DFrames++; }
+              const { inFrame, relAnkleY } = acceptFrameGait(square, currentLateralSide);
+              if (inFrame) { aggregator.addFrame(computeJointAngles(square), relAnkleY); phase3DFrames++; }
             } else {
               let atDepth = false;
               let depthRatio = 1;
               if (currentScreen === 'squat') {
-                const r = acceptFrameSquat(lms, currentAngle, currentLateralSide);
+                const r = acceptFrameSquat(square, currentAngle, currentLateralSide);
                 atDepth = r.accepted; depthRatio = r.depthRatio;
-              } else if (currentScreen === 'lunge')    atDepth = acceptFrameLunge(lms, currentAngle, currentSide);
-              else if (currentScreen === 'overhead') atDepth = acceptFrameOverhead(lms);
+              } else if (currentScreen === 'lunge')    atDepth = acceptFrameLunge(square, currentAngle, currentSide);
+              else if (currentScreen === 'overhead') atDepth = acceptFrameOverhead(square);
               // Skip frames where a limb looks longer than it can be (tracking glitch)
               if (bodyFit && !bodyFit.plausible) atDepth = false;
-              const angles = computeJointAngles(lms, bodyFit?.body);
+              const angles = computeJointAngles(square, bodyFit?.body);
               if (atDepth) {
                 if (bodyFit?.body) bodyFramesUsed++;
                 aggregator.addFrame(angles, depthRatio); phase3DFrames++; debugCapturedFrames++; if (depthRatio >= 0.88) debugDepthFrames++;
