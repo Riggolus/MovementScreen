@@ -2,7 +2,7 @@
  * plan.js
  * The guided full assessment: which tests, in what order, and how far along.
  *
- * Order: a standing baseline, then the floor while the body warms up, then
+ * Order: standing baselines, then the floor while the body warms up, then
  * standing tests from the gentlest to the hardest. The phone moves down once
  * and back up once.
  */
@@ -11,6 +11,7 @@ const EXPIRES_MS = 12 * 60 * 60 * 1000; // a body can change overnight, so don't
 
 /** `test` is what settings switch on and off. The split squat is one test done on each leg. */
 export const STEPS = [
+  { key: 'body', test: 'body', name: 'Body measurements', stage: 'Standing baseline', why: 'Measures how long your limbs are, so your squat is judged by your own proportions.' },
   { key: 'baseline', test: 'baseline', name: 'Spine baseline', stage: 'Standing baseline', why: 'Learns your own flat and rounded back, so later tests can be compared with you and not an average.' },
   { key: 'catcow', test: 'catcow', name: 'Cat-Cow', stage: 'On the floor', screen: 'catcow', why: 'Shows how far your back moves with no load, and loosens it for the tests that follow.' },
   { key: 'plank', test: 'plank', name: 'Plank', stage: 'On the floor', screen: 'plank', why: 'Shows how well your trunk holds still before your arms and legs start moving.' },

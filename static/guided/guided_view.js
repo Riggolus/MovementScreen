@@ -7,7 +7,9 @@ import { icon } from '../icons.js';
 import { RATING_COLOR, RATING_LABEL, bySeverity, formatMeasurement, statusText } from '../analysis/ratings.js';
 import { measuredHtml } from '../spine/measured_card.js';
 import { getSpine } from '../spine/baseline.js';
-import { hasFinishedOne, getSession, startSession, endSession, markStep, nextStep, plannedSteps } from './plan.js';
+import { getBody } from '../analysis/body_measurements.js';
+import { isBackTest } from '../spine/back_tests.js';
+import { STEPS, hasFinishedOne, getSession, startSession, endSession, markStep, nextStep, plannedSteps } from './plan.js';
 import { computeWholeBody, shortName } from './whole_body.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -80,8 +82,8 @@ export function createGuidedView(root, app) {
     if (!session) { renderStart(); window.scrollTo(0, 0); return; }
     const step = nextStep(session);
     const number = step ? session.steps.indexOf(step.key) + 1 : session.steps.length;
-    const started = Object.values(session.done).includes('done');
-    const ready = step && !step.screen && getSpine();
+    const started = STEPS.some(s => s.screen && session.done[s.key] === 'done');
+    const keep = step?.key === 'body' ? getBody() && 'Keep my saved measurements' : step?.key === 'baseline' ? getSpine() && 'Keep my last baseline' : null;
     root.innerHTML = `
       <div class="guided">
         ${outcomeHtml(last)}
@@ -95,7 +97,7 @@ export function createGuidedView(root, app) {
           <div class="guided-actions">
             <button class="btn-primary" id="g-go">${icon('camera', 20)} Start</button>
             <div class="guided-row">
-              <button class="guided-link" id="g-skip">${ready ? 'Keep my last baseline' : 'Skip this one'}</button>
+              <button class="guided-link" id="g-skip">${keep || 'Skip this one'}</button>
               ${started ? '<button class="guided-link" id="g-end">Finish with what I have</button>' : '<button class="guided-link" id="g-cancel">Cancel</button>'}
             </div>
           </div>
@@ -131,14 +133,14 @@ function mapHtml({ tests, regions }) {
 
 function testHtml(a, i) {
   const findings = [...a.findings].sort(bySeverity);
-  const body = a.worst_severity === 'measured' ? measuredHtml(a)
+  const body = a.worst_severity === 'measured' ? ''
     : a.worst_severity === 'not_assessable' ? `<p>${a.not_assessable_reason}</p>`
     : findings.length === 0 ? '<p>All measurements were within normal limits.</p>'
     : `<ul class="full-findings">${findings.map(f => `<li><span class="severity-badge" style="background:${RATING_COLOR[f.severity]}">${RATING_LABEL[f.severity]}</span><span>${f.name}<small>${formatMeasurement(f)}</small></span></li>`).join('')}</ul>`;
   return `
     <details class="full-test">
       <summary>${icon(a.screen_type, 24)}<span>${shortName(a)}<small>${statusText(a)}${a.pain?.reported ? ' · Pain' : ''}</small></span></summary>
-      <div>${body}<button type="button" class="btn-ghost" data-record="${i}">See the full result</button></div>
+      <div>${body}${isBackTest(a.screen_type) ? measuredHtml(a) : ''}<button type="button" class="btn-ghost" data-record="${i}">See the full result</button></div>
     </details>`;
 }
 

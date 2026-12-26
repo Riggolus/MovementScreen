@@ -7,9 +7,9 @@ const { computeWholeBody } = await import('../../static/guided/whole_body.js');
 const { readBackup, writeBackup } = await import('../../static/data/backup.js');
 beforeEach(() => store.clear());
 
-test('runs the baseline, then the floor, then standing', () => {
+test('runs the baselines, then the floor, then standing', () => {
   const steps = P.plannedSteps();
-  assert.equal(steps[0].key, 'baseline');
+  assert.deepEqual(steps.slice(0, 2).map(s => s.key), ['body', 'baseline']);
   assert.deepEqual([...new Set(steps.map(s => s.stage))], ['Standing baseline', 'On the floor', 'Standing']);
   assert.equal(steps.at(-1).test, 'lunge');
 });
@@ -19,13 +19,14 @@ test('settings leave tests out, but never all of them', () => {
   assert.ok(!P.plannedSteps().some(s => s.screen === 'lunge'), 'both legs go together');
   for (const t of ['catcow', 'plank', 'hinge', 'overhead']) assert.ok(P.setIncluded(t, false));
   assert.equal(P.setIncluded('squat', false), false);
-  assert.deepEqual(P.plannedSteps().map(s => s.key), ['baseline', 'squat']);
+  assert.deepEqual(P.plannedSteps().map(s => s.key), ['body', 'baseline', 'squat']);
   assert.ok(P.setIncluded('lunge', true));
 });
 
 test('a session is picked up where it was left, until it is too old', () => {
   const s = P.startSession();
-  assert.equal(P.nextStep(s).key, 'baseline');
+  assert.equal(P.nextStep(s).key, 'body');
+  P.markStep('body', 'done');
   P.markStep('baseline', 'skipped');
   P.setIncluded('plank', false); // changing settings part way doesn't disturb it
   assert.equal(P.nextStep(P.markStep('catcow', 'done')).key, 'plank');
@@ -85,4 +86,15 @@ test('full assessments are found in history and survive a backup', () => {
   const a = rec('squat', [], { full_id: '2026-12-27T09:00:00.000Z' }), b = rec('hinge', [], { full_id: '2026-12-20T09:00:00.000Z' });
   assert.deepEqual(P.groupFull([b, rec('squat'), a]).map(g => g.id), [a.full_id, b.full_id]);
   assert.equal(readBackup(writeBackup([{ record: a, replay: null }], {}).join('')).entries[0].record.full_id, a.full_id);
+});
+
+test('back tests join the body map and the links', () => {
+  const back = (type, findings) => rec(type, findings, { camera_angle: 'lateral', views: [{ label: 'Lateral', angle: 'lateral', metrics: {}, reps: [] }] });
+  const all = [back('catcow', [f('Limited Back Movement')]), back('plank', [f('Hips Low in Plank')]), rec('overhead', [f('Upper Trunk Flexion')]), rec('squat', [f('Lateral Trunk Flexion')])];
+  assert.ok(['core_carry', 'back_reach'].every(id => ids(all).includes(id)));
+  const { tests, regions } = computeWholeBody(all).grid;
+  assert.deepEqual(tests.slice(0, 2), ['Cat-cow', 'Plank']);
+  assert.deepEqual(regions.find(r => r.name === 'Trunk').cells.slice(0, 2), ['mild', 'none']);
+  assert.equal(regions.find(r => r.name === 'Hip and pelvis').cells[1], 'mild');
+  assert.deepEqual(ids([back('plank', [f('Short Plank Hold')])]), []);
 });

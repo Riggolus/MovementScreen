@@ -39,6 +39,6 @@ export function roundingHtml(data, invite = false) {
     <div class="round-card">
       <h2>Back rounding <span class="round-tag">Experimental</span></h2>
       ${views.map(v => viewHtml(v, views.length > 1)).join('')}
-      <p class="round-note">0% is your own flat back and 100% is your fully rounded back. It follows your outline, so clothing affects it. It isn't rated and doesn't change your result.</p>
+      <p class="round-note">0% is your own flat back and 100% is your fully rounded back. It follows your outline, so clothing affects it. ${data.limits?.rounding ? `Rated from ${Math.round(data.limits.rounding * 100)}%.` : "It isn't rated and doesn't change your result."}</p>
     </div>`;
 }

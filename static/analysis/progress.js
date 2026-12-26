@@ -58,7 +58,8 @@ const CATCOW_MARGIN = 20;
  * `margin` is how much a value can move between recordings from tracking noise
  * alone, so smaller changes count as the same. These are estimates.
  * Experimental ones have no limit. `more: true` means a higher value is better;
- * without it a change is only reported as a change.
+ * without it a change is only reported as a change. `own: true` takes the limit
+ * from the recording, because it depends on the person, and always shows the change.
  */
 const MEASURES = [
   ...pair(s => `${s}KneeFrontalAngle`, s => `${s} knee caving in`, { view: 'anterior', screens: BOTH, cutoff: 'knee_valgus', unit: HIP, margin: 0.03 }),
@@ -82,11 +83,12 @@ const MEASURES = [
   { key: 'gaitTrunkLean', label: 'Forward trunk lean', view: 'lateral', screens: ['gait'], cutoff: 'gait_trunk_lean', unit: DEG, margin: 3 },
   { key: 'gaitTibialAngle', label: 'Ankle bend', view: 'lateral', screens: ['gait'], cutoff: 'gait_tibial', lowerIsWorse: true, unit: DEG, margin: 3 },
 
-  { key: 'hingeLean', label: 'Forward bend', view: 'lateral', screens: ['hinge'], unit: DEG, margin: 5 },
+  { key: 'hingeLean', label: 'Forward bend', view: 'lateral', screens: ['hinge'], unit: DEG, margin: 5, own: true, lowerIsWorse: true },
   { key: 'hingeKneeBend', label: 'Knee bend', view: 'lateral', screens: ['hinge'], unit: DEG, margin: 5 },
-  { key: 'plankHold', label: 'Time held', view: 'lateral', screens: ['plank'], unit: 'seconds', margin: 5, more: true },
-  { key: 'plankSag', label: 'Hips away from straight', view: 'lateral', screens: ['plank'], unit: DEG, margin: 4, signed: true },
-  { key: 'catcowRange', label: 'Whole back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: CATCOW_MARGIN, more: true },
+  { key: 'plankHold', label: 'Time held', view: 'lateral', screens: ['plank'], unit: 'seconds', margin: 5, own: true, more: true },
+  { key: 'plankSag', label: 'Hips away from straight', view: 'lateral', screens: ['plank'], unit: DEG, margin: 4, own: true, signed: true },
+  { key: 'plankSagChange', label: 'Hips moving during the hold', view: 'lateral', screens: ['plank'], unit: DEG, margin: 4, own: true, signed: true },
+  { key: 'catcowRange', label: 'Whole back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: CATCOW_MARGIN, own: true, more: true },
   { key: 'catcowLower', label: 'Lower back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: CATCOW_MARGIN, more: true },
   { key: 'catcowUpper', label: 'Upper back movement', view: 'lateral', screens: ['catcow'], unit: DEG, margin: CATCOW_MARGIN, more: true },
 ];
@@ -107,18 +109,20 @@ export function measurementsOf(a, thresholds) {
       if (raw == null) continue;
       // Drift the other way is a different measurement, so here it counts as none
       const value = m.signed ? Math.abs(raw) : m.unit === HIP ? Math.max(0, raw) : raw;
-      const limited = m.limit != null || !!m.cutoff;
-      const limit = limited ? (m.limit ?? thresholds[`${m.cutoff}_mild`]) + (m.allowance ? a.lean_allowance ?? 0 : 0) : null;
+      const own = m.own ? a.limits?.[m.key] ?? null : null;
+      const limited = m.limit != null || !!m.cutoff || own !== null;
+      const limit = own !== null ? own : limited ? (m.limit ?? thresholds[`${m.cutoff}_mild`]) + (m.allowance ? a.lean_allowance ?? 0 : 0) : null;
       out.set(`${i}:${m.key}`, {
         label: a.views.length > 1 ? `${m.label} (${view.label.toLowerCase()})` : m.label,
-        value, limit, margin: m.margin, unit: m.unit, lowerIsWorse: !!(m.lowerIsWorse || m.more), more: !!m.more,
-        over: !limited ? false : m.lowerIsWorse ? value <= limit : value >= limit,
+        value, limit, margin: m.margin, unit: m.unit, lowerIsWorse: !!(m.lowerIsWorse || m.more), more: !!m.more, own: !!m.own,
+        over: !limited ? false : m.own && (m.lowerIsWorse || m.more) ? value < limit : m.lowerIsWorse ? value <= limit : value >= limit,
       });
     }
     if (Number.isFinite(view.spine?.total)) {
+      const limit = a.limits?.rounding ?? null, value = shownPercent(view.spine.total) / 100;
       out.set(`${i}:rounding`, {
         label: `Back rounding, experimental${a.views.length > 1 ? ` (${view.label.toLowerCase()})` : ''}`,
-        value: shownPercent(view.spine.total) / 100, limit: null, margin: 0.15, unit: 'share of own range', lowerIsWorse: false, more: false, over: false,
+        value, limit, margin: 0.15, unit: 'share of own range', lowerIsWorse: false, more: false, own: true, over: limit !== null && value >= limit,
       });
     }
   });
@@ -142,10 +146,10 @@ export function compareRecordings(now, before, thresholds) {
     if (!old) continue;
     const moved = (m.value - old.value) * (m.lowerIsWorse ? -1 : 1); // positive = worse
     const change = m.limit === null && !m.more ? (Math.abs(moved) < m.margin ? 'same' : 'changed')
-      : m.limit !== null && !m.over && !old.over ? 'ok'
+      : m.limit !== null && !m.own && !m.over && !old.over ? 'ok'
       : Math.abs(moved) < m.margin ? 'same'
       : moved > 0 ? 'worse' : 'better';
-    rows.push({ key, label: m.label, now: shortValue(m), before: shortValue(old), limit: m.limit === null ? null : shortValue(m, m.limit), change });
+    rows.push({ key, label: m.label, now: shortValue(m), before: shortValue(old), limit: m.limit === null ? null : shortValue(m, m.limit), own: m.own, change });
   }
   if (rows.length === 0) return null;
   // Rated measurements decide the verdict; experimental ones only when there are no others

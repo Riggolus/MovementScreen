@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BACK_TESTS, createSwings, postureOf, toRecord } from '../../static/spine/back_tests.js';
+import { rateBackTest } from '../../static/spine/back_ratings.js';
 import { compareRecordings, groupByTest, measurementsOf } from '../../static/analysis/progress.js';
 import { computeGlobalSummary } from '../../static/analysis/movement_summary.js';
 import { statusText } from '../../static/analysis/ratings.js';
@@ -142,15 +143,19 @@ test('a back that hardly moves is measured without inventing reps', () => {
 const record = (hold, at) => toRecord('plank', { nearSide: 'left', frameCount: 90, reps: [], metrics: { plankHold: hold, plankSag: 3 } }, { recorded_at: at });
 const older = record(30, '2026-01-01T10:00:00.000Z'), newer = record(45, '2026-01-08T10:00:00.000Z');
 
-test('unrated tests are tracked but never rated', () => {
-  assert.equal(statusText(newer), 'Measured');
+test('ratings are tracked against the limit each recording was held to', () => {
+  assert.equal(statusText(newer), '1 mild');
   const { verdict, rows } = compareRecordings(newer, older, D);
   assert.equal(verdict, 'better');
-  assert.deepEqual(rows.map(r => [r.now, r.limit, r.change]), [['45s', null, 'better'], ['3°', null, 'same']]);
-  assert.ok([...measurementsOf(newer, D).values()].every(m => !m.over));
+  assert.deepEqual(rows.map(r => [r.now, r.limit, r.change]), [['45s', '48s', 'better'], ['3°', '14°', 'same']]);
+  assert.deepEqual([...measurementsOf(newer, D).values()].map(m => m.over), [true, false]);
   const summary = computeGlobalSummary([newer]);
-  assert.equal(summary.ratedCount, 0);
-  assert.ok(summary.chains.every(c => c.rating === 'not_tested'));
+  assert.equal(summary.ratedCount, 1);
+  assert.equal(summary.chains.find(c => c.id === 'trunk_control').rating, 'mild');
+  const old = { ...newer, worst_severity: 'measured', findings: [], limits: undefined }; // from before ratings
+  assert.equal(statusText(old), 'Measured');
+  assert.ok(computeGlobalSummary([old]).chains.every(c => c.rating === 'not_tested'));
+  assert.equal(compareRecordings(newer, old, D).rows[0].change, 'same');
 });
 
 test('a normal difference between two cat-cow sets is not called progress', () => {
@@ -166,9 +171,51 @@ test('back tests are compared whichever way the person faced', () => {
   assert.equal(groupByTest(['left', 'right'].map(s => ({ ...set('catcow', s), screen_type: 'squat' }))).length, 2);
 });
 
-test('unrated tests survive a backup and reach the spreadsheet', () => {
+test('back tests survive a backup and reach the spreadsheet', () => {
   const [{ record: back }] = readBackup(writeBackup([{ record: newer, replay: null }], {}).join('')).entries;
   assert.deepEqual(back.views[0].metrics, newer.views[0].metrics);
-  assert.equal(back.worst_severity, 'measured');
-  assert.match(writeCsv([newer], D), /Time held \(seconds\),Hips away from straight \(degrees\)\r\n.*Measured.*,45,3\r\n$/);
+  assert.equal(back.worst_severity, 'mild');
+  assert.deepEqual(back.limits, newer.limits);
+  assert.equal(back.findings[0].name, 'Short Plank Hold');
+  assert.match(writeCsv([newer], D), /Time held \(seconds\),Hips away from straight \(degrees\)\r\n.*Mild.*,45,3\r\n$/);
+});
+
+const rate = (screen, metrics, profile, extra = {}) => {
+  const r = rateBackTest(screen, { metrics, reps: [], ...extra }, profile);
+  return [r.worst_severity, ...r.findings.map(x => x.name)];
+};
+const reps = n => Array.from({ length: n }, (_, i) => ({ start: i, end: i + 1, bottom: i, findings: [] }));
+const spine = (total, each = [total, total]) => ({ reps: reps(each.length), spine: { total, lower: null, upper: null, reps: each } });
+
+test('plank time is rated by sex, and hips by how far they leave the line', () => {
+  const hold = (s, sex) => rate('plank', { plankHold: s, plankSag: 0 }, { sex })[0];
+  assert.deepEqual([hold(80, 'male'), hold(78, 'male'), hold(61, 'male')], ['none', 'mild', 'moderate']);
+  assert.deepEqual([hold(48, 'female'), hold(47, 'female'), hold(34, 'female')], ['none', 'mild', 'moderate']);
+  assert.equal(hold(50), 'none', 'the lower limits apply when sex is unknown');
+  const hips = (sag, change) => rate('plank', { plankHold: 200, plankSag: sag, ...(change !== undefined && { plankSagChange: change }) });
+  assert.deepEqual([13, 14, 20, 26].map(v => hips(v)[0]), ['none', 'mild', 'moderate', 'severe']);
+  assert.deepEqual(hips(-15), ['mild', 'Hips High in Plank']);
+  assert.deepEqual(hips(2, 21), ['moderate', 'Hips Low in Plank'], 'dropping during the hold counts');
+});
+
+test('a hinge is only called normal when back rounding was measured', () => {
+  assert.deepEqual(rate('hinge', { hingeLean: 70 }), ['measured']);
+  assert.deepEqual(rate('hinge', { hingeLean: 70 }, {}, { spine: { problem: 'an arm was in the way' } }), ['measured']);
+  assert.deepEqual(rate('hinge', { hingeLean: 45 }), ['mild', 'Shallow Hip Hinge']);
+  assert.deepEqual([5, 36, 40, 60, 100].map(v => rate('hinge', { hingeLean: 70 }, {}, spine(v))[0]), ['none', 'none', 'mild', 'moderate', 'severe']);
+  const { findings: [found], reps: shown } = rateBackTest('hinge', { metrics: { hingeLean: 70 }, ...spine(62, [70, 30, 62]) });
+  assert.deepEqual([found.reps_flagged, found.reps_total], [2, 3]);
+  assert.deepEqual(shown.map(r => r.findings.length), [1, 0, 1], 'the replay marks the reps it was seen on');
+});
+
+test('cat-cow is rated gently, by age, and never severe', () => {
+  const range = (v, ageRange) => rate('catcow', { catcowRange: v }, { ageRange })[0];
+  assert.deepEqual([56, 51, 39, 5].map(v => range(v)), ['none', 'mild', 'moderate', 'moderate']);
+  assert.deepEqual([range(46, '40–49'), range(42, '60+'), range(39, '60+')], ['none', 'none', 'mild']);
+  assert.equal(rateBackTest('catcow', { metrics: { catcowRange: 48 }, reps: [] }).findings[0].confidence.level, 'low');
+});
+
+test('nobody is asked to hold a plank until they drop', () => {
+  const { said } = play(BACK_TESTS.plank.create({ typical: 20 }), 40000, t => ({ frame: curve(0), lms: t < 34000 ? plank() : lying() }));
+  assert.equal(said.filter(s => /typical hold/.test(s)).length, 1);
 });

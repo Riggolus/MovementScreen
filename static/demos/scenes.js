@@ -181,7 +181,7 @@ function rep(t) {
 }
 const REP_BOTTOM = 1.9;
 
-const NAME = { squat: 'squat', lunge: 'split squat', overhead: 'overhead reach', gait: 'walk', hinge: 'hip hinge', plank: 'plank', catcow: 'cat-cow', baseline: 'spine baseline' };
+const NAME = { squat: 'squat', lunge: 'split squat', overhead: 'overhead reach', gait: 'walk', hinge: 'hip hinge', plank: 'plank', catcow: 'cat-cow', baseline: 'spine baseline', body: 'body scan' };
 const opposite = side => (side === 'left' ? 'right' : 'left');
 
 /** Someone with their left side to the camera faces the left of the picture. */
@@ -204,6 +204,7 @@ function repScene(screen, view, nearSide, leadSide) {
 }
 
 const FLOOR_SCENES = {
+  body: { duration: 4, still: 2, label: () => 'Face the camera, arms slightly out', draw: () => floor() + drawPose(overheadFront(0)) },
   baseline: { duration: REP, still: REP_BOTTOM, label: () => 'Side-on: stand, then bend', draw: t => floor() + drawPose(hingeSide(rep(t))) },
   hinge:  { duration: REP, still: REP_BOTTOM, label: () => 'Bend at your hips, back flat', draw: t => floor() + drawPose(hingeSide(rep(t))) },
   plank:  { duration: 4, still: 2, label: () => 'Hold one straight line', draw: () => floor() + drawPose(plankSide()) },

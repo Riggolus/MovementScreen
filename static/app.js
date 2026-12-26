@@ -41,6 +41,7 @@ import { createSpineTracker } from './spine/spine_tracker.js';
 import { roundingHtml } from './spine/rounding_card.js';
 import { BACK_TESTS, isBackTest, toRecord } from './spine/back_tests.js';
 import { measuredHtml } from './spine/measured_card.js';
+import { typicalHold } from './spine/back_ratings.js';
 import { startSpineScan } from './spine/spine_scan.js';
 import { GAIT_ENABLED, isOffered } from './features.js';
 import { createGuidedView, fullCardHtml, wholeBodyHtml } from './guided/guided_view.js';
@@ -240,6 +241,16 @@ const SCREEN_INSTRUCTIONS = {
       'Perform 3–5 slow, controlled reps',
     ],
     camera: 'Set the camera at chest height (~120 cm) so your raised arms stay fully in frame. Anterior view: captures shoulder asymmetry. Lateral view: captures trunk extension and rib flare.',
+  },
+  body: {
+    title: 'Body measurements',
+    desc: 'Face the camera and hold still for a few seconds while it measures you from joint to joint. You\'ll need your height.',
+    cues: [
+      'Stand with your legs straight and your arms slightly out',
+      'Keep your whole body in the picture',
+      'Check the lengths afterwards, then save them',
+    ],
+    camera: 'Set the camera upright at hip height, about 2 m away. Fitted clothing gives the best result.',
   },
   baseline: {
     title: 'Spine baseline',
@@ -559,6 +570,12 @@ function chooseTest({ screen, view = 'lateral', lead }) {
 function runGuidedStep(step) {
   guidedStep = step;
   if (step.screen) { chooseTest(step); startRecording(); return; }
+  if (step.key === 'body') {
+    showView('body');
+    window.scrollTo(0, 0);
+    bodyView.open({ onSaved: () => guidedStepDone(), onBack: () => leaveTest() });
+    return;
+  }
   showView('backtest');
   window.scrollTo(0, 0);
   stopBackTest = startSpineScan(views.backtest, {
@@ -620,7 +637,7 @@ function startBackTest(screen) {
     },
   }, {
     hint, canFinish: true,
-    create: () => create({ target: getRepTarget(), baseline: getSpine() }),
+    create: () => create({ target: getRepTarget(), baseline: getSpine(), typical: typicalHold(getProfile()) }),
     onStart: info => recorder.startSegment(info),
     onFrame: (t, landmarks) => recorder.add(t, landmarks),
   });
@@ -630,17 +647,34 @@ async function saveBackTest(screen, measured, replay, pain) {
   try {
     const record = toRecord(screen, measured, {
       pain, pose_model: 'full', scoring_version: SCORING_VERSION, recorded_at: new Date().toISOString(), synced: false, server_id: null, ...fullId(),
-    });
+    }, getProfile());
     const id = await saveAssessment(record);
     await saveReplay(id, replay).catch(() => showToast('Results saved, but there was no room for the replay.', 'error'));
     const rem = getReminderSettings();
     if (rem.enabled) saveReminderSettings({ ...rem, lastAssessmentAt: record.recorded_at });
     if (guidedStep) { guidedStepDone(record); return; }
+    const shown = applyDisabledFindings(record);
     const sameTest = (await getAssessments(200)).filter(a => testKey(a) === testKey(record));
-    renderMeasured(record, replay, sameTest);
+    renderMeasured(shown, replay, sameTest);
     showView('results');
     window.scrollTo(0, 0);
   } catch (err) { showError(err.message); }
+}
+
+function backFindingHtml(f, data) {
+  const c = RATING_COLOR[f.severity], rec = getRecommendationInfo(f.name);
+  return `
+    <div class="finding-card${isDisputed(f.name, data.recorded_at) ? ' is-disputed' : ''}" style="--border-color:${c}">
+      <div class="finding-header">
+        <span class="severity-badge" style="background:${c}">${RATING_LABEL[f.severity]}</span>
+        <span class="finding-name">${f.name}</span>
+      </div>
+      ${measureHtml(f, data.views[0].reps.some(r => r.findings.some(x => x.name === f.name)))}
+      <p class="finding-desc">${f.description}</p>
+      <p class="finding-what"><strong>What it means:</strong> ${rec.means}</p>
+      <ul class="finding-tips">${rec.tips.map(t => `<li>${t}</li>`).join('')}</ul>
+      <div class="finding-footer">${disputeBtnHtml(f.name, f.metric_value, data.recorded_at)}</div>
+    </div>`;
 }
 
 function renderMeasured(data, replay, sameTest) {
@@ -648,13 +682,18 @@ function renderMeasured(data, replay, sameTest) {
     <div class="results-header">
       <h1>${data.screen_name}</h1>
       <p class="results-meta">${repTotal(data) ? `${repTotal(data)} rep${repTotal(data) !== 1 ? 's' : ''} · ` : ''}Lateral view</p>
+      <p class="results-status">${statusText(data)}</p>
       <p class="saved-badge">✓ Saved to your history</p>
     </div>
     <div class="results-body">
       ${painBannerHtml(data.pain)}
+      <div class="results-summary-card"><p class="results-summary-text">${generateSummary(data)}</p></div>
+      ${confidenceNote(data)}
+      ${data.findings.map(f => backFindingHtml(f, data)).join('')}
       ${measuredHtml(data, true)}
       ${sameTest.length > 1 ? `<div class="round-card"><h2>Compared with last time</h2>${changeHtml(sameTest, getThresholds())}</div>` : ''}
       <div data-replay></div>
+      <p class="screening-note">${SCREENING_NOTE}</p>
       <div class="results-actions">
         <button class="btn-primary" id="again-btn">New Assessment</button>
         <button class="btn-ghost" id="history-from-results-btn">${icon('progress', 18)} See progress</button>
@@ -662,6 +701,7 @@ function renderMeasured(data, replay, sameTest) {
     </div>`;
   wireReplay(views.results, data, replay);
   wireSpineSetup();
+  wireDisputeButtons(views.results, [], null);
   document.getElementById('again-btn').addEventListener('click', resetApp);
   document.getElementById('history-from-results-btn').addEventListener('click', loadHistory);
 }
@@ -1729,9 +1769,9 @@ async function toggleAssessmentDetail(id) {
     }
     const displayData = applyDisabledFindings(data);
     let inner = `${painBannerHtml(data.pain)}<div data-replay></div>${replay ? '' : '<p class="test-note">No replay: this was recorded before replays were added.</p>'}${oneOffHtml(displayData)}`;
-    const measured = displayData.worst_severity === 'measured';
+    const measured = displayData.worst_severity === 'measured', backTest = isBackTest(data.screen_type);
     if (measured) {
-      inner += measuredHtml(displayData);
+      // Nothing was rated, so the measurements below are the result
     } else if (displayData.findings.length === 0) {
       inner += `<div class="no-findings" style="margin-top:10px"><p>${displayData.not_assessable_reason ?? 'All measurements within normal limits.'}</p></div>`;
     } else {
@@ -1744,7 +1784,7 @@ async function toggleAssessmentDetail(id) {
               <span class="severity-badge" style="background:${c}">${RATING_LABEL[f.severity]}</span>
               <span class="finding-name">${f.name}</span>
             </div>
-            ${measureHtml(f, !!replay)}
+            ${measureHtml(f, !!replay && (!backTest || data.views[0].reps.some(r => r.findings.some(x => x.name === f.name))))}
             <p class="finding-desc">${f.description}</p>
             <div class="finding-footer">
               ${disputeBtnHtml(f.name, f.metric_value, data.recorded_at)}
@@ -1753,7 +1793,8 @@ async function toggleAssessmentDetail(id) {
         `;
       }
     }
-    if (!measured && displayData.worst_severity !== 'not_assessable') inner += roundingHtml(displayData) + missedFindingsPanelHtml(displayData.findings.map(f => f.name), data.recorded_at);
+    if (backTest) inner += measuredHtml(displayData);
+    else if (displayData.worst_severity !== 'not_assessable') inner += roundingHtml(displayData) + missedFindingsPanelHtml(displayData.findings.map(f => f.name), data.recorded_at);
     inner += `
       <div style="padding:10px 0 4px">
         <button class="btn-ghost report-btn-history" style="font-size:13px;display:flex;align-items:center;gap:6px" data-assessment-id="${id}">
@@ -2484,6 +2525,51 @@ function renderCalibrationPanel(data, containerEl) {
 // ── Report ───────────────────────────────────────────────
 
 const RECOMMENDATIONS = {
+  'Hip Hinge': {
+    what: 'You bent forward less than a hip hinge usually reaches.',
+    means: 'Tight hamstrings or an unfamiliar movement can both stop a hinge early. Going slowly to protect your back does too.',
+    tips: [
+      'Stand a foot away from a wall and reach your hips back to touch it',
+      'Keep a small bend in your knees so your hamstrings don\'t stop you',
+      'Stretch your hamstrings gently for 30 seconds each side',
+    ],
+  },
+  'Back Rounding': {
+    what: 'Your back rounded as you bent, instead of the movement coming from your hips.',
+    means: 'Some rounding is normal. A lot of it means your back is doing work your hips could share, which matters most when you lift something.',
+    tips: [
+      'Hold a broomstick along your back, touching your head, upper back and hips, and hinge without losing contact',
+      'Bend only as far as your back stays flat, then add depth slowly',
+      'Keep loads light until you can hinge without rounding',
+    ],
+  },
+  'Plank Hold': {
+    what: 'You held your plank for less time than most people in the comparison group.',
+    means: 'This is about how long your trunk can hold steady. The comparison group was students aged about 20, so your own progress matters more than the rating.',
+    tips: [
+      'Do three or four short holds with good form, resting between them',
+      'Start from your knees if your hips drop early',
+      'Add five seconds a week',
+    ],
+  },
+  'in Plank': {
+    what: 'Your hips were out of line with your shoulders and ankles during the plank.',
+    means: 'Hips that drop put more bend in your low back. Hips that rise make the plank easier, so it trains your trunk less.',
+    tips: [
+      'Squeeze your glutes and draw your ribs towards your hips',
+      'Film yourself from the side, or use a mirror, to learn what straight feels like',
+      'Stop the hold when your hips start to move',
+    ],
+  },
+  'Back Movement': {
+    what: 'Your back moved less between fully rounded and fully arched than healthy backs usually do.',
+    means: 'Your back may be stiff, or you may not have gone as far as you could. Loose clothing can also hide movement. This rating is provisional.',
+    tips: [
+      'Do ten slow cat-cows a day, only as far as is comfortable',
+      'Breathe out as you round and in as you arch',
+      'Record it again in fitted clothing before reading much into it',
+    ],
+  },
   'Knee Valgus': {
     what: 'Your knee is collapsing inward (toward the midline) during the movement.',
     means: 'This places excess stress on the knee ligaments and cartilage. It often indicates weakness in the glutes or hip abductors, and/or tightness in the hip flexors.',
@@ -2630,7 +2716,7 @@ function getRecommendationInfo(findingName) {
 
 function generateSummary(data) {
   if (data.worst_severity === 'not_assessable') return data.not_assessable_reason;
-  if (data.worst_severity === 'measured') return `Your ${data.screen_name.toLowerCase()} was measured but not rated. This test is experimental.`;
+  if (data.worst_severity === 'measured') return `Your ${data.screen_name.toLowerCase()} was measured but not rated.${data.limits ? ' Rating it needs your back rounding, which wasn\'t measured.' : ''}`;
 
   const count = data.findings.length;
   const screenName = data.screen_name || 'movement screen';
@@ -2711,7 +2797,7 @@ function renderReport(data, source) {
     }
   }
 
-  if (data.worst_severity === 'measured') html += measuredHtml(data);
+  if (isBackTest(data.screen_type)) html += measuredHtml(data);
   else if (data.worst_severity !== 'not_assessable') html += roundingHtml(data);
 
   // Stats table
@@ -2913,6 +2999,12 @@ const FINDING_CATEGORIES = [
   { key: 'head_posture',    label: 'Head Forward Posture',      desc: 'Ear positioned significantly ahead of the shoulder', match: 'Head Forward Posture',     group: 'Sagittal Plane' },
   { key: 'upper_trunk',     label: 'Upper Trunk Flexion',       desc: 'Thoracic kyphosis / cervical hyperlordosis',        match: 'Upper Trunk Flexion',       group: 'Sagittal Plane' },
   { key: 'spine_curve',     label: 'Spinal Segmental Curvature', desc: 'Segmental bend through the spine',                 match: 'Spinal Segmental Curvature', group: 'Sagittal Plane' },
+  // Hip hinge, plank and cat-cow
+  { key: 'hinge_depth',     label: 'Shallow Hip Hinge',         desc: 'Bending forward less than a hinge usually reaches', match: 'Hip Hinge',                 group: 'Back and Core' },
+  { key: 'hinge_rounding',  label: 'Back Rounding in Hinge',    desc: 'Back rounding instead of bending at the hips',      match: 'Back Rounding',             group: 'Back and Core' },
+  { key: 'plank_hold',      label: 'Short Plank Hold',          desc: 'Holding for less time than usual',                  match: 'Plank Hold',                group: 'Back and Core' },
+  { key: 'plank_hips',      label: 'Hip Position in Plank',     desc: 'Hips dropping below or rising above a straight line', match: 'in Plank',                group: 'Back and Core' },
+  { key: 'catcow_range',    label: 'Limited Back Movement',     desc: 'Little movement between rounded and arched',        match: 'Back Movement',             group: 'Back and Core' },
   // Other
   { key: 'bilateral_asym',  label: 'Bilateral Asymmetry',       desc: 'Significant left vs right side difference',         match: 'Bilateral',                 group: 'Other' },
   { key: 'squat_depth',     label: 'Squat Depth Warning',       desc: 'Insufficient or reduced squat depth',               match: 'Squat Depth',               group: 'Other' },
@@ -3200,7 +3292,7 @@ function missedFindingsPanelHtml(currentFindingNames, recordedAt) {
   // Exclude structural/meta categories that can't meaningfully be "missed"
   const EXCLUDE_KEYS = new Set(['bilateral_asym', 'squat_depth', 'gait', 'knee_varus']);
   const available = FINDING_CATEGORIES.filter(c =>
-    !presentMatches.has(c.key) && !disabled.has(c.key) && !EXCLUDE_KEYS.has(c.key)
+    !presentMatches.has(c.key) && !disabled.has(c.key) && !EXCLUDE_KEYS.has(c.key) && c.group !== 'Back and Core'
   );
   if (available.length === 0) return '';
 
@@ -3991,7 +4083,7 @@ const bodyView = createBodyView(views.body, {
 // ── Full assessment screens ───────────────────────────────
 const guidedView = createGuidedView(views.guided, {
   run: runGuidedStep,
-  instructions: (el, step) => fillInstructions(el, step.screen ?? 'baseline', { view: step.view ?? 'lateral', nearSide: 'right', leadSide: step.lead ?? 'left' }),
+  instructions: (el, step) => fillInstructions(el, step.screen ?? step.key, { view: step.view ?? 'lateral', nearSide: 'right', leadSide: step.lead ?? 'left' }),
   finish: id => showFull(id),
   home: resetApp,
   settings: () => { loadSettings('tests'); showView('settings'); window.scrollTo(0, 0); },

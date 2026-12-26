@@ -29,6 +29,7 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
   let unit  = 'cm';
   let scan  = null;   // { stream, raf, cancelled }
   let stopSpine = null;
+  let guide = null;   // { onSaved, onBack } when this is a step of the full assessment
 
   // ── Units ───────────────────────────────────────────────
   const toUnit   = cm => (unit === 'cm' ? cm : cm / CM_PER_IN).toFixed(1);
@@ -37,8 +38,10 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
   const height   = () => state.heightCm ?? FALLBACK_HEIGHT;
 
   // ── Page ────────────────────────────────────────────────
-  function open() {
+  /** @param {{onSaved: Function, onBack: Function}|null} [asStep] - measure, save, then hand back */
+  function open(asStep = null) {
     stopScan();
+    guide = asStep;
     const saved    = getBody();
     const heightCm = getProfile().heightCm || null;
     state = {
@@ -50,12 +53,14 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
       dirty:     false,
     };
     renderPage();
+    if (guide && state.heightCm) startScan();
   }
 
   function renderPage() {
     const totalIn = Math.round(height() / CM_PER_IN);
     root.innerHTML = `
       <div class="settings-wrap">
+        ${guide ? '<button class="guided-link" id="b-back">Back to full assessment</button>' : ''}
         <h2 class="settings-title">Body measurements</h2>
 
         <div class="settings-section">
@@ -99,10 +104,11 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
             <button class="btn-ghost" id="b-clear">Delete measurements</button>
           </div>
         </div>
-        ${spineSection()}
+        ${guide ? '' : spineSection()}
       </div>`;
 
-    root.querySelector('#b-spine').addEventListener('click', openSpineScan);
+    root.querySelector('#b-back')?.addEventListener('click', () => guide.onBack());
+    root.querySelector('#b-spine')?.addEventListener('click', openSpineScan);
     root.querySelector('#b-spine-clear')?.addEventListener('click', () => {
       if (!confirm('Delete your spine baseline? Squats will no longer show back rounding.')) return;
       clearSpine();
@@ -184,6 +190,7 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
       saveBody({ lengths: state.lengths, scanned: state.scanned, scannedAt: state.scannedAt });
       saveProfile({ ...getProfile(), heightCm: state.heightCm });
       state.saved = true; state.dirty = false;
+      if (guide) { guide.onSaved(); return; }
       refresh();
       showToast(getSpine() ? 'Measurements saved' : 'Measurements saved. Next, your spine baseline.');
       if (!getSpine()) showSpine();
@@ -196,7 +203,7 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
     root.querySelector('#b-clear').addEventListener('click', () => {
       if (!confirm('Delete your saved measurements? Assessments will go back to standard scoring.')) return;
       clearBody();
-      open();
+      open(guide);
       showToast('Measurements deleted');
     });
 

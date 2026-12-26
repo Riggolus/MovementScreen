@@ -54,8 +54,8 @@ export const MOVEMENT_CHAINS = [
     description:
       'Restricted hip flexion and bilateral asymmetry suggest hip flexor tightness ' +
       'or joint restriction, often manifesting as excessive trunk lean to compensate.',
-    patterns: ['Hip Flexion', 'Forward Trunk Lean'],
-    screens: ['squat', 'lunge', 'gait'],
+    patterns: ['Hip Flexion', 'Forward Trunk Lean', 'Hip Hinge'],
+    screens: ['squat', 'lunge', 'gait', 'hinge'],
     corrections: [
       'Hip flexor stretching: couch stretch, 90/90 hip mobility',
       'Hip hinge pattern: Romanian deadlift, good morning to lengthen posterior chain',
@@ -68,12 +68,26 @@ export const MOVEMENT_CHAINS = [
     description:
       'Lateral trunk shift and rotational asymmetry reflect core stability deficits ' +
       'that compromise load transfer between the lower and upper body.',
-    patterns: ['Lateral Trunk', 'Spinal Segmental'],
-    screens: ['squat', 'lunge', 'overhead'],
+    patterns: ['Lateral Trunk', 'Spinal Segmental', 'Plank', 'Back Rounding'],
+    screens: ['squat', 'lunge', 'overhead', 'plank', 'hinge'],
     corrections: [
       'Anti-lateral flexion work: suitcase carry, Pallof press, side plank progressions',
       'Rotary stability: bird-dog, dead-bug, contralateral reach patterns',
       'Address underlying hip restriction driving the compensatory shift',
+    ],
+  },
+  {
+    id: 'back_mobility',
+    label: 'Back Mobility',
+    description:
+      'How far your back moves between rounded and arched with no load. A back ' +
+      'that moves less can leave the hips and shoulders to make up the difference.',
+    patterns: ['Back Movement'],
+    screens: ['catcow'],
+    corrections: [
+      'Slow cat-cows, 10 a day, only as far as is comfortable',
+      'Child\'s pose with slow breaths into your back',
+      'Open-book rotations lying on your side, 8 each way',
     ],
   },
   {
@@ -109,7 +123,7 @@ export const MOVEMENT_CHAINS = [
 // ---------------------------------------------------------------------------
 // Screen-type display labels
 // ---------------------------------------------------------------------------
-const SCREEN_LABEL = { squat: 'Squat', lunge: 'Split squat', overhead: 'Overhead', gait: 'Gait' };
+const SCREEN_LABEL = { squat: 'Squat', lunge: 'Split squat', overhead: 'Overhead', gait: 'Gait', hinge: 'Hip hinge', plank: 'Plank', catcow: 'Cat-cow' };
 
 // ---------------------------------------------------------------------------
 // Main export
@@ -125,7 +139,7 @@ export function computeGlobalSummary(assessments) {
   // Where things stand now: only the latest result of each test counts
   assessments = latestPerTest(assessments ?? []);
   if (assessments.length === 0) return null;
-  const screensDone = new Set(assessments.map(a => a.screen_type));
+  const screensDone = new Set(assessments.filter(a => a.worst_severity !== 'measured').map(a => a.screen_type));
 
   // Flatten all findings, enriched with assessment metadata
   const allFindings = [];

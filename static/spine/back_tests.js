@@ -1,7 +1,7 @@
 /**
  * back_tests.js
  * Hip hinge, plank and cat-cow: side-on tests that follow the back outline.
- * They give measurements only. There isn't enough data yet to set cutoffs.
+ * back_ratings.js turns the measurements into ratings.
  *
  * Each session is driven by startSpineScan() and has the same shape as
  * createBaselineScan(): step, label, instruction, update(), finish().
@@ -10,6 +10,7 @@ import { LM } from '../analysis/joint_angles.js';
 import { createRepTracker } from '../analysis/reps.js';
 import { measureRounding } from './baseline.js';
 import { REASONS } from './outline.js';
+import { rateBackTest } from './back_ratings.js';
 import { repCall, numberWord } from '../voice.js';
 
 export const BACK_TESTS = {
@@ -160,14 +161,14 @@ function plankProblem(p) {
 }
 export const clockText = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 
-function createPlank() {
+function createPlank({ typical = Infinity } = {}) {
   const start = createStart(1000, plankProblem);
   const frames = [];
-  let t0 = null, lastUp = 0, lastSeen = 0, called = 0;
+  let t0 = null, lastUp = 0, lastSeen = 0, called = 0, reached = false;
   return {
     get step() { return t0 === null ? 0 : 1; },
     get label() { return t0 === null ? 'Get ready' : 'Hold'; },
-    get instruction() { return t0 === null ? 'Get into your plank, side-on to the camera.' : 'Go. Hold it there.'; },
+    get instruction() { return t0 === null ? 'Get into your plank, side-on to the camera.' : 'Go. Hold it for as long as you can with good form.'; },
     get startedAt() { return t0; },
     update(frame, now, landmarks, aspect) {
       const posture = postureOf(landmarks, aspect);
@@ -188,11 +189,12 @@ function createPlank() {
       }
       // Being lost for a moment is tracking trouble, not the end of the plank
       const over = posture ? now - lastUp > DOWN_MS : now - lastSeen > LOST_MS;
-      if (over && lastUp - t0 < MIN_HOLD_MS) { t0 = null; frames.length = 0; called = 0; return result('Get into your plank'); }
+      if (over && lastUp - t0 < MIN_HOLD_MS) { t0 = null; frames.length = 0; called = 0; reached = false; return result('Get into your plank'); }
       const seconds = Math.floor((lastUp - t0) / 1000), call = Math.floor(seconds / CALL_EVERY_S) * CALL_EVERY_S;
-      const say = call > called ? `${call} seconds` : undefined;
+      let say = call > called ? `${call} seconds` : undefined;
       called = Math.max(called, call);
-      return result(clockText(lastUp - t0), Math.min(1, seconds / 60), true, { say, done: over || t > MAX_HOLD_MS });
+      if (!reached && seconds >= typical) { reached = true; say = `${seconds} seconds. That's a typical hold, so stop whenever you like.`; }
+      return result(clockText(lastUp - t0), Math.min(1, seconds / (Number.isFinite(typical) ? typical : 60)), true, { say, done: over || t > MAX_HOLD_MS });
     },
     finish() {
       const held = frames.at(-1)?.t ?? 0;
@@ -348,13 +350,17 @@ function createCatCow({ target = 5 } = {}) {
 }
 
 // ── Saving ────────────────────────────────────────────────
-/** An ordinary assessment record, marked as measured rather than rated. */
-export function toRecord(screen, measured, extra) {
-  const { nearSide, frameCount, reps, metrics, spine } = measured;
+/**
+ * An ordinary assessment record.
+ * @param {{sex?: string, ageRange?: string}} [profile] - some limits depend on these
+ */
+export function toRecord(screen, measured, extra, profile) {
+  const { nearSide, frameCount, metrics, spine } = measured;
+  const { reps, findings, worst_severity, limits } = rateBackTest(screen, measured, profile);
   return {
     screen_type: screen, screen_name: BACK_TESTS[screen].name, camera_angle: 'lateral',
     near_side: nearSide, lead_side: null, frame_count: frameCount,
-    worst_severity: 'measured', has_findings: false, findings: [], stats: [],
+    worst_severity, has_findings: findings.length > 0, findings, limits, stats: [],
     views: [{ label: 'Lateral', angle: 'lateral', near_side: nearSide, metrics, reps, ...(spine && { spine }) }],
     ...extra,
   };

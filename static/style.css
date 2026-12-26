@@ -1759,10 +1759,11 @@ body {
 .link-card ul, .focus-list { padding-left: 20px; }
 .link-card li { color: var(--text-2); }
 .focus-list li { margin-bottom: 12px; font-size: 14px; line-height: 1.55; }
-.map-scroll { overflow-x: auto; }
+.map-scroll { overflow-x: auto; position: relative; }
 .body-map { width: 100%; border-collapse: collapse; font-size: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); }
 .body-map th, .body-map td { padding: 9px 5px; text-align: center; border-bottom: 1px solid var(--border); font-weight: 600; vertical-align: middle; }
 .body-map tbody th { text-align: left; padding-left: 10px; }
+.body-map th:first-child { position: sticky; left: 0; background: var(--surface); }
 .body-map small { display: block; font-size: 11px; font-weight: 500; color: var(--text-2); }
 .map-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; }
 .map-dot.is-blank { border: 1.5px solid var(--border); }

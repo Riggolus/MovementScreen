@@ -50,6 +50,7 @@ const ICONS = {
   knee_hip_stability: person(['thighs', 'hips'], joint(9.5, 17.6) + joint(14.5, 17.6)),
   hip_mobility:      person(['hips'], joint(9.2, 13.5) + joint(14.8, 13.5)),
   trunk_control:     person(['trunk']),
+  back_mobility: person(['trunk'], '<path d="M16.5 8.5c1.800 1.500 1.800 4 0 5.500"/>'),
   shoulder_thoracic: person(['shoulders']),
 
   // Navigation

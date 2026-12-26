@@ -20,7 +20,7 @@ const time = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit',
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Rows without a limit say so plainly when a difference is too small to mean anything. */
-const unclear = r => r.limit === null && r.change === 'same';
+const unclear = r => (r.limit === null || r.own) && r.change === 'same';
 
 /** What changed since the recording before. `sessions` are of one test, newest first. */
 export function changeHtml(sessions, thresholds) {
@@ -28,7 +28,7 @@ export function changeHtml(sessions, thresholds) {
   if (usable.length < 2) return '<p class="test-note">Record this test again to see what changes.</p>';
   const result = compareRecordings(usable[0], usable[1], thresholds);
   if (!result) return '<p class="test-note">Earlier recordings used older scoring, so they can\'t be compared in detail. Record this test again to start tracking.</p>';
-  const [name, words] = result.verdict === 'same' && result.rows.every(r => r.limit === null)
+  const [name, words] = result.verdict === 'same' && result.rows.every(r => r.limit === null || r.own)
     ? ['stable', 'No clear change from last time'] : VERDICT[result.verdict];
   const sameDay = day(usable[0].recorded_at) === day(usable[1].recorded_at);
   const when = s => (sameDay ? time : day)(s.recorded_at);
@@ -36,7 +36,7 @@ export function changeHtml(sessions, thresholds) {
   return `
     <p class="test-verdict">${icon(name, 18)} ${words}</p>
     ${rows.length ? `<table class="test-changes">
-      <thead><tr><th scope="col">${rows.some(r => r.limit === null) ? 'Measurement' : 'Outside the limit'}</th><th scope="col">${when(usable[1])}</th><th scope="col">${when(usable[0])}</th><th scope="col">Change</th></tr></thead>
+      <thead><tr><th scope="col">${rows.some(r => r.limit === null || r.own) ? 'Measurement' : 'Outside the limit'}</th><th scope="col">${when(usable[1])}</th><th scope="col">${when(usable[0])}</th><th scope="col">Change</th></tr></thead>
       <tbody>${rows.map(r => `<tr><th scope="row">${r.label}${r.limit === null ? '' : `<small>Limit ${r.limit}</small>`}</th><td>${r.before}</td><td>${r.now}</td><td><span class="test-change">${icon(CHANGE[r.change][0], 14)} ${unclear(r) ? 'Not clear' : CHANGE[r.change][1]}</span></td></tr>`).join('')}</tbody>
     </table>${rows.some(unclear) ? '<p class="test-note">"Not clear" means the difference is no bigger than one set can vary from the next.</p>' : ''}` : ''}`;
 }

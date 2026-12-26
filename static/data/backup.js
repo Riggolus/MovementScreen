@@ -83,6 +83,7 @@ function readRecord(raw) {
     ...rest,
     findings,
     stats: named(rest.stats).filter(s => typeof s.field === 'string' && [s.min, s.max, s.mean].every(Number.isFinite)),
+    limits: rest.limits && typeof rest.limits === 'object' ? numbers(rest.limits) : undefined,
     one_off: named(rest.one_off),
     pain: rest.pain && typeof rest.pain === 'object'
       ? { reported: !!rest.pain.reported, areas: Array.isArray(rest.pain.areas) ? rest.pain.areas.map(String) : [] } : undefined,

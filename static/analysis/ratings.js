@@ -58,7 +58,7 @@ const REGIONS = [
   ['Knee',               /Knee/],
   ['Hip and pelvis',     /Hip|Pelvic/],
   ['Shoulder and neck',  /Shoulder|Head|Upper Trunk/],
-  ['Trunk',              /Trunk|Spin/],
+  ['Trunk',              /Trunk|Spin|Back |Plank Hold/],
 ];
 
 export function regionOf(findingName) {

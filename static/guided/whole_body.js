@@ -17,6 +17,9 @@ const COVERS = {
   squat:    { anterior: ['Shoulder and neck', 'Trunk', 'Hip and pelvis', 'Knee'], lateral: ['Trunk', 'Ankle and foot'] },
   lunge:    { anterior: ['Shoulder and neck', 'Trunk', 'Hip and pelvis', 'Knee'], lateral: ['Shoulder and neck', 'Trunk', 'Ankle and foot'] },
   overhead: { anterior: ['Shoulder and neck', 'Trunk', 'Hip and pelvis'], lateral: ['Shoulder and neck', 'Trunk'] },
+  hinge:    { lateral: ['Trunk', 'Hip and pelvis'] },
+  plank:    { lateral: ['Trunk', 'Hip and pelvis'] },
+  catcow:   { lateral: ['Trunk'] },
 };
 const plainName = f => f.name.split(' · ')[0];
 const isRated = a => !['measured', 'not_assessable'].includes(a.worst_severity);
@@ -83,6 +86,19 @@ function linksOf(records, rated) {
     add('sideways', ['trunk_control'], [...sideways, ...hips], 'Your trunk and hips shift sideways together',
       'A trunk that tips often balances hips that have moved off centre. Changing one tends to change the other.',
       'Practise side planks and one-sided carries, keeping your ribs over your hips.');
+  }
+
+  const plank = like(/Plank/), wobble = like(/Lateral Trunk Flexion|Pelvic Tilt|Hip Lateral Shift/, a => a.screen_type !== 'plank');
+  if (plank.length && wobble.length) {
+    add('core_carry', ['trunk_control'], [...plank, ...wobble], 'Your trunk control may be showing up when you stand',
+      'Your plank and your standing tests both showed your trunk or hips moving when they should be still.',
+      'Build up short, clean planks and side planks, stopping each one before your form goes.');
+  }
+  const stiff = like(/Back Movement/);
+  if (stiff.length && upperReach.length) {
+    add('back_reach', ['back_mobility', 'shoulder_thoracic'], [...stiff, ...upperReach], 'A back that moves less may be limiting your reach',
+      'Reaching overhead needs your upper back to straighten. Yours moved less than usual in the cat-cow, and your reach showed signs of it too.',
+      'Do slow cat-cows and upper back stretches over a foam roller before overhead work.');
   }
 
   const hinge = roundingIn(records, 'hinge'), squat = roundingIn(records, 'squat');

@@ -1,12 +1,21 @@
 /**
  * measured_card.js
- * How the unrated back tests are shown in results, history and reports.
+ * How the measurements of the back tests are shown in results, history and reports.
  */
 import { getSpine } from './baseline.js';
 import { roundingHtml } from './rounding_card.js';
+import { BASIS } from './back_ratings.js';
 
 const deg = v => `${Math.round(v)}°`;
-const NOTE = "This follows your outline, so clothing affects it. It isn't rated, because there isn't enough data yet to say what's normal. Compare it with your own earlier results.";
+const OUTLINE = 'This follows your outline, so clothing affects it. ';
+const OLD_NOTE = 'It was recorded before this test had ratings.';
+const NO_BASELINE = "It isn't rated without your back rounding, which needs a spine baseline and a clear view of your back.";
+
+function noteHtml({ screen_type: screen, limits }) {
+  const text = limits ? BASIS[screen].text : OLD_NOTE;
+  const papers = limits ? ` Sources: ${BASIS[screen].papers.map(p => `<a href="${p.url}" target="_blank" rel="noopener">${p.text}</a>`).join(', ')}.` : '';
+  return `<p class="round-note">${screen === 'catcow' ? OUTLINE : ''}${text}${papers}</p>`;
+}
 
 /** Within this many degrees, the tracking can't tell a bend from a straight line. */
 const STRAIGHT = 5;
@@ -46,7 +55,8 @@ export function measuredHtml(data, invite = false) {
       <h2>Measurements <span class="round-tag">Experimental</span></h2>
       <dl class="measured">${rows.map(([key, label, show, help]) => `<div><dt>${label}${help ? `<small>${help}</small>` : ''}</dt><dd>${show(metrics[key])}</dd></div>`).join('')}</dl>
       ${repsLine}${few}
-      <p class="round-note">${data.screen_type === 'hinge' ? NOTE.slice(NOTE.indexOf("It isn't")) : NOTE}</p>
+      ${data.limits && data.worst_severity === 'measured' ? `<p class="round-note">${NO_BASELINE}</p>` : ''}
+      ${noteHtml(data)}
     </div>
     ${roundingHtml(data, invite && !getSpine())}`;
 }
