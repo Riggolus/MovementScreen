@@ -1331,11 +1331,8 @@ body {
   background: var(--surface-2); min-height: 46dvh;
   border-bottom: 1px solid var(--border);
 }
-.ob-gif-box {
-  display: flex; flex-direction: column; align-items: center; gap: 14px;
-  color: var(--text-3); padding: 24px;
-}
-.ob-gif-label { font-size: 13px; font-weight: 500; color: var(--text-3); text-align: center; }
+#ob-demo { width: 100%; max-width: 420px; padding: 44px 24px 12px; display: grid; justify-items: center; color: var(--text); }
+#ob-demo .demo-svg { height: min(38dvh, 340px); }
 .ob-slide-body { padding: 28px 24px 8px; flex: 1; }
 .ob-dots { display: flex; gap: 6px; margin-bottom: 20px; }
 .ob-dot {
@@ -1583,3 +1580,30 @@ body {
 @media (max-width: 359px) {
   .logo > span:last-child { display: none; }
 }
+
+/* ── Movement demos ────────────────────────────────────── */
+.demo { position: relative; text-align: center; }
+#movement-demo { background: var(--surface-2); border-radius: var(--r); padding: 12px 12px 10px; margin-bottom: 14px; }
+.demo-svg { display: block; width: 100%; height: 220px; margin: 0 auto; }
+.demo-label { font-size: 13px; font-weight: 600; color: var(--text-2); min-height: 1.4em; margin-top: 6px; }
+.demo-toggle {
+  position: absolute; right: 4px; bottom: 0; width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none; color: var(--text-2); cursor: pointer;
+}
+.demo-svg polyline, .demo-svg path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.demo-svg .d-near { stroke: var(--text); stroke-width: 9; }
+.demo-svg .d-trunk { stroke-width: 15; }
+.demo-svg .d-far { stroke: #a8a29a; stroke-width: 9; }
+.demo-svg .d-head { fill: var(--text); }
+.demo-svg .d-floor { stroke: #cfc9bf; stroke-width: 2.5; }
+.demo-svg .d-text { font: 600 11px Inter, sans-serif; fill: var(--text-2); text-anchor: middle; }
+.demo-svg .d-guide { stroke: var(--text-2); stroke-width: 1.8; stroke-dasharray: 2 5; }
+.demo-svg .d-arrow { stroke: var(--text-2); stroke-width: 2; }
+.demo-svg .d-stand { stroke: #a8a29a; stroke-width: 3; }
+.demo-svg .d-phone { fill: var(--text); }
+.demo-svg .d-screen { fill: var(--surface); stroke: #cfc9bf; stroke-width: 2; }
+.demo-svg .d-corners { stroke: #a8a29a; stroke-width: 4; }
+.demo-svg .d-corners.d-good { stroke: var(--sev-none); }
+.demo-svg .d-tick-bg { fill: var(--sev-none); }
+.demo-svg .d-tick { stroke: #fff; stroke-width: 3; }

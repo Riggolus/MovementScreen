@@ -1,0 +1,274 @@
+/**
+ * scenes.js
+ * Looping demos drawn as an animated figure: one per movement and camera view,
+ * plus the tutorial's setup scenes.
+ *
+ * A scene is { duration, still, label, draw(t) }. draw() returns the SVG for
+ * that moment, `still` is the most useful single frame, and units are roughly
+ * centimetres with the floor at y = 0 and up negative.
+ */
+
+const LIMB = { shin: 42, thigh: 43, torso: 50, upperArm: 29, forearm: 25 };
+const ANKLE_Y = -6;
+const STAND_HIP_Y = ANKLE_Y - LIMB.shin - LIMB.thigh + 0.5;
+
+const rad = d => (d * Math.PI) / 180;
+const mix = (a, b, k) => a + (b - a) * k;
+const mix2 = (p, q, k) => [mix(p[0], q[0], k), mix(p[1], q[1], k)];
+const ease = k => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, k)))) / 2;
+/** Point `len` from p; 0 degrees is straight down, 90 is to the right. */
+const from = (p, len, deg) => [p[0] + len * Math.sin(rad(deg)), p[1] + len * Math.cos(rad(deg))];
+
+/** Middle joint of a two-part limb. `bend` picks which way it points. */
+function middleJoint(a, b, lenA, lenB, bend) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const d = Math.min(Math.hypot(dx, dy), lenA + lenB - 0.01);
+  const along = (lenA * lenA - lenB * lenB + d * d) / (2 * d);
+  const off = Math.sqrt(Math.max(0, lenA * lenA - along * along)) * bend;
+  const ux = dx / Math.hypot(dx, dy), uy = dy / Math.hypot(dx, dy);
+  return [a[0] + ux * along + uy * off, a[1] + uy * along - ux * off];
+}
+
+// ── Drawing ───────────────────────────────────────────────
+const n = v => v.toFixed(1);
+const line = (points, cls) => `<polyline class="${cls}" points="${points.map(p => `${n(p[0])},${n(p[1])}`).join(' ')}"/>`;
+const text = (x, y, s, cls = '') => `<text class="d-text ${cls}" x="${x}" y="${y}">${s}</text>`;
+const floor = (a = -105, b = 105) => line([[a, 3], [b, 3]], 'd-floor');
+const group = (transform, body) => `<g transform="${transform}">${body}</g>`;
+
+function drawPose(p) {
+  return line(p.farArm, 'd-far') + line(p.farLeg, 'd-far')
+    + line(p.trunk, 'd-near d-trunk')
+    + line(p.nearLeg, 'd-near') + line(p.nearArm, 'd-near')
+    + `<circle class="d-head" cx="${n(p.head[0])}" cy="${n(p.head[1])}" r="10.5"/>`;
+}
+
+// ── Poses, side view, facing right. k: 0 = start, 1 = end position ──
+function sideLeg(hip, ankle, footAngle = 0) {
+  const toe = [ankle[0] + 15 * Math.cos(rad(footAngle)), ankle[1] + 5 + 15 * Math.sin(rad(footAngle))];
+  return [hip, middleJoint(hip, ankle, LIMB.thigh, LIMB.shin, 1), ankle, toe];
+}
+
+function sideBody(hip, lean, armDeg, elbowBend = 12, farArmDeg = armDeg) {
+  const shoulder = [hip[0] + LIMB.torso * Math.sin(rad(lean)), hip[1] - LIMB.torso * Math.cos(rad(lean))];
+  const arm = deg => {
+    const elbow = from(shoulder, LIMB.upperArm, deg);
+    return [shoulder, elbow, from(elbow, LIMB.forearm, deg + elbowBend)];
+  };
+  const neck = lean * 0.6;
+  return {
+    trunk: [hip, shoulder],
+    head: [shoulder[0] + 20 * Math.sin(rad(neck)), shoulder[1] - 20 * Math.cos(rad(neck))],
+    nearArm: arm(armDeg),
+    farArm: arm(farArmDeg),
+  };
+}
+
+export function squatSide(k) {
+  const hip = [mix(0, -29, k), mix(STAND_HIP_Y, -49, k)];
+  const leg = sideLeg(hip, [0, ANKLE_Y]);
+  return { ...sideBody(hip, mix(2, 34, k), mix(4, 82, k), mix(10, 4, k)), nearLeg: leg, farLeg: leg };
+}
+
+export function lungeSide(k, nearLeads) {
+  const hip = [mix(-9, -6, k), mix(-79, -50, k)];
+  const front = sideLeg(hip, [30, ANKLE_Y]);
+  // Back foot stays on its toes, so its heel is up
+  const rearAnkle = [-50, -17];
+  const rear = [hip, middleJoint(hip, rearAnkle, LIMB.thigh, LIMB.shin, 1), rearAnkle, [-41, -2]];
+  return { ...sideBody(hip, 3, 6, 12), nearLeg: nearLeads ? front : rear, farLeg: nearLeads ? rear : front };
+}
+
+export function overheadSide(k) {
+  const hip = [0, STAND_HIP_Y];
+  const leg = sideLeg(hip, [0, ANKLE_Y]);
+  return { ...sideBody(hip, 1, mix(4, 177, k), mix(10, 2, k)), nearLeg: leg, farLeg: leg };
+}
+
+const STEP = 25; // how far each foot lands in front of the hips
+export const GAIT = { cycle: 1.25, stance: 0.6, travel: (2 * STEP) / 0.6 };
+
+export function gaitSide(phase, x) {
+  // Highest over a straight standing leg, lowest when both feet are down
+  const hip = [x, -88 + 2 * Math.cos(4 * Math.PI * (phase - 0.05))];
+  const leg = p => {
+    p = ((p % 1) + 1) % 1;
+    if (p < GAIT.stance) {
+      const k = p / GAIT.stance;
+      const heelUp = Math.max(0, (k - 0.7) / 0.3);
+      return sideLeg(hip, [x + mix(STEP, -STEP, k), ANKLE_Y - 7 * heelUp], mix(-12 * Math.max(0, 1 - k * 6), 30, heelUp));
+    }
+    const k = (p - GAIT.stance) / (1 - GAIT.stance);
+    return sideLeg(hip, [x + mix(-STEP, STEP, ease(k)), ANKLE_Y - 7 * (1 - k) - 9 * Math.sin(Math.PI * k)], mix(30, -12, k));
+  };
+  const swing = 24 * Math.cos(2 * Math.PI * phase);
+  return { ...sideBody(hip, 4, -swing, 22, swing), nearLeg: leg(phase), farLeg: leg(phase + 0.5) };
+}
+
+// ── Poses, front view. Depth is foreshortened, so points are placed directly ──
+function frontBody(hipY, trunkLength, arm) {
+  const y = hipY - trunkLength;
+  const armOn = s => [[s * 17, y], ...arm(s, [s * 17, y])];
+  return {
+    trunk: [[0, hipY], [0, y]],
+    head: [0, y - 19],
+    nearArm: [...armOn(-1).reverse(), ...armOn(1)],
+    farArm: [],
+  };
+}
+const frontLegs = (left, right) => ({ nearLeg: [...left].reverse().concat(right), farLeg: [] });
+
+export function squatFront(k) {
+  const hipY = mix(STAND_HIP_Y, -47, k);
+  const leg = s => [[s * 10, hipY], [s * mix(13, 30, k), mix(-48, -45, k)], [s * 17, ANKLE_Y], [s * 24, -1]];
+  const arm = (s, sh) => [
+    [sh[0] + s * mix(4, 3, k), sh[1] + mix(28.5, 5, k)],
+    [sh[0] + s * mix(6, -3, k), sh[1] + mix(53, 7, k)],
+  ];
+  return { ...frontBody(hipY, mix(50, 41, k), arm), ...frontLegs(leg(-1), leg(1)) };
+}
+
+/** `lead` is +1 when the leg on the right of the picture is in front. */
+export function lungeFront(k, lead) {
+  const hipY = mix(-80, -50, k);
+  const front = [[lead * 9, hipY], [lead * 13, mix(-46, -47, k)], [lead * 13, ANKLE_Y + 2], [lead * 17, 0]];
+  const rear  = [[-lead * 9, hipY], [-lead * 13, mix(-42, -9, k)], [-lead * 13, -16], [-lead * 13, -4]];
+  const arm = (s, sh) => [[sh[0] + s * 4, sh[1] + 28.5], [sh[0] + s * 6, sh[1] + 53]];
+  return { ...frontBody(hipY, 50, arm), nearLeg: [[0, hipY], ...front], farLeg: [[0, hipY], ...rear] };
+}
+
+export function overheadFront(k) {
+  const leg = s => [[s * 10, STAND_HIP_Y], [s * 11.5, -48], [s * 13, ANKLE_Y], [s * 19, -1]];
+  const arm = (s, sh) => {
+    const p = from([0, 0], LIMB.upperArm, mix(8, 174, k)), q = from(p, LIMB.forearm, mix(5, 178, k));
+    return [[sh[0] + s * p[0], sh[1] + p[1]], [sh[0] + s * q[0], sh[1] + q[1]]];
+  };
+  return { ...frontBody(STAND_HIP_Y, 50, arm), ...frontLegs(leg(-1), leg(1)) };
+}
+
+// ── Movement scenes ───────────────────────────────────────
+const REP = 3.6;
+/** One slow rep: 0 up, 1 at the end position. */
+function rep(t) {
+  t %= REP;
+  if (t < 0.4) return 0;
+  if (t < 1.7) return ease((t - 0.4) / 1.3);
+  if (t < 2.1) return 1;
+  return 1 - ease((t - 2.1) / 1.2);
+}
+const REP_BOTTOM = 1.9;
+
+const NAME = { squat: 'squat', lunge: 'split squat', overhead: 'overhead reach', gait: 'walk' };
+const opposite = side => (side === 'left' ? 'right' : 'left');
+
+/** Someone with their left side to the camera faces the left of the picture. */
+const facing = (nearSide, body) => (nearSide === 'left' ? group('scale(-1 1)', body) : body);
+
+function repScene(screen, view, nearSide, leadSide) {
+  const front = view === 'anterior';
+  const pose = {
+    squat:    front ? squatFront : squatSide,
+    lunge:    front ? k => lungeFront(k, leadSide === 'left' ? 1 : -1) : k => lungeSide(k, leadSide === nearSide),
+    overhead: front ? overheadFront : overheadSide,
+  }[screen];
+  const label = front ? 'Face the camera' : `${nearSide === 'left' ? 'Left' : 'Right'} side to the camera`;
+  return {
+    duration: REP,
+    still: REP_BOTTOM,
+    label: () => (screen === 'lunge' ? `${label}, ${leadSide} foot forward` : label),
+    draw: t => floor() + (front ? drawPose(pose(rep(t))) : facing(nearSide, drawPose(pose(rep(t))))),
+  };
+}
+
+function gaitScene(nearSide) {
+  const cycles = 4;
+  const duration = GAIT.cycle * cycles;
+  const width = GAIT.travel * cycles;
+  return {
+    duration,
+    still: duration / 2 + 0.05,
+    label: () => `Walk past the camera, ${nearSide} side nearest`,
+    draw: t => {
+      const phase = t / GAIT.cycle;
+      return floor() + facing(nearSide, drawPose(gaitSide(phase, -width / 2 + GAIT.travel * phase)));
+    },
+  };
+}
+
+/** Play scenes one after another as a single loop. */
+function sequence(scenes, still = scenes[0].still) {
+  const at = t => {
+    for (const s of scenes) {
+      if (t < s.duration) return [s, t];
+      t -= s.duration;
+    }
+    return [scenes.at(-1), scenes.at(-1).duration - 0.001];
+  };
+  return {
+    duration: scenes.reduce((sum, s) => sum + s.duration, 0),
+    still,
+    label: t => { const [s, local] = at(t); return s.label(local); },
+    draw: t => { const [s, local] = at(t); return s.draw(local); },
+  };
+}
+
+const titled = (title, scene) => ({ ...scene, label: () => title });
+
+/** Demo for the movement, camera view and side chosen on the home screen. */
+export function movementScene(screen, { view = 'anterior', nearSide = 'left', leadSide = 'left' } = {}) {
+  if (screen === 'gait') return gaitScene(nearSide);
+  if (view !== '3d') return repScene(screen, view, nearSide, leadSide);
+  // Same order as the multi-view recording
+  return sequence([['anterior', null], ['lateral', 'right'], ['lateral', 'left']].map(([v, near], i) => {
+    const s = repScene(screen, v, near, leadSide);
+    return { ...s, label: t => `${i + 1} of 3: ${s.label(t).toLowerCase()}` };
+  }));
+}
+
+export const describe = screen => `Animated demo of a ${NAME[screen]}`;
+
+// ── Tutorial scenes ───────────────────────────────────────
+const phone = (x, y) => `<g transform="translate(${x} ${y})"><path class="d-stand" d="M0 12V${-y + 2}M-9 ${-y + 2}H9"/><rect class="d-phone" x="-5" y="-14" width="10" height="28" rx="2.5"/></g>`;
+
+const placePhone = {
+  duration: 5,
+  still: 3.5,
+  label: () => 'Phone at hip height, about 2 m away',
+  draw: t => {
+    const drop = ease(t / 0.9), show = ease((t - 0.9) / 0.9), fade = 1 - ease((t - 4.6) / 0.4);
+    const [x0, x1] = [-74, 58];
+    return `<g opacity="${n(fade)}">${floor()}
+      ${group(`translate(66 0)`, drawPose(overheadFront(0)))}
+      <g opacity="${drop.toFixed(2)}" transform="translate(0 ${n(-26 * (1 - drop))})">${phone(-82, -90)}</g>
+      <g opacity="${show.toFixed(2)}">
+        <path class="d-guide" d="M${x0} -90H${n(mix(x0, x1 - 18, show))}"/>
+        ${text(-24, -98, 'Hip height')}
+        <path class="d-arrow" d="M-78 18H54M-72 13l-6 5 6 5M48 13l6 5-6 5"/>
+        ${text(-12, 33, 'About 2 m (6–8 ft)')}
+      </g></g>`;
+  },
+};
+
+const stepBack = {
+  duration: 5,
+  still: 4,
+  label: t => (t > 2.6 ? 'Whole body in view' : 'Step back until you fit'),
+  draw: t => {
+    const back = ease((t - 0.7) / 1.8), fits = t > 2.6, fade = 1 - ease((t - 4.6) / 0.4);
+    const size = mix(1.75, 0.92, back);
+    return `<g opacity="${n(fade)}"><clipPath id="d-frame"><rect x="-52" y="-172" width="104" height="184" rx="10"/></clipPath>
+      <rect class="d-screen" x="-52" y="-172" width="104" height="184" rx="10"/>
+      <g clip-path="url(#d-frame)">${group(`translate(0 ${n(mix(66, -4, back))}) scale(${size.toFixed(3)})`, drawPose(overheadFront(0)))}</g>
+      <path class="d-corners ${fits ? 'd-good' : ''}" d="M-44 -146V-164H-26M26 -164H44V-146M44 -14V4H26M-26 4H-44V-14"/>
+      ${fits ? '<circle class="d-tick-bg" cx="52" cy="-172" r="12"/><path class="d-tick" d="m46.5 -172 4 4.5 7-8.5"/>' : ''}</g>`;
+  },
+};
+
+const allMovements = sequence([
+  titled('Squat',          repScene('squat', 'lateral', 'right', 'right')),
+  titled('Split squat',    repScene('lunge', 'lateral', 'right', 'right')),
+  titled('Overhead reach', repScene('overhead', 'anterior', null, null)),
+  titled('Walk',           gaitScene('right')),
+]);
+
+export const TUTORIAL_SCENES = { placePhone, stepBack, allMovements };

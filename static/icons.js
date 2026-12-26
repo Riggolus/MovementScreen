@@ -64,6 +64,7 @@ const ICONS = {
   repeat:   '<path d="M3 4v6h6"/><path d="M3.5 10A9 9 0 1 1 3 13.5"/>',
   report:   '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
   print:    '<path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/>',
+  pause:    '<path d="M8 5v14M16 5v14"/>',
   play:     '<path d="m6 4 14 8-14 8z"/>',
   flag:     '<path d="M5 22V4M5 4c5-3 9 3 14 0v10c-5 3-9-3-14 0"/>',
   chevronRight: '<path d="m9 18 6-6-6-6"/>',

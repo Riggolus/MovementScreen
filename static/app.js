@@ -7,6 +7,8 @@ import {
 
 import { computeJointAngles, LM } from './analysis/joint_angles.js';
 import { icon, mountIcons } from './icons.js';
+import { movementScene, describe, TUTORIAL_SCENES } from './demos/scenes.js';
+import { playDemo } from './demos/player.js';
 import { toSquare } from './analysis/geometry.js';
 import { createAggregator, createGaitAggregator } from './analysis/aggregator.js';
 import { acceptFrame, acceptFrameGait } from './analysis/screens.js';
@@ -223,7 +225,10 @@ const SCREEN_INSTRUCTIONS = {
   },
 };
 
-function renderInstructions(screen, side) {
+/** Instructions and demo for the current movement, view and side. */
+function renderInstructions() {
+  const screen = currentScreen;
+  const side   = screen === 'lunge' ? currentSide : currentLateralSide;
   const card  = document.getElementById('instructions-card');
   const instr = SCREEN_INSTRUCTIONS[screen];
   if (!instr) { card.innerHTML = ''; return; }
@@ -232,11 +237,17 @@ function renderInstructions(screen, side) {
   const cues = typeof instr.cues === 'function' ? instr.cues(side) : instr.cues;
 
   card.innerHTML = `
+    <div id="movement-demo"></div>
     <h3 class="instructions-title">${instr.title}</h3>
     <p class="instructions-desc">${desc}</p>
     <ul class="instructions-cues">${cues.map(c => `<li>${c}</li>`).join('')}</ul>
     <p class="instructions-camera">${icon('camera', 16)} <span>${instr.camera}</span></p>
   `;
+  playDemo(
+    document.getElementById('movement-demo'),
+    movementScene(screen, { view: currentAngle, nearSide: currentLateralSide, leadSide: currentSide }),
+    describe(screen),
+  );
 }
 
 // ── Screen / angle / side selectors ──────────────────────
@@ -278,7 +289,7 @@ document.querySelectorAll('.screen-row').forEach(btn => {
     lungeOptions.classList.toggle('hidden', currentScreen !== 'lunge');
     lateralSideOptions.classList.toggle('hidden', isGait || is3D || currentAngle !== 'lateral');
 
-    renderInstructions(currentScreen, currentLateralSide);
+    renderInstructions();
 
     // Expand after the element is in its new DOM position
     requestAnimationFrame(() => requestAnimationFrame(() => setupOptions.classList.add('open')));
@@ -294,6 +305,7 @@ document.querySelectorAll('.angle-btn').forEach(btn => {
     // For 3D, the first phase starts at anterior — hide lateral side picker
     lateralSideOptions.classList.toggle('hidden', is3D || currentAngle !== 'lateral');
     lungeOptions.classList.toggle('hidden', currentScreen !== 'lunge');
+    renderInstructions();
   });
 });
 
@@ -302,7 +314,7 @@ document.querySelectorAll('.lunge-options .toggle-btn').forEach(btn => {
     document.querySelectorAll('.lunge-options .toggle-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     currentSide = btn.dataset.side;
-    renderInstructions(currentScreen, currentSide);
+    renderInstructions();
   });
 });
 
@@ -311,6 +323,7 @@ document.querySelectorAll('.lateral-side-options .toggle-btn').forEach(btn => {
     document.querySelectorAll('.lateral-side-options .toggle-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     currentLateralSide = btn.dataset.side;
+    renderInstructions();
   });
 });
 
@@ -3125,26 +3138,25 @@ const TUTORIAL_SLIDES = [
   {
     title: 'Position your device',
     body: 'Place your phone at hip height, about 6–8 feet (2m) away. Prop it against something stable — a chair or water bottle works well.',
-    gifLabel: 'Camera positioning demo',
-    icon: icon('phone', 64),
+    scene: TUTORIAL_SCENES.placePhone,
+    sceneText: 'A phone on a stand at hip height, about 2 metres from a person',
   },
   {
     title: 'Stand in frame',
     body: 'Step back until your entire body — head to toes — is clearly visible. Even lighting significantly improves detection accuracy.',
-    gifLabel: 'Full body framing demo',
-    icon: icon('inFrame', 64),
+    scene: TUTORIAL_SCENES.stepBack,
+    sceneText: 'A person stepping back until their whole body is in the camera frame',
   },
   {
     title: 'Perform the movement',
     body: 'Select an assessment, then perform 3–5 slow, controlled reps. Tap Stop when finished — your results appear instantly on-device.',
-    gifLabel: 'Movement recording demo',
-    icon: icon('squat', 64),
+    scene: TUTORIAL_SCENES.allMovements,
+    sceneText: 'A squat, a split squat, an overhead reach and a walk',
   },
   {
     title: 'Your data stays private',
     body: 'All analysis happens on your device. Nothing is ever uploaded or shared. Your assessments are stored locally and belong only to you.',
-    gifLabel: 'Privacy illustration',
-    icon: icon('lock', 64),
+    icon: icon('lock', 96),
   },
 ];
 
@@ -3296,12 +3308,7 @@ function showOnboarding() {
     obOverlay.innerHTML = `
       <div class="ob-page ob-tutorial-page">
         <button class="ob-skip-link" id="ob-skip-tut">Skip</button>
-        <div class="ob-slide-media">
-          <div class="ob-gif-box">
-            ${slide.icon}
-            <span class="ob-gif-label">${slide.gifLabel}</span>
-          </div>
-        </div>
+        <div class="ob-slide-media"><div id="ob-demo">${slide.icon ?? ''}</div></div>
         <div class="ob-slide-body">
           <div class="ob-dots">
             ${Array.from({ length: total }, (_, i) =>
@@ -3317,6 +3324,7 @@ function showOnboarding() {
         </div>
       </div>
     `;
+    if (slide.scene) playDemo(document.getElementById('ob-demo'), slide.scene, slide.sceneText);
     document.getElementById('ob-skip-tut').addEventListener('click', doneCallback);
     document.getElementById('ob-prev').addEventListener('click', () => {
       if (slideIdx === 0 && !onDone) { step = 1; render(); }
@@ -3350,12 +3358,7 @@ function showTutorialOnly(onDone) {
     obOverlay.innerHTML = `
       <div class="ob-page ob-tutorial-page">
         <button class="ob-skip-link" id="ob-skip-tut">Skip</button>
-        <div class="ob-slide-media">
-          <div class="ob-gif-box">
-            ${slide.icon}
-            <span class="ob-gif-label">${slide.gifLabel}</span>
-          </div>
-        </div>
+        <div class="ob-slide-media"><div id="ob-demo">${slide.icon ?? ''}</div></div>
         <div class="ob-slide-body">
           <div class="ob-dots">
             ${Array.from({ length: total }, (_, i) =>
@@ -3371,6 +3374,7 @@ function showTutorialOnly(onDone) {
         </div>
       </div>
     `;
+    if (slide.scene) playDemo(document.getElementById('ob-demo'), slide.scene, slide.sceneText);
     document.getElementById('ob-skip-tut').addEventListener('click', done);
     if (slideIdx > 0) document.getElementById('ob-prev').addEventListener('click', () => { slideIdx--; render(); });
     document.getElementById('ob-next').addEventListener('click', () => {
