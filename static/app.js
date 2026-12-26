@@ -36,13 +36,15 @@ import {
 } from './db/local_db.js';
 import { computeGlobalSummary } from './analysis/movement_summary.js';
 import { getBody, createBodyScale, leanAllowance } from './analysis/body_measurements.js';
-import { getSpine, measureRounding } from './spine/baseline.js';
+import { getSpine, saveSpine, measureRounding } from './spine/baseline.js';
 import { createSpineTracker } from './spine/spine_tracker.js';
 import { roundingHtml } from './spine/rounding_card.js';
 import { BACK_TESTS, isBackTest, toRecord } from './spine/back_tests.js';
 import { measuredHtml } from './spine/measured_card.js';
 import { startSpineScan } from './spine/spine_scan.js';
 import { GAIT_ENABLED, isOffered } from './features.js';
+import { createGuidedView, fullCardHtml, wholeBodyHtml } from './guided/guided_view.js';
+import { FULL_TESTS, getExcluded, setIncluded, getSession, markStep, groupFull } from './guided/plan.js';
 import { createBodyView } from './body/body_view.js';
 
 // ── MediaPipe ────────────────────────────────────────────
@@ -114,6 +116,7 @@ let smoothedAt  = 0;
 let bodyLengths    = null;
 let spine          = null; // { tracker, baseline } while back rounding is being measured
 let spineFrames    = [];
+let guidedStep     = null; // the full assessment step being filmed, if any
 let stopBackTest   = null; // set while a hinge, plank or cat-cow is being filmed
 let spineProblem   = null; // why it was switched off part way
 let bodyScale      = null;
@@ -144,6 +147,7 @@ const views = {
   settings:   document.getElementById('view-settings'),
   body:       document.getElementById('view-body'),
   backtest:   document.getElementById('view-backtest'),
+  guided:     document.getElementById('view-guided'),
   error:      document.getElementById('view-error'),
 };
 const obOverlay = document.getElementById('onboarding-overlay');
@@ -166,6 +170,7 @@ const debugOverlay   = document.getElementById('debug-overlay');
 function showView(name) {
   if (name !== 'body') bodyView.close(); // releases the camera if a scan is running
   if (name !== 'backtest') { stopBackTest?.(); stopBackTest = null; }
+  if (name === 'setup') document.getElementById('full-slot').innerHTML = fullCardHtml();
   Object.values(views).forEach(v => v.classList.remove('active'));
   views[name].classList.add('active');
 }
@@ -236,6 +241,17 @@ const SCREEN_INSTRUCTIONS = {
     ],
     camera: 'Set the camera at chest height (~120 cm) so your raised arms stay fully in frame. Anterior view: captures shoulder asymmetry. Lateral view: captures trunk extension and rib flare.',
   },
+  baseline: {
+    title: 'Spine baseline',
+    desc: 'Stand side-on. A voice asks you to stand tall, bend forward with a flat back, stand up, then bend forward again with a rounded back.',
+    cues: [
+      'Hold each position still until it moves on by itself',
+      'Bend to about the same height both times',
+      'Let your arms hang straight down, clear of your back',
+      'Round only as far as is comfortable. Skip this if your back hurts',
+    ],
+    camera: 'Set the camera at hip height, about 2 m away. Wear something fitted so your back can be seen.',
+  },
   hinge: {
     title: 'Hip Hinge',
     desc: 'Stand tall, then push your hips back and bend forward with a flat back and soft knees. Stand up again by driving your hips forward.',
@@ -283,11 +299,9 @@ const SCREEN_INSTRUCTIONS = {
   },
 };
 
-/** Instructions and demo for the current movement, view and side. */
-function renderInstructions() {
-  const screen = currentScreen;
-  const side   = screen === 'lunge' ? currentSide : currentLateralSide;
-  const card  = document.getElementById('instructions-card');
+/** Instructions and demo for a movement, view and side. */
+function fillInstructions(card, screen, { view, nearSide, leadSide }) {
+  const side  = screen === 'lunge' ? leadSide : nearSide;
   const instr = SCREEN_INSTRUCTIONS[screen];
   if (!instr) { card.innerHTML = ''; return; }
 
@@ -295,18 +309,17 @@ function renderInstructions() {
   const cues = typeof instr.cues === 'function' ? instr.cues(side) : instr.cues;
 
   card.innerHTML = `
-    <div id="movement-demo"></div>
+    <div class="movement-demo"></div>
     <h3 class="instructions-title">${instr.title}</h3>
     <p class="instructions-desc">${desc}</p>
     <ul class="instructions-cues">${cues.map(c => `<li>${c}</li>`).join('')}</ul>
     <p class="instructions-camera">${icon('camera', 16)} <span>${instr.camera}</span></p>
   `;
-  playDemo(
-    document.getElementById('movement-demo'),
-    movementScene(screen, { view: currentAngle, nearSide: currentLateralSide, leadSide: currentSide }),
-    describe(screen),
-  );
+  playDemo(card.querySelector('.movement-demo'), movementScene(screen, { view, nearSide, leadSide }), describe(screen));
 }
+
+const renderInstructions = () => fillInstructions(document.getElementById('instructions-card'), currentScreen,
+  { view: currentAngle, nearSide: currentLateralSide, leadSide: currentSide });
 
 // ── Screen / angle / side selectors ──────────────────────
 const angleOptionGroup = document.getElementById('angle-option-group');
@@ -448,7 +461,7 @@ function checkPosition(lms) {
 }
 
 // ── Recording ─────────────────────────────────────────────
-document.getElementById('start-btn').addEventListener('click', startRecording);
+document.getElementById('start-btn').addEventListener('click', () => { guidedStep = null; startRecording(); });
 
 async function startRecording() {
   if (isBackTest(currentScreen)) { startBackTest(currentScreen); return; }
@@ -517,6 +530,82 @@ async function startRecording() {
   }
 }
 
+// ── Full assessment ───────────────────────────────────────
+/** Back to where the test was started from. */
+function leaveTest(message) {
+  if (guidedStep) { guidedStep = null; openGuided(message && { message }); return; }
+  showView('setup');
+  if (message) showToast(message, 'error');
+}
+
+function openGuided(last) {
+  guidedView.open(last);
+  showView('guided');
+}
+
+/** Set up the home screen's choices for a step, since recording reads them from there. */
+function chooseTest({ screen, view = 'lateral', lead }) {
+  document.querySelectorAll('.screen-row, .screen-item').forEach(el => el.classList.remove('active'));
+  setupOptions.classList.remove('open');
+  currentScreen = screen;
+  currentAngle = view;
+  is3D = view === '3d';
+  document.querySelectorAll('.angle-btn').forEach(b => b.classList.toggle('active', b.dataset.angle === view));
+  if (!lead) return;
+  currentSide = lead;
+  document.querySelectorAll('.lunge-options .toggle-btn').forEach(b => b.classList.toggle('active', b.dataset.side === lead));
+}
+
+function runGuidedStep(step) {
+  guidedStep = step;
+  if (step.screen) { chooseTest(step); startRecording(); return; }
+  showView('backtest');
+  window.scrollTo(0, 0);
+  stopBackTest = startSpineScan(views.backtest, {
+    onStop: message => { stopBackTest = null; leaveTest(message); },
+    onDone: ({ baseline }) => { stopBackTest = null; saveSpine(baseline); guidedStepDone(); },
+  });
+}
+
+/** Results wait until the end, where they can be read together. */
+function guidedStepDone(record) {
+  const step = guidedStep;
+  guidedStep = null;
+  markStep(step.key, 'done');
+  openGuided({ step, name: step.name, record });
+}
+/** Ties a recording to the full assessment it belongs to. */
+const fullId = () => (guidedStep && getSession() ? { full_id: getSession().id } : {});
+
+async function showFull(id, back) {
+  const { records } = groupFull(await getAssessments(Infinity)).find(g => g.id === id) ?? { records: [] };
+  if (records.length === 0) { showToast('No tests were recorded in this one.', 'error'); showView('setup'); return; }
+  // Trying a test again replaces the earlier go
+  const latest = [...new Map(records.map(r => [testKey(r), r])).values()].map(applyDisabledFindings);
+  views.report.innerHTML = `
+    <div class="report-wrap">
+      <div class="report-masthead">
+        <div class="report-logo-row"><span class="logo-mark">${icon('squat', 20)}</span><span>MovementScreen</span></div>
+        <h2>Full Assessment</h2>
+        <p>${latest.length} test${latest.length === 1 ? '' : 's'} · ${new Date(records[0].recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+      </div>
+      ${wholeBodyHtml(latest)}
+      <p class="report-disclaimer"><strong>Disclaimer:</strong> ${SCREENING_NOTE} The links between tests are possible explanations, not causes that were measured. Ask a physiotherapist or movement specialist before changing your training or rehabilitation.</p>
+      <div class="report-actions">
+        <button class="btn-primary" id="report-print-btn">${icon('print', 16)} Print / Save PDF</button>
+        <button class="btn-ghost" id="report-back-btn">← ${back ? 'Back' : 'Home'}</button>
+      </div>
+    </div>`;
+  document.getElementById('report-print-btn').addEventListener('click', () => {
+    views.report.querySelectorAll('details').forEach(d => { d.open = true; });
+    window.print();
+  });
+  document.getElementById('report-back-btn').addEventListener('click', back ?? resetApp);
+  views.report.querySelectorAll('[data-record]').forEach(b => b.addEventListener('click', () => renderReport(latest[b.dataset.record], () => showFull(id, back))));
+  showView('report');
+  window.scrollTo(0, 0);
+}
+
 /** Hinge, plank and cat-cow follow the back outline, on their own camera screen. */
 function startBackTest(screen) {
   const recorder = createReplayRecorder();
@@ -524,7 +613,7 @@ function startBackTest(screen) {
   showView('backtest');
   window.scrollTo(0, 0); // Start is far down the page
   stopBackTest = startSpineScan(views.backtest, {
-    onStop: message => { stopBackTest = null; showView('setup'); if (message) showToast(message, 'error'); },
+    onStop: message => { stopBackTest = null; leaveTest(message); },
     onDone: measured => {
       stopBackTest = null;
       askAboutPain(pain => saveBackTest(screen, measured, recorder.finish(), pain));
@@ -540,12 +629,13 @@ function startBackTest(screen) {
 async function saveBackTest(screen, measured, replay, pain) {
   try {
     const record = toRecord(screen, measured, {
-      pain, pose_model: 'full', scoring_version: SCORING_VERSION, recorded_at: new Date().toISOString(), synced: false, server_id: null,
+      pain, pose_model: 'full', scoring_version: SCORING_VERSION, recorded_at: new Date().toISOString(), synced: false, server_id: null, ...fullId(),
     });
     const id = await saveAssessment(record);
     await saveReplay(id, replay).catch(() => showToast('Results saved, but there was no room for the replay.', 'error'));
     const rem = getReminderSettings();
     if (rem.enabled) saveReminderSettings({ ...rem, lastAssessmentAt: record.recorded_at });
+    if (guidedStep) { guidedStepDone(record); return; }
     const sameTest = (await getAssessments(200)).filter(a => testKey(a) === testKey(record));
     renderMeasured(record, replay, sameTest);
     showView('results');
@@ -982,7 +1072,7 @@ document.getElementById('cancel-btn').addEventListener('click', () => {
   phaseIndicator.classList.add('hidden');
   debugOverlay.classList.add('hidden');
   mediaStream?.getTracks().forEach(t => t.stop());
-  showView('setup');
+  leaveTest();
 });
 
 document.getElementById('flip-btn').addEventListener('click', async () => {
@@ -1049,7 +1139,7 @@ const PAIN_AREAS = ['Foot or ankle', 'Knee', 'Hip', 'Lower back', 'Upper back or
 
 /** Pain matters however good the movement looks, so ask before showing results. */
 function askAboutPain(then = analyseLocally) {
-  say('All done. Come back to the screen for your results.');
+  say(guidedStep ? 'Done. Come back to the screen.' : 'All done. Come back to the screen for your results.');
   const areas = new Set();
   const finish = reported => {
     showView('processing');
@@ -1159,6 +1249,7 @@ async function analyseLocally(pain) {
       recorded_at: new Date().toISOString(),
       synced:      false,
       server_id:   null,
+      ...fullId(),
     };
 
     const localId = await saveAssessment(record);
@@ -1171,6 +1262,7 @@ async function analyseLocally(pain) {
     const rem = getReminderSettings();
     if (rem.enabled) saveReminderSettings({ ...rem, lastAssessmentAt: record.recorded_at });
 
+    if (guidedStep) { guidedStepDone(applyDisabledFindings(record)); return; }
     renderResults(applyDisabledFindings(result), replay);
     showView('results');
     if (activePoseModel === 'heavy' && recordingFrameCount / Math.max(1, secondsElapsed) < 10) {
@@ -1517,6 +1609,11 @@ function renderHistory(assessments, summary) {
 
   // ── Sessions tab content ───────────────────────────────────
   let sessionsHtml = '';
+  const fulls = groupFull(assessments);
+  if (fulls.length) {
+    sessionsHtml += `<h2 class="section-title">Full assessments</h2>${fulls.map((g, i) => `
+      <button type="button" class="full-row" data-full="${i}"><span><strong>${new Date(g.records[0].recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</strong><small>${g.records.length} recording${g.records.length === 1 ? '' : 's'}</small></span>${icon('chevronRight', 18)}</button>`).join('')}`;
+  }
   sessionsHtml += `<h2 class="section-title">${assessments.length} Assessment${assessments.length !== 1 ? 's' : ''}</h2>`;
   if (assessments.length === 0) {
     sessionsHtml += `<p class="empty-state">No assessments recorded yet.</p>`;
@@ -1579,6 +1676,7 @@ function renderHistory(assessments, summary) {
     });
   });
 
+  views.history.querySelectorAll('[data-full]').forEach(b => b.addEventListener('click', () => showFull(fulls[b.dataset.full].id, loadHistory)));
   document.getElementById('new-assessment-btn').addEventListener('click', resetApp);
 
   // Delete buttons — tap once to arm, tap again within 3s to confirm
@@ -2649,8 +2747,9 @@ function renderReport(data, source) {
 
   views.report.innerHTML = html;
   views.report.scrollTop = 0;
+  window.scrollTo(0, 0);
   document.getElementById('report-print-btn').addEventListener('click', () => window.print());
-  document.getElementById('report-back-btn').addEventListener('click', source === 'history' ? loadHistory : () => showView('results'));
+  document.getElementById('report-back-btn').addEventListener('click', typeof source === 'function' ? source : source === 'history' ? loadHistory : () => showView('results'));
   showView('report');
 }
 
@@ -3419,6 +3518,8 @@ function showOnboarding() {
   function complete() {
     localStorage.setItem(ONBOARDING_KEY, '1');
     obOverlay.classList.add('hidden');
+    updateSetupHero();
+    openGuided(); // new people are best served by the full assessment, with a way out to single tests
   }
 
   obOverlay.classList.remove('hidden');
@@ -3502,6 +3603,7 @@ function loadSettings(activeTab = 'profile') {
 
       <div class="settings-tabs">
         <button class="stab-btn${activeTab === 'profile' ? ' active' : ''}" data-tab="profile">Profile</button>
+        <button class="stab-btn${activeTab === 'tests' ? ' active' : ''}" data-tab="tests">Tests</button>
         <button class="stab-btn${activeTab === 'findings' ? ' active' : ''}" data-tab="findings">Findings</button>
         <button class="stab-btn${activeTab === 'advanced' ? ' active' : ''}" data-tab="advanced">Advanced</button>
         <button class="stab-btn${activeTab === 'data' ? ' active' : ''}" data-tab="data">Data</button>
@@ -3572,6 +3674,20 @@ function loadSettings(activeTab = 'profile') {
             </div>
             <p class="reminder-next-label">Next reminder: <strong id="s-reminder-next">${nextDueLabel(rem)}</strong></p>
           </div>
+        </div>
+      </div>
+
+      <!-- Tests tab -->
+      <div class="stab-panel${activeTab === 'tests' ? ' active' : ''}" id="stab-tests">
+        <div class="settings-section">
+          <p class="settings-section-title">Full assessment</p>
+          <p class="settings-section-desc">Choose which movements the guided full assessment includes. Every test can still be done on its own from the home screen.</p>
+          ${FULL_TESTS.map((t, i) => `${t.stage !== FULL_TESTS[i - 1]?.stage ? `<p class="finding-group-label">${t.stage}</p>` : ''}
+          <label class="settings-toggle-row">
+            <span class="settings-toggle-label"><span>${t.name}</span></span>
+            <input type="checkbox" class="settings-toggle" data-full-test="${t.test}" ${getExcluded().has(t.test) ? '' : 'checked'} />
+          </label>`).join('')}
+          <button class="btn-primary" id="s-full-open">Go to full assessment</button>
         </div>
       </div>
 
@@ -3793,6 +3909,12 @@ function loadSettings(activeTab = 'profile') {
 
 function wireTrackingSettings() {
   document.getElementById('s-voice')?.addEventListener('change', e => setVoiceOn(e.target.checked));
+  views.settings.querySelectorAll('[data-full-test]').forEach(box => box.addEventListener('change', () => {
+    if (setIncluded(box.dataset.fullTest, box.checked)) return;
+    box.checked = true;
+    showToast('Keep at least one movement.', 'error');
+  }));
+  document.getElementById('s-full-open').addEventListener('click', () => openGuided());
   document.getElementById('s-reps').addEventListener('change', e => localStorage.setItem(REPS_KEY, e.target.value));
 
   const toggle = document.getElementById('s-heavy-model');
@@ -3865,6 +3987,16 @@ const bodyView = createBodyView(views.body, {
   getLandmarker: async () => { await initPoseLandmarker().catch(() => {}); return poseLandmarker; },
   showToast,
 });
+
+// ── Full assessment screens ───────────────────────────────
+const guidedView = createGuidedView(views.guided, {
+  run: runGuidedStep,
+  instructions: (el, step) => fillInstructions(el, step.screen ?? 'baseline', { view: step.view ?? 'lateral', nearSide: 'right', leadSide: step.lead ?? 'left' }),
+  finish: id => showFull(id),
+  home: resetApp,
+  settings: () => { loadSettings('tests'); showView('settings'); window.scrollTo(0, 0); },
+});
+document.getElementById('full-slot').addEventListener('click', e => { if (e.target.closest('#full-open')) openGuided(); });
 
 // ── Boot ─────────────────────────────────────────────────
 initDisabledFindings();
