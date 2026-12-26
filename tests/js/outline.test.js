@@ -8,7 +8,7 @@ const W = 480, H = 640, TORSO = 180;
  * A side-on person whose back is a known arc. `bend` is the arc's angle from
  * hip to shoulder in degrees, `lean` the tilt of the torso.
  */
-function person({ bend = 0, lean = 0, facing = 1, wide = 0, arm = 'front' } = {}) {
+function person({ bend = 0, lean = 0, facing = 1, wide = 0, arm = 'front', blank = false } = {}) {
   const a = lean * Math.PI / 180, up = { x: Math.sin(a) * facing, y: -Math.cos(a) }, back = { x: up.y * facing, y: -up.x * facing };
   const hip = { x: 240, y: 380 }, k = (bend * Math.PI) / 180;
   const depth = u => 0.2 + (k / 2) * u * (1 - u); // slope falls by k from hip to shoulder
@@ -27,6 +27,7 @@ function person({ bend = 0, lean = 0, facing = 1, wide = 0, arm = 'front' } = {}
     lms[LM[`${s}_HEEL`]] = { x: 0.5, y: 0.95 };
     lms[LM[`${s}_FOOT_INDEX`]] = { x: 0.5 + 0.08 * facing, y: 0.95 };
   }
+  if (blank) data.fill(0);
   return measureBack({ data, width: W, height: H }, lms);
 }
 const near = (a, b, by) => assert.ok(Math.abs(a - b) <= by, `${a} is not within ${by} of ${b}`);
@@ -45,6 +46,7 @@ test('says why a frame cannot be measured', () => {
   assert.equal(person({ wide: 0.8 }).reason, 'notSide');
   assert.equal(person({ arm: 'back' }).reason, 'arm');
   assert.equal(measureBack({ data: new Float32Array(W * H), width: W, height: H }, null).reason, 'noBody');
+  assert.equal(person({ blank: true }).reason, 'blank');
   assert.match(summarise(Array(10).fill({ reason: 'arm' }), true).problem, /arm was in front/);
 });
 

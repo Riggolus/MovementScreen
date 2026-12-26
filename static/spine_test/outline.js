@@ -18,6 +18,7 @@ export const REASONS = {
   noBody:  'your body was not found',
   notSide: 'you were not side-on to the camera',
   arm:     'an arm was in front of your back',
+  blank:   'this device returned an empty body outline',
   outline: 'the outline of your back was not clear',
 };
 
@@ -75,6 +76,10 @@ export function measureBack(mask, landmarks) {
   const up = { x: (shoulder.x - hip.x) / torso, y: (shoulder.y - hip.y) / torso };
   const back = { x: up.y * facing, y: -up.x * facing };
 
+  // Nothing at all along the torso means the outline is missing, not just unclear
+  const inside = [0.2, 0.4, 0.6, 0.8].some(u => sample(mask, hip.x + up.x * u * torso, hip.y + up.y * u * torso) >= 0.5);
+  if (!inside && !mask.data.some(v => v >= 0.5)) return { reason: 'blank' };
+
   const points = [], line = [];
   for (let i = 0; i < POINTS; i++) {
     const u = FROM + ((TO - FROM) * i) / (POINTS - 1);
@@ -119,7 +124,7 @@ export function summarise(frames, standing) {
     const counts = {};
     for (const f of frames) if (f.reason) counts[f.reason] = (counts[f.reason] ?? 0) + 1;
     const [reason] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] ?? ['noBody'];
-    return { problem: `Couldn't measure this one: ${REASONS[reason]}.` };
+    return { problem: `Couldn't measure this one: ${REASONS[reason]}.`, counts, clear: good.length, seen: frames.length };
   }
   const leans = good.map(f => f.lean);
   const held = good.filter(f => (standing ? f.lean <= quantile(leans, 0.1) + 6 : f.lean >= quantile(leans, 0.9) - 10));

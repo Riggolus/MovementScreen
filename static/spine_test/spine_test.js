@@ -18,35 +18,49 @@ const GET_READY_S = 8, RECORD_S = 8, MAX_VIDEO_S = 20, VIDEO_FPS = 10;
 
 const $ = id => document.getElementById(id);
 const results = {};           // step key → summary
+const failures = {};          // step key → what went wrong
 let speedText = '', testPicture = null, busy = false;
 
 // ── Tracking ──────────────────────────────────────────────
 let fileset = null;
+let delegate = 'GPU';
 async function createTracker(outline) {
   fileset ??= FilesetResolver.forVisionTasks('/static/mediapipe/wasm').catch(err => { fileset = null; throw err; });
   return PoseLandmarker.createFromOptions(await fileset, {
-    baseOptions: { modelAssetPath: '/static/mediapipe/pose_landmarker_full.task', delegate: 'GPU' },
+    baseOptions: { modelAssetPath: '/static/mediapipe/pose_landmarker_full.task', delegate },
     runningMode: 'VIDEO', numPoses: 1, outputSegmentationMasks: outline,
   });
 }
-let tracker = null;
-const getTracker = () => (tracker ??= createTracker(true).catch(err => { tracker = null; throw err; }));
+let tracker = null, trackerNow = null;
+const getTracker = () => (tracker ??= createTracker(true).then(t => (trackerNow = t)).catch(err => { tracker = null; throw err; }));
 
 let clock = 0; // the tracker needs times that always increase
-/** Track one picture. The outline is only valid inside the callback, so read it there. */
+/**
+ * Track one picture. Use the returned result: with the GPU, the callback form of
+ * detectForVideo hands over blank outlines (tasks-vision bundle in this repo).
+ */
 function detect(landmarker, picture, useMask) {
-  let out = null;
-  landmarker.detectForVideo(picture, clock += 33, result => {
+  const result = landmarker.detectForVideo(picture, clock += 33);
+  try {
     const mask = result.segmentationMasks?.[0];
-    out = useMask({
+    return useMask({
       landmarks: result.landmarks?.[0],
       mask: mask && { data: mask.getAsFloat32Array(), width: mask.width, height: mask.height },
     });
-  });
-  return out;
+  } finally { result.close(); }
 }
 const measure = (landmarker, picture) => detect(landmarker, picture,
   ({ landmarks, mask }) => (mask && landmarks ? measureBack(mask, landmarks) : { reason: 'noBody' }));
+
+/** Measure, moving to the slower CPU tracker if this device's GPU gives no outline. */
+async function measureSafely(picture) {
+  const frame = measure(await getTracker(), picture);
+  if (frame.reason !== 'blank' || delegate === 'CPU') return frame;
+  (await getTracker()).close();
+  delegate = 'CPU';
+  tracker = null;
+  return measure(await getTracker(), picture);
+}
 
 function shrink(video) {
   const scale = Math.min(1, LONG_SIDE / Math.max(video.videoWidth, video.videoHeight));
@@ -66,7 +80,7 @@ const once = (target, event, ms, message) => new Promise((resolve, reject) => {
 
 /** @returns {Promise<{frame, picture}[]>} */
 async function fromFile(file, onProgress) {
-  const landmarker = await getTracker();
+  await getTracker();
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' });
   const url = URL.createObjectURL(file);
   try {
@@ -81,7 +95,7 @@ async function fromFile(file, onProgress) {
       video.currentTime = i / VIDEO_FPS + 0.001;
       await ready;
       const picture = shrink(video);
-      shots.push({ picture, frame: measure(landmarker, picture) });
+      shots.push({ picture, frame: await measureSafely(picture) });
       onProgress((i + 1) / count);
     }
     return shots;
@@ -103,11 +117,13 @@ async function fromCamera(step, facingMode) {
     video.classList.toggle('mirrored', facingMode === 'user');
     video.srcObject = stream;
     await video.play();
-    const landmarker = await getTracker();
+    await getTracker();
     say(`Get into view, side-on. ${step.cue}`);
     for (let s = GET_READY_S; s > 0 && !cancelled; s--) {
       $('cam-message').textContent = `${step.cue} ${s}`;
-      await new Promise(r => setTimeout(r, 1000));
+      const wait = new Promise(r => setTimeout(r, 1000));
+      await measureSafely(shrink(video)); // warms up, and finds GPU trouble before it matters
+      await wait;
     }
     const shots = [], end = performance.now() + RECORD_S * 1000;
     if (!cancelled) say('Go.');
@@ -117,7 +133,7 @@ async function fromCamera(step, facingMode) {
       if (now - last < 1000 / VIDEO_FPS) continue;
       last = now;
       const picture = shrink(video);
-      shots.push({ picture, frame: measure(landmarker, picture) });
+      shots.push({ picture, frame: await measureSafely(picture) });
       const { reason } = shots.at(-1).frame;
       $('cam-message').textContent = reason === 'notSide' ? 'Turn side-on' : reason === 'arm' ? 'Move your arm off your back'
         : reason ? "Can't see your back" : 'Measuring…';
@@ -182,16 +198,33 @@ function finish(step, card, status, shots) {
   box.replaceChildren();
   if (summary.problem) {
     delete results[step.key];
+    failures[step.key] = summary;
     status.textContent = summary.problem;
-    // Show what the camera saw, so the problem can be spotted
-    testPicture.className = 'st-shot';
-    box.append(testPicture);
+    box.append(tinted(testPicture));
+    box.insertAdjacentHTML('beforeend', '<p style="margin:8px 0 0">Blue is what was recognised as your body.</p>');
   } else {
     results[step.key] = summary;
+    delete failures[step.key];
     status.textContent = `Measured. The back was clear in ${summary.clear} of ${summary.seen} pictures.`;
     box.append(drawLine(shots[summary.best], step.color));
   }
   showResults();
+}
+
+/** The picture with the recognised body in blue, so a problem can be spotted. */
+function tinted(picture) {
+  const c = document.createElement('canvas');
+  c.width = picture.width; c.height = picture.height;
+  c.className = 'st-shot';
+  const ctx = c.getContext('2d');
+  ctx.drawImage(picture, 0, 0);
+  const image = ctx.getImageData(0, 0, c.width, c.height);
+  trackerNow && detect(trackerNow, picture, ({ mask }) => {
+    if (mask?.data.length * 4 !== image.data.length) return;
+    mask.data.forEach((v, i) => { if (v >= 0.5) image.data[i * 4 + 2] = 255; });
+  });
+  ctx.putImageData(image, 0, 0);
+  return c;
 }
 
 function drawLine({ picture, frame }, color) {
@@ -219,7 +252,7 @@ const VERDICT = {
 function showResults() {
   const done = STEPS.filter(s => results[s.key]);
   $('results').hidden = done.length === 0;
-  $('copy').disabled = done.length === 0;
+  $('copy').disabled = done.length === 0 && Object.keys(failures).length === 0;
   if (done.length === 0) return;
   const v = results.flat && results.round && verdict(results.flat, results.round);
   const row = (label, cell) => `<tr><th scope="row">${label}</th>${done.map(s => `<td>${cell(results[s.key])}</td>`).join('')}</tr>`;
@@ -288,6 +321,11 @@ $('copy').addEventListener('click', async () => {
     const r = results[s.key];
     return `${s.name}: curve ${r.curve.total.toFixed(1)}, lower ${r.curve.lower.toFixed(1)}, upper ${r.curve.upper.toFixed(1)}, spread ${r.spread.toFixed(1)}, lean ${r.lean.toFixed(0)}, clear ${r.clear}/${r.seen}, used ${r.used}`;
   });
+  for (const s of STEPS) {
+    const f = failures[s.key];
+    if (f) lines.push(`${s.name}: failed, clear ${f.clear}/${f.seen}, ${JSON.stringify(f.counts)}`);
+  }
+  lines.push(`Tracker: ${delegate}, picture ${testPicture.width}x${testPicture.height}`);
   try {
     await navigator.clipboard.writeText([...lines, speedText].filter(Boolean).join('\n'));
     $('copy-out').textContent = 'Copied. No pictures are included.';
