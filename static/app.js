@@ -6,6 +6,7 @@ import {
 } from '/static/mediapipe/vision_bundle.mjs';
 
 import { computeJointAngles, LM } from './analysis/joint_angles.js';
+import { icon, mountIcons } from './icons.js';
 import { toSquare } from './analysis/geometry.js';
 import { createAggregator, createGaitAggregator } from './analysis/aggregator.js';
 import { acceptFrame, acceptFrameGait } from './analysis/screens.js';
@@ -142,22 +143,24 @@ function showView(name) {
   views[name].classList.add('active');
 }
 
+mountIcons();
+
 function updateHeader() {
   headerNav.innerHTML = `
     <button class="nav-btn" id="nav-home-btn">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      ${icon('home', 20)}
       <span>Home</span>
     </button>
     <button class="nav-btn" id="nav-progress-btn">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      ${icon('progress', 20)}
       <span>Progress</span>
     </button>
     <button class="nav-btn" id="nav-body-btn" aria-label="Body measurements">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2"/><path d="M12 6v8"/><path d="M5 9h14"/><path d="M12 14l-4 7"/><path d="M12 14l4 7"/></svg>
+      ${icon('ruler', 20)}
       <span>Body</span>
     </button>
     <button class="nav-btn" id="nav-settings-btn">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      ${icon('settings', 20)}
       <span>Settings</span>
     </button>
   `;
@@ -232,7 +235,7 @@ function renderInstructions(screen, side) {
     <h3 class="instructions-title">${instr.title}</h3>
     <p class="instructions-desc">${desc}</p>
     <ul class="instructions-cues">${cues.map(c => `<li>${c}</li>`).join('')}</ul>
-    <p class="instructions-camera">📐 ${instr.camera}</p>
+    <p class="instructions-camera">${icon('camera', 16)} <span>${instr.camera}</span></p>
   `;
 }
 
@@ -1117,7 +1120,7 @@ function renderResults(data) {
           const otherF    = pair[otherSide];
           if (otherF && RATING_ORDER[f.severity] > RATING_ORDER[otherF.severity]) {
             asymHtml = `<span class="side-asym-badge">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              ${icon('warning', 12)}
               Worse than ${otherSide} side (${RATING_LABEL[otherF.severity].toLowerCase()})
             </span>`;
           }
@@ -1160,14 +1163,14 @@ function renderResults(data) {
   // ── Biomechanical Measurements (collapsible) ──────────────
   let statsHtml = '';
   if (data.stats.length > 0) {
-    statsHtml += `<div class="stats-grid" style="margin-bottom:20px">`;
+    statsHtml += `<div class="stats-grid">`;
     for (const s of visibleStats(data)) {
       statsHtml += `
         <div class="stat-card">
           <div class="stat-name">${s.name}</div>
           <div class="stat-values">
             <div class="stat-item"><span class="stat-label">Min</span><span class="stat-value">${formatStat(s.field, s.min)}</span></div>
-            <div class="stat-item main"><span class="stat-label">Mean</span><span class="stat-value">${formatStat(s.field, s.mean)}</span></div>
+            <div class="stat-item mean"><span class="stat-label">Mean</span><span class="stat-value">${formatStat(s.field, s.mean)}</span></div>
             <div class="stat-item"><span class="stat-label">Max</span><span class="stat-value">${formatStat(s.field, s.max)}</span></div>
           </div>
         </div>
@@ -1179,9 +1182,9 @@ function renderResults(data) {
   if (data.stats.length > 0) html += `
     <details class="bio-details">
       <summary class="bio-summary">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        ${icon('ruler', 16)}
         Biomechanical Measurements
-        <svg class="bio-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+        ${icon('chevronDown', 16, 'bio-chevron')}
       </summary>
       <div class="bio-body">
         <p class="bio-intro">Raw joint angle data captured during the recording. Min/Mean/Max across all depth frames.</p>
@@ -1201,11 +1204,11 @@ function renderResults(data) {
       <p class="screening-note">${SCREENING_NOTE}</p>
       <div class="results-actions">
         <button class="btn-primary" id="again-btn">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.45"/></svg>
+          ${icon('repeat', 18)}
           Record Again
         </button>
         <button class="btn-primary" id="report-from-results-btn" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);box-shadow:none;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+          ${icon('report', 18)}
           View Report
         </button>
         <button class="btn-primary" id="history-from-results-btn" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);box-shadow:none;">History</button>
@@ -1260,12 +1263,10 @@ function renderResults(data) {
 }
 
 // ── History / Progress ────────────────────────────────────
-const SCREEN_INITIAL = { squat: 'SQ', lunge: 'LU', overhead: 'OH', gait: 'GA' };
 const SCREEN_COLORS = { squat: '#6366f1', lunge: '#8b5cf6', overhead: '#0ea5e9', gait: '#0d9488' };
 
 // ── Global Movement Summary ───────────────────────────────
 
-const TREND_ICON  = { improving: '↑', stable: '→', declining: '↓' };
 const TREND_LABEL = { improving: 'Improving', stable: 'Stable', declining: 'Declining' };
 const TREND_CLASS = { improving: 'trend-up', stable: 'trend-stable', declining: 'trend-down' };
 
@@ -1288,7 +1289,7 @@ async function loadHistory() {
     renderHistory(assessments.slice(0, 50), by_screen, summary);
 
   } catch (err) {
-    views.history.innerHTML = `<div class="error-content"><div class="error-icon">⚠</div><p>${err.message}</p></div>`;
+    views.history.innerHTML = `<div class="error-content"><div class="error-icon">${icon('warning', 44)}</div><p>${err.message}</p></div>`;
   }
 }
 
@@ -1308,13 +1309,13 @@ function renderHistory(assessments, byScreen, summary) {
     const toDate   = summary.dateRange.to.toLocaleDateString('en-US',   { month: 'short', day: 'numeric', year: 'numeric' });
     const sameDay  = fromDate === toDate;
     const overallTrendClass = summary.overallTrend ? TREND_CLASS[summary.overallTrend] : '';
-    const overallTrendIcon  = summary.overallTrend ? TREND_ICON[summary.overallTrend]  : '';
+    const overallTrendIcon  = summary.overallTrend ? icon(summary.overallTrend, 18) : '';
     const overallTrendLabel = summary.overallTrend ? TREND_LABEL[summary.overallTrend] : '';
 
     const chainCards = summary.chains.map(chain => {
       const isPassing  = !(chain.priority > 0);
       const trendHtml  = chain.trend
-        ? `<span class="chain-trend ${TREND_CLASS[chain.trend]}">${TREND_ICON[chain.trend]} ${TREND_LABEL[chain.trend]}</span>`
+        ? `<span class="chain-trend ${TREND_CLASS[chain.trend]}">${icon(chain.trend, 14)}${TREND_LABEL[chain.trend]}</span>`
         : '';
       const confirmedHtml = chain.confirmedIn.length
         ? `<div class="chain-confirmed">Confirmed in: ${chain.confirmedIn.map(s => `<span class="chain-tag">${s}</span>`).join('')}</div>`
@@ -1325,7 +1326,7 @@ function renderHistory(assessments, byScreen, summary) {
       return `
         <div class="chain-card ${isPassing ? 'chain-passing' : ''}">
           <div class="chain-header">
-            <span class="chain-icon">${chain.icon}</span>
+            <span class="chain-icon">${icon(chain.id, 34)}</span>
             <div class="chain-title-group"><span class="chain-label">${chain.label}</span>${confirmedHtml}</div>
             <div class="chain-grade-wrap">
               <span class="chain-rating" style="background:${RATING_COLOR[chain.rating]}">${RATING_LABEL[chain.rating]}</span>
@@ -1393,14 +1394,14 @@ function renderHistory(assessments, byScreen, summary) {
       sessionsHtml += `
         <div class="assessment-card">
           <div class="assessment-card-header" data-id="${a.id}">
-            <div class="assessment-screen-badge">${SCREEN_INITIAL[a.screen_type] ?? '??'}</div>
+            <div class="assessment-screen-badge">${icon(a.screen_type, 26)}</div>
             <div class="assessment-info">
               <div class="assessment-title">${screenName}${a.screen_type === 'lunge' && a.lead_side ? ` (${a.lead_side})` : ''} · ${ANGLE_LABEL[a.camera_angle] ?? a.camera_angle}</div>
               <div class="assessment-date">${date}</div>
             </div>
             <span class="assessment-sev-pill" style="background:${color}">${statusText(displayA)}${a.pain?.reported ? ' · Pain' : ''}</span>
             <button class="delete-btn" data-delete-id="${a.id}" title="Delete assessment" aria-label="Delete assessment">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+              ${icon('trash', 16)}
             </button>
           </div>
           <div class="assessment-body" id="body-${a.id}"></div>
@@ -1412,7 +1413,7 @@ function renderHistory(assessments, byScreen, summary) {
   sessionsHtml += `
     <div class="again-btn-wrap">
       <button class="btn-primary" id="new-assessment-btn">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        ${icon('plus', 18)}
         New Assessment
       </button>
     </div>
@@ -1522,7 +1523,7 @@ async function toggleAssessmentDetail(id) {
     inner += `
       <div style="padding:10px 0 4px">
         <button class="btn-ghost report-btn-history" style="font-size:13px;display:flex;align-items:center;gap:6px" data-assessment-id="${id}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          ${icon('report', 18)}
           View Full Report
         </button>
       </div>
@@ -2194,7 +2195,7 @@ function renderCalibrationPanel(data, containerEl) {
   }
 
   function drawPanel() {
-    const groups = computeCalibrationSuggestions(data.stats, data.screen_type, sensitivity);
+    const groups = computeCalibrationSuggestions(visibleStats(data), data.screen_type, sensitivity);
 
     if (groups.length === 0) {
       container.innerHTML = `<p class="calib-empty">No calibratable metrics captured for this recording. Try a lateral view for sagittal metrics (tibial angle, trunk lean), or anterior for frontal-plane metrics (valgus, pelvic tilt).</p>`;
@@ -2468,7 +2469,7 @@ function renderReport(data, source) {
   html += `
     <div class="report-masthead">
       <div class="report-logo-row">
-        <span class="report-logo-mark" aria-hidden="true"></span>
+        <span class="logo-mark">${icon('squat', 20)}</span>
         <span>MovementScreen</span>
       </div>
       <h2>Movement Assessment Report</h2>
@@ -2545,7 +2546,7 @@ function renderReport(data, source) {
   html += `
     <div class="report-actions">
       <button class="btn-primary" id="report-print-btn">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        ${icon('print', 16)}
         Print / Save PDF
       </button>
       <button class="btn-ghost" id="report-back-btn">← Back</button>
@@ -2652,9 +2653,9 @@ async function checkAndShowReminder() {
     banner.className = 'reminder-banner';
     banner.innerHTML = `
       <div class="reminder-banner-inner">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        ${icon('bell', 16)}
         <span>${msg} Time for your next screen.</span>
-        <button class="reminder-dismiss" aria-label="Dismiss">✕</button>
+        <button class="reminder-dismiss" aria-label="Dismiss">${icon('close', 14)}</button>
       </div>
     `;
     banner.querySelector('.reminder-dismiss').addEventListener('click', () => {
@@ -2799,7 +2800,7 @@ function disputeBtnHtml(findingName, metricValue, recordedAt) {
     data-metric-value="${metricValue ?? ''}"
     data-recorded-at="${recordedAt}"
     title="${disputed ? 'Undo dispute' : 'Flag this finding as incorrect'}">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+    ${icon('flag', 13)}
     ${disputed ? 'Disputed' : 'Dispute'}
   </button>`;
 }
@@ -2855,7 +2856,7 @@ function adaptiveBannerHtml(suggestion) {
   return `
     <div class="adaptive-banner" id="adaptive-banner">
       <div class="adaptive-banner-inner">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+        ${icon('settings', 16)}
         <div class="adaptive-banner-text">
           <strong>${suggestion.baseType}</strong> disputed ${suggestion.count} time${suggestion.count !== 1 ? 's' : ''} — threshold may be too sensitive for you.
           ${suggestLine}
@@ -2979,7 +2980,7 @@ function suggestionBannerHtml(sugg) {
   return `
     <div class="adaptive-banner" id="suggestion-banner">
       <div class="adaptive-banner-inner">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        ${icon('settings', 16)}
         <div class="adaptive-banner-text">
           <strong>${sugg.baseType}</strong> flagged as missed ${sugg.count} time${sugg.count !== 1 ? 's' : ''} — threshold may be too strict.
           ${suggestLine}
@@ -3020,7 +3021,7 @@ function missedFindingsPanelHtml(currentFindingNames, recordedAt) {
   return `
     <div class="missed-section">
       <button class="missed-toggle-btn">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        ${icon('plus', 14)}
         Missed a compensation?
       </button>
       <div class="missed-panel hidden">
@@ -3125,25 +3126,25 @@ const TUTORIAL_SLIDES = [
     title: 'Position your device',
     body: 'Place your phone at hip height, about 6–8 feet (2m) away. Prop it against something stable — a chair or water bottle works well.',
     gifLabel: 'Camera positioning demo',
-    icon: `<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg>`,
+    icon: icon('phone', 64),
   },
   {
     title: 'Stand in frame',
     body: 'Step back until your entire body — head to toes — is clearly visible. Even lighting significantly improves detection accuracy.',
     gifLabel: 'Full body framing demo',
-    icon: `<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2"/><path d="M12 6v5"/><path d="M9 11l-2 6"/><path d="M15 11l2 6"/><path d="M9 17h6"/><path d="M9 11l-2-2"/><path d="M15 11l2-2"/></svg>`,
+    icon: icon('inFrame', 64),
   },
   {
     title: 'Perform the movement',
     body: 'Select an assessment, then perform 3–5 slow, controlled reps. Tap Stop when finished — your results appear instantly on-device.',
     gifLabel: 'Movement recording demo',
-    icon: `<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>`,
+    icon: icon('squat', 64),
   },
   {
     title: 'Your data stays private',
     body: 'All analysis happens on your device. Nothing is ever uploaded or shared. Your assessments are stored locally and belong only to you.',
     gifLabel: 'Privacy illustration',
-    icon: `<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`,
+    icon: icon('lock', 64),
   },
 ];
 
@@ -3161,7 +3162,7 @@ function showOnboarding() {
     obOverlay.innerHTML = `
       <div class="ob-page ob-disclaimer">
         <div class="ob-logo-mark">
-          <span class="logo-mark" aria-hidden="true"></span>
+          <span class="logo-mark">${icon('squat', 20)}</span>
           <span class="ob-app-name">MovementScreen</span>
         </div>
         <div class="ob-disclaimer-content">
@@ -3171,7 +3172,7 @@ function showOnboarding() {
             <p><strong>Not a medical device.</strong> This app does not provide medical diagnoses or treatment recommendations. Always consult a qualified healthcare professional before changing your training or rehabilitation programme.</p>
           </div>
           <p class="ob-privacy-note">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            ${icon('lock', 14)}
             All data stays on your device. Nothing is uploaded.
           </p>
         </div>
@@ -3193,7 +3194,7 @@ function showOnboarding() {
     obOverlay.innerHTML = `
       <div class="ob-page ob-profile-page">
         <button class="ob-back" id="ob-back" aria-label="Back">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
+          ${icon('arrowLeft', 20)}
         </button>
         <div class="ob-profile-content">
           <h1>About you</h1>
@@ -3543,7 +3544,7 @@ function loadSettings(activeTab = 'profile') {
           <p class="settings-section-title">Tutorial</p>
           <p class="settings-section-desc">Watch the getting started walkthrough again.</p>
           <button class="btn-ghost" id="s-replay-tutorial">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            ${icon('play', 14)}
             Replay Tutorial
           </button>
         </div>
