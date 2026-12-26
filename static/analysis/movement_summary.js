@@ -7,20 +7,11 @@
  * direction, and surfacing priority patterns with corrective guidance.
  */
 
-// ---------------------------------------------------------------------------
-// Grade helpers
-// ---------------------------------------------------------------------------
+import { RATING_ORDER, worstRating } from './ratings.js';
 
-const GRADE_ORDER = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5 };
-const GRADE_LABEL = { A: 'Pass', B: 'Minimal', C: 'Mild', D: 'Moderate', E: 'Significant', F: 'Severe' };
-
-function worseGrade(a, b) {
-  return GRADE_ORDER[a] >= GRADE_ORDER[b] ? a : b;
-}
-
-function avgGradeNum(findings) {
+function averageRating(findings) {
   if (!findings.length) return 0;
-  return findings.reduce((sum, f) => sum + GRADE_ORDER[f.severity], 0) / findings.length;
+  return findings.reduce((sum, f) => sum + RATING_ORDER[f.severity], 0) / findings.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -28,6 +19,8 @@ function avgGradeNum(findings) {
 // ---------------------------------------------------------------------------
 // Each chain maps a set of finding name substrings to an underlying dysfunction.
 // A finding matches a chain if its name contains ANY of the chain's patterns.
+// `screens` lists the assessments that can say anything about the chain; without
+// one of them it is reported as not tested rather than normal.
 
 export const MOVEMENT_CHAINS = [
   {
@@ -37,7 +30,8 @@ export const MOVEMENT_CHAINS = [
     description:
       'Ankle dorsiflexion restriction limits squat depth, disrupts gait push-off, ' +
       'and forces compensations upstream into the knee and hip.',
-    patterns: ['Dorsiflexion', 'Heel Rise', 'Tibial Inclination'],
+    patterns: ['Dorsiflexion', 'Heel Rise', 'Tibial Inclination', 'Foot Pronation', 'Foot Supination'],
+    screens: ['squat', 'lunge', 'gait'],
     corrections: [
       'Knee-to-wall ankle mobilisation — aim for > 10 cm from wall',
       'Eccentric heel-drop protocol off a step, 3 × 15 reps daily',
@@ -51,7 +45,8 @@ export const MOVEMENT_CHAINS = [
     description:
       'Medial knee collapse and pelvic drop during loading tasks signal hip ' +
       'abductor and glute weakness, raising injury risk at the knee and lower back.',
-    patterns: ['Valgus', 'Pelvic Tilt', 'Swing Phase Knee'],
+    patterns: ['Valgus', 'Pelvic Tilt', 'Hip Lateral Shift', 'Swing Phase Knee'],
+    screens: ['squat', 'lunge', 'gait'],
     corrections: [
       'Glute medius activation: clamshells, lateral band walks, side-lying abduction',
       'Single-leg stability progressions: step-ups, single-leg RDL, skater squat',
@@ -66,6 +61,7 @@ export const MOVEMENT_CHAINS = [
       'Restricted hip flexion and bilateral asymmetry suggest hip flexor tightness ' +
       'or joint restriction, often manifesting as excessive trunk lean to compensate.',
     patterns: ['Hip Flexion', 'Forward Trunk Lean'],
+    screens: ['squat', 'lunge', 'gait'],
     corrections: [
       'Hip flexor stretching: couch stretch, 90/90 hip mobility',
       'Hip hinge pattern: Romanian deadlift, good morning to lengthen posterior chain',
@@ -79,7 +75,8 @@ export const MOVEMENT_CHAINS = [
     description:
       'Lateral trunk shift and rotational asymmetry reflect core stability deficits ' +
       'that compromise load transfer between the lower and upper body.',
-    patterns: ['Lateral Trunk Shift', 'Lateral Flexion', 'Spinal Segmental'],
+    patterns: ['Lateral Trunk', 'Spinal Segmental'],
+    screens: ['squat', 'lunge', 'overhead'],
     corrections: [
       'Anti-lateral flexion work: suitcase carry, Pallof press, side plank progressions',
       'Rotary stability: bird-dog, dead-bug, contralateral reach patterns',
@@ -93,7 +90,8 @@ export const MOVEMENT_CHAINS = [
     description:
       'Overhead reach limitation and shoulder asymmetry reflect thoracic stiffness ' +
       'or shoulder mobility restriction — critical for overhead pressing and throwing patterns.',
-    patterns: ['Shoulder Flexion', 'Head Forward', 'Upper Trunk', 'Elbow'],
+    patterns: ['Shoulder', 'Head Forward', 'Upper Trunk', 'Elbow'],
+    screens: ['overhead'],
     corrections: [
       'Thoracic extension over foam roller: 60 s hold, 3 segments',
       'Lat and posterior capsule stretching: doorway pec stretch, sleeper stretch',
@@ -108,6 +106,7 @@ export const MOVEMENT_CHAINS = [
       'Gait compensations reveal how upstream mobility and stability restrictions ' +
       'manifest during the demands of real-world locomotion.',
     patterns: ['Swing Phase', 'Trunk Lean (Gait)', 'Ankle Dorsiflexion (Gait)'],
+    screens: ['gait'],
     corrections: [
       'Resolve upstream restrictions flagged in squat and lunge screens first',
       'Gait re-education drills: high-knee march, A-skip, heel-toe walking',
@@ -122,7 +121,7 @@ export const MOVEMENT_CHAINS = [
 
 /**
  * Given findings sorted oldest→newest, compare the first half vs second half
- * average grade number. Returns 'improving', 'declining', or 'stable'.
+ * average rating. Returns 'improving', 'declining', or 'stable'.
  * Returns null when there are fewer than 4 data points.
  */
 function computeTrend(sortedFindings) {
@@ -130,7 +129,7 @@ function computeTrend(sortedFindings) {
   const mid = Math.floor(sortedFindings.length / 2);
   const older = sortedFindings.slice(0, mid);
   const newer = sortedFindings.slice(mid);
-  const diff = avgGradeNum(newer) - avgGradeNum(older);
+  const diff = averageRating(newer) - averageRating(older);
   if (diff < -0.4) return 'improving';
   if (diff >  0.4) return 'declining';
   return 'stable';
@@ -139,7 +138,7 @@ function computeTrend(sortedFindings) {
 // ---------------------------------------------------------------------------
 // Screen-type display labels
 // ---------------------------------------------------------------------------
-const SCREEN_LABEL = { squat: 'Squat', lunge: 'Lunge', overhead: 'Overhead', gait: 'Gait' };
+const SCREEN_LABEL = { squat: 'Squat', lunge: 'Split squat', overhead: 'Overhead', gait: 'Gait' };
 
 // ---------------------------------------------------------------------------
 // Main export
@@ -152,7 +151,9 @@ const SCREEN_LABEL = { squat: 'Squat', lunge: 'Lunge', overhead: 'Overhead', gai
  * @returns {object|null}
  */
 export function computeGlobalSummary(assessments) {
-  if (!assessments || assessments.length === 0) return null;
+  assessments = (assessments ?? []).filter(a => a.worst_severity !== 'not_assessable');
+  if (assessments.length === 0) return null;
+  const screensDone = new Set(assessments.map(a => a.screen_type));
 
   // Flatten all findings, enriched with assessment metadata
   const allFindings = [];
@@ -180,13 +181,11 @@ export function computeGlobalSummary(assessments) {
     );
 
     if (matched.length === 0) {
-      return { ...chain, grade: 'A', confirmedIn: [], trend: null, priority: 0 };
+      const tested = chain.screens.some(s => screensDone.has(s));
+      return { ...chain, rating: tested ? 'none' : 'not_tested', confirmedIn: [], trend: null, priority: tested ? 0 : -1 };
     }
 
-    // Worst grade observed across all matched findings
-    const grade = matched.reduce(
-      (worst, f) => worseGrade(worst, f.severity), 'A',
-    );
+    const rating = worstRating(matched);
 
     // Unique screen types that confirmed this chain
     const confirmedIn = [...new Set(matched.map(f => SCREEN_LABEL[f.screen_type] || f.screen_type))];
@@ -196,24 +195,16 @@ export function computeGlobalSummary(assessments) {
       byDate.filter(f => chain.patterns.some(p => f.name.includes(p))),
     );
 
-    // Priority: grade severity × confirmation breadth (cross-assessment credibility)
-    const priority = GRADE_ORDER[grade] * 10 + confirmedIn.length;
+    // Priority: severity × confirmation breadth (cross-assessment credibility)
+    const priority = RATING_ORDER[rating] * 10 + confirmedIn.length;
 
-    return { ...chain, grade, confirmedIn, trend, priority };
+    return { ...chain, rating, confirmedIn, trend, priority };
   });
 
-  // Sort by priority (worst + most confirmed first); passing chains go last
-  chains.sort((a, b) => {
-    if (a.grade === 'A' && b.grade !== 'A') return 1;
-    if (b.grade === 'A' && a.grade !== 'A') return -1;
-    return b.priority - a.priority;
-  });
+  // Worst and most confirmed first, then normal, then not tested
+  chains.sort((a, b) => b.priority - a.priority);
 
-  // Overall grade = worst active chain
-  const activeChains = chains.filter(c => c.grade !== 'A');
-  const overallGrade = activeChains.length
-    ? activeChains.reduce((w, c) => worseGrade(w, c.grade), 'A')
-    : 'A';
+  const activeChains = chains.filter(c => c.priority > 0);
 
   // Overall trend
   const trends = chains.map(c => c.trend).filter(Boolean);
@@ -229,10 +220,10 @@ export function computeGlobalSummary(assessments) {
   const latest   = new Date(Math.max(...dates));
 
   return {
-    overallGrade,
     overallTrend,
     assessmentCount: assessments.length,
     activeChainCount: activeChains.length,
+    painCount: assessments.filter(a => a.pain?.reported).length,
     dateRange: { from: earliest, to: latest },
     chains,
   };

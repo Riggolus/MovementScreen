@@ -5,6 +5,7 @@
  */
 
 import { detectCompensations } from './compensation.js';
+import { SCORING_VERSION, worstRating, isRatioField } from './ratings.js';
 
 // Must match FRONTAL_FULL_DEPTH_FRACTION in screens.js
 const FRONTAL_FULL_DEPTH_FRACTION = 0.90;
@@ -114,6 +115,21 @@ function round1(v) {
   return Math.round(v * 10) / 10;
 }
 
+const round3 = v => Math.round(v * 1000) / 1000;
+
+/** Convert internal findings to the stored (snake_case) format. */
+function toStored(f) {
+  return {
+    name:             f.name,
+    severity:         f.severity,
+    description:      f.description,
+    metric_value:     f.metricValue,
+    metric_label:     f.metricLabel,
+    limit:            f.limit == null ? null : round3(f.limit),
+    limit_is_minimum: f.limitIsMinimum ?? false,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Public factory
 // ---------------------------------------------------------------------------
@@ -174,13 +190,14 @@ export function createAggregator(screenName) {
 
       const sum = vals.reduce((a, b) => a + b, 0);
       const mean = sum / vals.length;
+      const round = isRatioField(field) ? round3 : round1; // ratios are mostly below 0.1
 
       statsOut.push({
         field,
         name,
-        min:  round1(Math.min(...vals)),
-        max:  round1(Math.max(...vals)),
-        mean: round1(mean),
+        min:  round(Math.min(...vals)),
+        max:  round(Math.max(...vals)),
+        mean: round(mean),
       });
     }
 
@@ -273,25 +290,14 @@ export function createAggregator(screenName) {
     // -----------------------------------------------------------------------
     // 3. Run compensation detection on the worst-case angles
     // -----------------------------------------------------------------------
-    const { findings: rawFindings, worstSeverity: detectedWorst, hasFindings: detectedHasFindings } =
+    const { findings: rawFindings } =
       detectCompensations(worst, cameraAngle, thresholds, screenType, lateralSide, leanAllowance);
 
     // Depth findings for squat — independent of compensation results.
     // Uses maxDepthRatio tracked across all captured frames.
-    const GRADE_ORD = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5 };
-    if (screenType === 'squat') {
-      if (frames.length === 0) {
-        // No squat motion detected at all
-        rawFindings.push({
-          name: 'Insufficient Squat Depth',
-          severity: 'D',
-          description:
-            'No frames were captured — the movement did not reach a sufficient depth for analysis. ' +
-            'Inability to reach depth may indicate ankle dorsiflexion restriction, hip mobility limitation, or pain avoidance.',
-          metricValue: 0,
-          metricLabel: 'max depth ratio',
-        });
-      } else if (cameraAngle === 'lateral') {
+    // A squat with no usable frames is reported as not assessable by the caller.
+    if (screenType === 'squat' && frames.length > 0) {
+      if (cameraAngle === 'lateral') {
         // Lateral depth check: grade by minimum knee angle reached.
         // All captured frames are already below the 115° gate; we want to know
         // how far below it they got. Optimal depth ≈ 90° (parallel) or lower.
@@ -300,9 +306,8 @@ export function createAggregator(screenName) {
         if (kneeAngles.length > 0) {
           const minKnee = Math.min(...kneeAngles);
           let sev = null;
-          if      (minKnee >= 108) sev = 'D'; // barely past gate — very shallow
-          else if (minKnee >= 100) sev = 'C'; // clearly partial squat
-          else if (minKnee >= 92)  sev = 'B'; // near-parallel but short of full depth
+          if      (minKnee >= 108) sev = 'moderate'; // barely past gate — very shallow
+          else if (minKnee >= 100) sev = 'mild';     // clearly partial squat
           if (sev) {
             rawFindings.push({
               name: 'Reduced Squat Depth',
@@ -313,6 +318,7 @@ export function createAggregator(screenName) {
                 'Limited depth may indicate ankle dorsiflexion restriction or hip mobility limitation.',
               metricValue: Math.round(minKnee),
               metricLabel: 'min knee angle (deg)',
+              limit: 100,
             });
           }
         }
@@ -320,31 +326,19 @@ export function createAggregator(screenName) {
         // Frontal: frames captured but depth was reduced
         rawFindings.push({
           name: 'Reduced Squat Depth',
-          severity: 'C',
+          severity: 'mild',
           description:
             `Squat did not reach near-parallel depth (max depth ratio: ${maxDepthRatio.toFixed(2)}). ` +
             'Reduced depth may reflect ankle dorsiflexion restriction, hip mobility limitation, or deliberate avoidance.',
           metricValue: Math.round(maxDepthRatio * 100) / 100,
           metricLabel: 'max depth ratio',
+          limit: FRONTAL_FULL_DEPTH_FRACTION,
+          limitIsMinimum: true,
         });
       }
     }
 
-    let worstSeverity = detectedWorst;
-    let hasFindings   = detectedHasFindings;
-    for (const f of rawFindings) {
-      if (GRADE_ORD[f.severity] > GRADE_ORD[worstSeverity]) worstSeverity = f.severity;
-      if (f.severity !== 'A') hasFindings = true;
-    }
-
-    // Convert camelCase finding keys to snake_case to match server response format
-    const findings = rawFindings.map(f => ({
-      name:         f.name,
-      severity:     f.severity,
-      description:  f.description,
-      metric_value: f.metricValue,
-      metric_label: f.metricLabel,
-    }));
+    const findings = rawFindings.map(toStored);
 
     // -----------------------------------------------------------------------
     // 4. Return result object matching server response format
@@ -354,8 +348,9 @@ export function createAggregator(screenName) {
       screen_type:    screenType,
       frame_count:    frames.length,
       camera_angle:   cameraAngle,
-      worst_severity: worstSeverity,
-      has_findings:   hasFindings,
+      scoring_version: SCORING_VERSION,
+      worst_severity: worstRating(findings),
+      has_findings:   findings.length > 0,
       findings,
       stats:          statsOut,
     };
@@ -432,11 +427,11 @@ export function createGaitAggregator(screenName) {
         frame_count:    frames.length,
         camera_angle:   'lateral',
         step_count:     0,
-        worst_severity: 'A',
+        scoring_version: SCORING_VERSION,
+        worst_severity: 'none',
         has_findings:   false,
         findings:       [],
         stats:          [],
-        depth_warning:  true,
       };
     }
 
@@ -512,13 +507,7 @@ export function createGaitAggregator(screenName) {
     const { findings: rawFindings, worstSeverity, hasFindings } =
       detectCompensations(gaitAngles, 'lateral', thresholds, 'gait', lateralSide);
 
-    const findings = rawFindings.map(f => ({
-      name:         f.name,
-      severity:     f.severity,
-      description:  f.description,
-      metric_value: f.metricValue,
-      metric_label: f.metricLabel,
-    }));
+    const findings = rawFindings.map(toStored);
 
     // ── Stats ──────────────────────────────────────────────
     const stats = [];
@@ -550,6 +539,7 @@ export function createGaitAggregator(screenName) {
       frame_count:    frames.length,
       camera_angle:   'lateral',
       step_count:     stepCount,
+      scoring_version: SCORING_VERSION,
       worst_severity: worstSeverity,
       has_findings:   hasFindings,
       findings,

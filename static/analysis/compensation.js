@@ -3,52 +3,34 @@
  * Compensation pattern detection from joint angle data.
  * Direct port of movementscreen/analysis/compensation.py
  *
- * Grades: A (pass) → F (severe).
+ * Each finding is rated mild, moderate or severe (see ratings.js). Values within
+ * normal limits produce no finding.
  */
 
 import { getThresholds } from './thresholds.js';
 import { asymmetryRatio } from './geometry.js';
+import { worstRating } from './ratings.js';
 
 // ---------------------------------------------------------------------------
-// Internal grade helper
+// Rating helper
 // ---------------------------------------------------------------------------
 
 /**
- * Return the compensation grade string for `value` given ordered band boundaries.
+ * Rate `value` against a metric's mild / moderate / severe cutoffs.
  *
- * lowerIsWorse=false (higher = worse):
- *   A < b ≤ B < c ≤ C < d ≤ D < e ≤ E < f ≤ F
- *
- * lowerIsWorse=true (lower = worse):
- *   A > b ≥ B > c ≥ C > d ≥ D > e ≥ E > f ≥ F
- *
- * Port of: _grade_from_thresholds() in compensation.py
- *
- * @param {number}       value
- * @param {number}       b
- * @param {number}       c
- * @param {number}       d
- * @param {number|null}  e
- * @param {number|null}  f
- * @param {boolean}      lowerIsWorse
- * @returns {'A'|'B'|'C'|'D'|'E'|'F'}
+ * @param {Object}  t      - thresholds
+ * @param {string}  metric - threshold prefix, e.g. 'knee_valgus'
+ * @param {number}  value
+ * @param {{lowerIsWorse?: boolean, offset?: number}} [opts] - offset is added to every cutoff
+ * @returns {{severity: string, limit: number, limitIsMinimum: boolean}|null} null when within normal limits
  */
-function gradeFromThresholds(value, b, c, d, e = null, f = null, lowerIsWorse = false) {
-  if (lowerIsWorse) {
-    if (f !== null && value <= f) return 'F';
-    if (e !== null && value <= e) return 'E';
-    if (value <= d) return 'D';
-    if (value <= c) return 'C';
-    if (value <= b) return 'B';
-    return 'A';
-  } else {
-    if (f !== null && value >= f) return 'F';
-    if (e !== null && value >= e) return 'E';
-    if (value >= d) return 'D';
-    if (value >= c) return 'C';
-    if (value >= b) return 'B';
-    return 'A';
+function rate(t, metric, value, { lowerIsWorse = false, offset = 0 } = {}) {
+  const limit = t[`${metric}_mild`] + offset;
+  for (const severity of ['severe', 'moderate', 'mild']) {
+    const cutoff = t[`${metric}_${severity}`] + offset;
+    if (lowerIsWorse ? value <= cutoff : value >= cutoff) return { severity, limit, limitIsMinimum: lowerIsWorse };
   }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -68,28 +50,17 @@ function checkBilateralAsymmetry(findings, t, label, left, right) {
   if (left == null || right == null) return;
 
   const ratio = asymmetryRatio(left, right);
-  const sev = gradeFromThresholds(
-    ratio,
-    t.asymmetry_b, t.asymmetry_c, t.asymmetry_d,
-    t.asymmetry_e, t.asymmetry_f,
-    false,
-  );
-  if (sev === 'A') return;
+  const sev = rate(t, 'asymmetry', ratio);
+  if (!sev) return;
 
   findings.push({
     name: `Bilateral ${label} Asymmetry`,
-    severity: sev,
+    ...sev,
     description: `left (${left.toFixed(1)}°) vs right (${right.toFixed(1)}°) ${label.toLowerCase()} differ significantly`,
     metricValue: Math.round(ratio * 1000) / 1000,
     metricLabel: 'asymmetry ratio',
   });
 }
-
-// ---------------------------------------------------------------------------
-// Grade ordering helper for worstSeverity
-// ---------------------------------------------------------------------------
-
-const GRADE_ORDER = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5 };
 
 // ---------------------------------------------------------------------------
 // Main export
@@ -137,16 +108,11 @@ export function detectCompensations(
     ]) {
       if (screenType === 'overhead') break;
       if (deviation != null) {
-        const sev = gradeFromThresholds(
-          deviation,
-          t.knee_valgus_b, t.knee_valgus_c, t.knee_valgus_d,
-          t.knee_valgus_e, t.knee_valgus_f,
-          false,
-        );
-        if (sev !== 'A') {
+        const sev = rate(t, 'knee_valgus', deviation);
+        if (sev) {
           findings.push({
             name: `${side} Knee Valgus`,
-            severity: sev,
+            ...sev,
             description: `${side.toLowerCase()} knee collapsing medially toward the midline`,
             metricValue: Math.round(deviation * 1000) / 1000,
             metricLabel: 'knee medial deviation (normalized)',
@@ -159,19 +125,14 @@ export function detectCompensations(
     //    More robust than raw shift — normalises by trunk height so it is stable
     //    across camera distances. Higher = worse.
     if (angles.lateralFlexionDegrees != null) {
-      const sev = gradeFromThresholds(
-        angles.lateralFlexionDegrees,
-        t.lateral_flexion_b, t.lateral_flexion_c, t.lateral_flexion_d,
-        t.lateral_flexion_e, t.lateral_flexion_f,
-        false,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, 'lateral_flexion', angles.lateralFlexionDegrees);
+      if (sev) {
         const direction = angles.lateralTrunkShift != null
           ? (angles.lateralTrunkShift > 0 ? 'left' : 'right') // image-right = person's anatomical left
           : '';
         findings.push({
           name: `Lateral Trunk Flexion${direction ? ` (${direction})` : ''}`,
-          severity: sev,
+          ...sev,
           description: `trunk angled laterally${direction ? ` toward the ${direction}` : ''} — shoulder midpoint displaced from hip midpoint in the frontal plane`,
           metricValue: Math.round(angles.lateralFlexionDegrees * 10) / 10,
           metricLabel: 'lateral flexion (deg)',
@@ -183,17 +144,12 @@ export function detectCompensations(
     //    Signed: positive = right hip drops lower; higher abs = worse.
     if (angles.pelvicTiltDegrees != null) {
       const tilt = Math.abs(angles.pelvicTiltDegrees);
-      const sev = gradeFromThresholds(
-        tilt,
-        t.pelvic_tilt_b, t.pelvic_tilt_c, t.pelvic_tilt_d,
-        t.pelvic_tilt_e, t.pelvic_tilt_f,
-        false,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, 'pelvic_tilt', tilt);
+      if (sev) {
         const dropSide = angles.pelvicTiltDegrees > 0 ? 'right' : 'left';
         findings.push({
           name: `Pelvic Tilt (${dropSide} drop)`,
-          severity: sev,
+          ...sev,
           description:
             `${dropSide.charAt(0).toUpperCase() + dropSide.slice(1)} hip dropping lower than the opposite side — ` +
             'suggests hip abductor weakness or leg-length difference',
@@ -210,16 +166,11 @@ export function detectCompensations(
     ]) {
       if (screenType === 'overhead') break;
       if (pronation != null) {
-        const sev = gradeFromThresholds(
-          pronation,
-          t.foot_pronation_b, t.foot_pronation_c, t.foot_pronation_d,
-          t.foot_pronation_e, t.foot_pronation_f,
-          false,
-        );
-        if (sev !== 'A') {
+        const sev = rate(t, 'foot_pronation', pronation);
+        if (sev) {
           findings.push({
             name: `${side} Foot Pronation`,
-            severity: sev,
+            ...sev,
             description:
               `${side.toLowerCase()} heel rolling inward relative to the ankle — ` +
               'may indicate arch collapse, tibial internal rotation, or limited hip external rotation',
@@ -237,16 +188,11 @@ export function detectCompensations(
     ]) {
       if (screenType === 'overhead') break;
       if (supination != null) {
-        const sev = gradeFromThresholds(
-          supination,
-          t.foot_supination_b, t.foot_supination_c, t.foot_supination_d,
-          t.foot_supination_e, t.foot_supination_f,
-          false,
-        );
-        if (sev !== 'A') {
+        const sev = rate(t, 'foot_supination', supination);
+        if (sev) {
           findings.push({
             name: `${side} Foot Supination`,
-            severity: sev,
+            ...sev,
             description:
               `${side.toLowerCase()} heel deviating outward relative to the ankle — ` +
               'weight bearing on the lateral edge; may indicate tibial external rotation or hip abductor tightness',
@@ -262,17 +208,12 @@ export function detectCompensations(
     //    (rotation) and lateral trunk flexion (spine angle).
     if (angles.hipLateralShift != null) {
       const shift = Math.abs(angles.hipLateralShift);
-      const sev = gradeFromThresholds(
-        shift,
-        t.hip_shift_b, t.hip_shift_c, t.hip_shift_d,
-        t.hip_shift_e, t.hip_shift_f,
-        false,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, 'hip_shift', shift);
+      if (sev) {
         const direction = angles.hipLateralShift > 0 ? 'left' : 'right'; // image-right = person's anatomical left
         findings.push({
           name: `Hip Lateral Shift (${direction})`,
-          severity: sev,
+          ...sev,
           description:
             `pelvis shifted laterally toward the ${direction} over the base of support — ` +
             'may indicate unilateral loading, hip abductor weakness, or Trendelenburg pattern',
@@ -288,17 +229,12 @@ export function detectCompensations(
     //    structural asymmetry / thoracic rotation.
     if (angles.shoulderTiltDegrees != null) {
       const tilt = Math.abs(angles.shoulderTiltDegrees);
-      const sev = gradeFromThresholds(
-        tilt,
-        t.shoulder_tilt_b, t.shoulder_tilt_c, t.shoulder_tilt_d,
-        t.shoulder_tilt_e, t.shoulder_tilt_f,
-        false,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, 'shoulder_tilt', tilt);
+      if (sev) {
         const dropSide = angles.shoulderTiltDegrees > 0 ? 'right' : 'left';
         findings.push({
           name: `Shoulder Tilt (${dropSide} drop)`,
-          severity: sev,
+          ...sev,
           description:
             `${dropSide.charAt(0).toUpperCase() + dropSide.slice(1)} shoulder sitting lower than the opposite side — ` +
             'may indicate lateral trunk compensation, thoracic asymmetry, or structural scoliosis',
@@ -336,33 +272,18 @@ export function detectCompensations(
 
     // 6. Excessive forward trunk lean
     if (angles.trunkLeanDegrees != null) {
-      let lb, lc, ld, le, lf, note;
-      if (screenType === 'squat') {
-        lb = t.squat_trunk_lean_b + leanAllowance;
-        lc = t.squat_trunk_lean_c + leanAllowance;
-        ld = t.squat_trunk_lean_d + leanAllowance;
-        le = t.squat_trunk_lean_e + leanAllowance;
-        lf = t.squat_trunk_lean_f + leanAllowance;
-        note = leanAllowance >= 0.5
+      const isSquat = screenType === 'squat';
+      const note = !isSquat ? ''
+        : leanAllowance >= 0.5
           ? ` (optimal squat range: 20–40°, plus ${leanAllowance.toFixed(0)}° allowed for your proportions)`
           : ' (optimal squat range: 20–40°)';
-      } else {
-        lb = t.trunk_lean_b;
-        lc = t.trunk_lean_c;
-        ld = t.trunk_lean_d;
-        le = t.trunk_lean_e;
-        lf = t.trunk_lean_f;
-        note = '';
-      }
-      const sev = gradeFromThresholds(
-        angles.trunkLeanDegrees,
-        lb, lc, ld, le, lf,
-        false,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, isSquat ? 'squat_trunk_lean' : 'trunk_lean', angles.trunkLeanDegrees, {
+        offset: isSquat ? leanAllowance : 0,
+      });
+      if (sev) {
         findings.push({
           name: 'Excessive Forward Trunk Lean',
-          severity: sev,
+          ...sev,
           description: `trunk angled excessively forward from vertical${note}`,
           metricValue: Math.round(angles.trunkLeanDegrees * 10) / 10,
           metricLabel: 'trunk lean (deg)',
@@ -380,16 +301,11 @@ export function detectCompensations(
     ]) {
       if (screenType === 'overhead') break;
       if (angle != null) {
-        const sev = gradeFromThresholds(
-          angle,
-          t.tibial_angle_b, t.tibial_angle_c, t.tibial_angle_d,
-          t.tibial_angle_e, t.tibial_angle_f,
-          true,
-        );
-        if (sev !== 'A') {
+        const sev = rate(t, 'tibial_angle', angle, { lowerIsWorse: true });
+        if (sev) {
           findings.push({
             name: `${side} Restricted Dorsiflexion`,
-            severity: sev,
+            ...sev,
             description:
               `${side.toLowerCase()} tibia inclination suggests limited ankle dorsiflexion ` +
               `(optimal at squat depth: 30–40°)`,
@@ -404,22 +320,17 @@ export function detectCompensations(
     // Excluded from squat: the ear sits above the shoulder along the spine, so any
     // forward trunk lean increases the horizontal ear-shoulder gap proportionally
     // (offset ≈ ear-shoulder-length × sin(lean)). At typical squat depth the offset
-    // exceeds the Grade B threshold even with perfect neck posture.
+    // exceeds the mild cutoff even with perfect neck posture.
     if (screenType !== 'squat' && angles.headForwardOffset != null) {
       const offset = Math.abs(angles.headForwardOffset);
-      const sev = gradeFromThresholds(
-        offset,
-        t.head_forward_b, t.head_forward_c, t.head_forward_d,
-        t.head_forward_e, t.head_forward_f,
-        false,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, 'head_forward', offset);
+      if (sev) {
         findings.push({
           name: 'Head Forward Posture',
-          severity: sev,
+          ...sev,
           description: 'ear positioned significantly ahead of shoulder in the sagittal plane',
           metricValue: Math.round(offset * 1000) / 1000,
-          metricLabel: 'head offset (normalized)',
+          metricLabel: 'head offset (torso lengths)',
         });
       }
     }
@@ -427,18 +338,13 @@ export function detectCompensations(
     // 10. Upper trunk flexion
     // Excluded from squat: the ear-shoulder segment tilts forward with the trunk lean,
     // so this angle is dominated by overall forward lean rather than true kyphosis.
-    // At 30° squat lean the segment is ~30° from vertical — Grade D–E with perfect posture.
+    // At 30° squat lean the segment is ~30° from vertical — a severe rating with perfect posture.
     if (screenType !== 'squat' && angles.upperTrunkAngle != null) {
-      const sev = gradeFromThresholds(
-        angles.upperTrunkAngle,
-        t.upper_trunk_b, t.upper_trunk_c, t.upper_trunk_d,
-        t.upper_trunk_e, t.upper_trunk_f,
-        false,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, 'upper_trunk', angles.upperTrunkAngle);
+      if (sev) {
         findings.push({
           name: 'Upper Trunk Flexion',
-          severity: sev,
+          ...sev,
           description:
             'head and upper thoracic spine forward from vertical; ' +
             'may indicate thoracic kyphosis or cervical hyperlordosis',
@@ -451,21 +357,16 @@ export function detectCompensations(
     // 11. Spinal segmental curvature
     //     Ear-shoulder-hip angle: 180° = straight; deviations = curvature.
     //     Excluded from squat: at depth, thoracolumbar flexion is a normal part
-    //     of the movement and consistently exceeds the 7° Grade B threshold on
+    //     of the movement and consistently exceeds the mild cutoff on
     //     healthy squatters. Overlaps with trunk lean and upper trunk checks.
     if (screenType !== 'squat' && angles.spineSegmentalAngle != null) {
       const deviation = 180.0 - angles.spineSegmentalAngle;
       if (deviation > 0) {
-        const sev = gradeFromThresholds(
-          deviation,
-          t.spine_curve_b, t.spine_curve_c, t.spine_curve_d,
-          t.spine_curve_e, t.spine_curve_f,
-          false,
-        );
-        if (sev !== 'A') {
+        const sev = rate(t, 'spine_curve', deviation);
+        if (sev) {
           findings.push({
             name: 'Spinal Segmental Curvature',
-            severity: sev,
+            ...sev,
             description:
               'segmental bend between upper and lower spine; ' +
               'may indicate thoracic kyphosis or lumbar lordosis',
@@ -490,10 +391,12 @@ export function detectCompensations(
       ['Right', angles.heelRiseRight],
     ]) {
       if (screenType === 'overhead') break;
-      if (heelRise != null && heelRise > t.heel_rise_b) {
+      if (heelRise != null && heelRise >= t.heel_rise_mild) {
         findings.push({
           name: `${side} Heel Rise`,
-          severity: 'C',
+          severity: 'mild',
+          limit: t.heel_rise_mild,
+          limitIsMinimum: false,
           description:
             `${side.toLowerCase()} heel leaving the floor — ` +
             'indicates limited ankle dorsiflexion, tight calf complex, or compensatory forefoot loading',
@@ -513,16 +416,11 @@ export function detectCompensations(
     //    peakSwingKneeFlexion = minimum near-knee angle during swing.
     //    Higher value = knee barely bends = worse.
     if (angles.gaitSwingKneeFlexion != null) {
-      const sev = gradeFromThresholds(
-        angles.gaitSwingKneeFlexion,
-        t.gait_swing_knee_b, t.gait_swing_knee_c, t.gait_swing_knee_d,
-        t.gait_swing_knee_e, t.gait_swing_knee_f,
-        false,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, 'gait_swing_knee', angles.gaitSwingKneeFlexion);
+      if (sev) {
         findings.push({
           name: 'Reduced Swing Phase Knee Flexion',
-          severity: sev,
+          ...sev,
           description:
             'Knee does not flex sufficiently during the swing phase — suggests a stiff-legged or antalgic gait pattern',
           metricValue: Math.round(angles.gaitSwingKneeFlexion * 10) / 10,
@@ -534,16 +432,11 @@ export function detectCompensations(
     // 2. Excessive forward trunk lean during gait.
     //    Normal walking lean: ~5–8°. Higher = worse.
     if (angles.gaitTrunkLean != null) {
-      const sev = gradeFromThresholds(
-        angles.gaitTrunkLean,
-        t.gait_trunk_lean_b, t.gait_trunk_lean_c, t.gait_trunk_lean_d,
-        t.gait_trunk_lean_e, t.gait_trunk_lean_f,
-        false,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, 'gait_trunk_lean', angles.gaitTrunkLean);
+      if (sev) {
         findings.push({
           name: 'Excessive Forward Trunk Lean (Gait)',
-          severity: sev,
+          ...sev,
           description:
             'Trunk angled excessively forward during the stance phase of gait — may indicate hip extensor weakness or pain avoidance',
           metricValue: Math.round(angles.gaitTrunkLean * 10) / 10,
@@ -555,16 +448,11 @@ export function detectCompensations(
     // 3. Restricted ankle dorsiflexion / limited push-off.
     //    Tibial angle at mid-stance: lower = tibia more vertical = restricted DF. Lower is worse.
     if (angles.gaitTibialAngle != null) {
-      const sev = gradeFromThresholds(
-        angles.gaitTibialAngle,
-        t.gait_tibial_b, t.gait_tibial_c, t.gait_tibial_d,
-        t.gait_tibial_e, t.gait_tibial_f,
-        true,
-      );
-      if (sev !== 'A') {
+      const sev = rate(t, 'gait_tibial', angles.gaitTibialAngle, { lowerIsWorse: true });
+      if (sev) {
         findings.push({
           name: 'Reduced Ankle Dorsiflexion (Gait)',
-          severity: sev,
+          ...sev,
           description:
             'Tibia remains too upright at mid-stance — suggests restricted ankle dorsiflexion limiting forward progression',
           metricValue: Math.round(angles.gaitTibialAngle * 10) / 10,
@@ -577,16 +465,9 @@ export function detectCompensations(
   // ---------------------------------------------------------------------------
   // Build result
   // ---------------------------------------------------------------------------
-  let worstSeverity = 'A';
-  for (const f of findings) {
-    if (GRADE_ORDER[f.severity] > GRADE_ORDER[worstSeverity]) {
-      worstSeverity = f.severity;
-    }
-  }
-
   return {
     findings,
-    worstSeverity,
+    worstSeverity: worstRating(findings),
     hasFindings: findings.length > 0,
   };
 }

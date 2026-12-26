@@ -87,9 +87,9 @@ test('lean allowance only loosens, only for builds that need it, and is capped',
 
 test('lean allowance changes the squat grade but not the split squat', () => {
   const run = (screen, allowance) =>
-    detectCompensations({ trunkLeanDegrees: 43 }, 'lateral', DEFAULT_THRESHOLDS, screen, 'left', allowance).worstSeverity;
-  assert.equal(run('squat', 0), 'B');
-  assert.equal(run('squat', 5), 'A');
+    detectCompensations({ trunkLeanDegrees: 47 }, 'lateral', DEFAULT_THRESHOLDS, screen, 'left', allowance).worstSeverity;
+  assert.equal(run('squat', 0), 'mild');
+  assert.equal(run('squat', 5), 'none');
   assert.equal(run('lunge', 0), run('lunge', 5));
 });
 

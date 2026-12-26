@@ -13,6 +13,8 @@
  * Raw IDBRequest events are wrapped manually — no async/await over IDB calls.
  */
 
+import { upgradeAssessment } from '../analysis/ratings.js';
+
 const DB_NAME    = 'MovementScreenDB';
 const DB_VERSION = 1;
 const STORE      = 'assessments';
@@ -121,7 +123,7 @@ export function getAssessments(limit = 50) {
       req.onsuccess = (event) => {
         const cursor = event.target.result;
         if (cursor && results.length < limit) {
-          results.push(cursor.value);
+          results.push(upgradeAssessment(cursor.value));
           cursor.continue();
         } else {
           resolve(results);
@@ -152,7 +154,7 @@ export function getAssessment(id) {
       const req = tx.objectStore(STORE).get(id);
 
       req.onsuccess = (event) => {
-        resolve(event.target.result ?? null);
+        resolve(upgradeAssessment(event.target.result ?? null));
       };
 
       req.onerror = (event) => {

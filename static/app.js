@@ -11,13 +11,11 @@ import { createAggregator, createGaitAggregator } from './analysis/aggregator.js
 import { acceptFrame, acceptFrameGait } from './analysis/screens.js';
 import { getPoseModel, setPoseModel, loadLandmarker } from './pose/models.js';
 import { compareModels } from './pose/compare_models.js';
+import { getThresholds, saveThresholdOverrides, resetThresholds } from './analysis/thresholds.js';
 import {
-  getThresholds,
-  saveThresholdOverrides,
-  clearThresholdOverride,
-  DEFAULT_THRESHOLDS,
-  THRESHOLD_DESCRIPTIONS,
-} from './analysis/thresholds.js';
+  SCORING_VERSION, RATING_ORDER, RATING_LABEL, RATING_COLOR, worstRating, bySeverity,
+  statusText, groupByRegion, formatMeasurement, formatStat, visibleStats, whyNotAssessable, markNotAssessable,
+} from './analysis/ratings.js';
 import {
   saveAssessment,
   getAssessments,
@@ -68,6 +66,9 @@ const POSITION_HOLD_MS   = 1500;
 // Auto-stop: if body fills >92% of frame for 20 consecutive frames after
 // at least 60 recording frames (~2 s), the patient walked toward the camera.
 let recordingFrameCount = 0;
+// Whole-session counts, across all views of a multi-view recording
+let trackedFrames   = 0;
+let untrackedFrames = 0;
 let walkTowardFrames    = 0;
 const WALK_TOWARD_THRESHOLD = 0.92;
 const WALK_TOWARD_FRAMES    = 20;
@@ -112,8 +113,7 @@ const views = {
   processing: document.getElementById('view-processing'),
   results:    document.getElementById('view-results'),
   history:    document.getElementById('view-history'),
-  summary:    document.getElementById('view-summary'),
-  admin:      document.getElementById('view-admin'),
+  pain:       document.getElementById('view-pain'),
   report:     document.getElementById('view-report'),
   settings:   document.getElementById('view-settings'),
   body:       document.getElementById('view-body'),
@@ -431,6 +431,7 @@ function getBodyH(lms) {
 
 function beginRecording() {
   isPositioning = false;
+  if (!is3D || phase3DIndex === 0) trackedFrames = untrackedFrames = 0;
   recordingFrameCount = 0;
   walkTowardFrames = 0;
   phase3DFrames = 0;
@@ -473,8 +474,7 @@ function nextAngle() {
     nextAngleBtn.classList.add('hidden');
     phaseIndicator.classList.add('hidden');
     debugOverlay.classList.add('hidden');
-    showView('processing');
-    analyseLocally();
+    askAboutPain();
     return;
   }
 
@@ -768,6 +768,7 @@ function startSkeletonLoop() {
             }
           } else if (isRecording && aggregator) {
             recordingFrameCount++;
+            trackedFrames++;
 
             // Auto-stop: patient walked toward camera after exercise
             const bodyH = getBodyH(lms);
@@ -815,6 +816,7 @@ function startSkeletonLoop() {
         } else {
           poseStatus.textContent = 'Waiting for pose…';
           poseStatus.classList.remove('detected');
+          if (isRecording) untrackedFrames++;
           if (isPositioning) {
             positionGoodFrames = 0;
             setPositionOverlay('Step fully into frame', 0);
@@ -845,8 +847,7 @@ function stopRecording() {
     aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex] });
   }
   mediaStream?.getTracks().forEach(t => t.stop());
-  showView('processing');
-  analyseLocally();
+  askAboutPain();
 }
 
 document.getElementById('cancel-btn').addEventListener('click', () => {
@@ -892,9 +893,7 @@ function updateTimerDisplay() {
 
 // ── Local analysis + sync ─────────────────────────────────
 function merge3DResults(phaseResults, screenType) {
-  const GRADE_ORDER = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5 };
   const findings = [];
-  let worstSeverity = 'A';
   let frameCount = 0;
   const stats = [];
   const SCREEN_NAMES = { squat: 'Bodyweight Squat', lunge: 'Split Squat', overhead: 'Overhead Reach' };
@@ -904,7 +903,6 @@ function merge3DResults(phaseResults, screenType) {
     for (const s of (r.stats ?? [])) stats.push(s);
     for (const f of (r.findings ?? [])) {
       findings.push({ ...f, name: `${f.name} · ${r._phaseLabel}` });
-      if (GRADE_ORDER[f.severity] > GRADE_ORDER[worstSeverity]) worstSeverity = f.severity;
     }
   }
 
@@ -913,7 +911,8 @@ function merge3DResults(phaseResults, screenType) {
     screen_type:    screenType,
     camera_angle:   '3d',
     frame_count:    frameCount,
-    worst_severity: worstSeverity,
+    scoring_version: SCORING_VERSION,
+    worst_severity: worstRating(findings),
     has_findings:   findings.length > 0,
     findings,
     stats,
@@ -922,7 +921,56 @@ function merge3DResults(phaseResults, screenType) {
   };
 }
 
-async function analyseLocally() {
+const PAIN_AREAS = ['Foot or ankle', 'Knee', 'Hip', 'Lower back', 'Upper back or neck', 'Shoulder', 'Other'];
+
+/** Pain matters however good the movement looks, so ask before showing results. */
+function askAboutPain() {
+  const areas = new Set();
+  const finish = reported => {
+    showView('processing');
+    analyseLocally({ reported, areas: [...areas] });
+  };
+  views.pain.innerHTML = `
+    <div class="pain-ask">
+      <h1>Any pain during this movement?</h1>
+      <div class="pain-choices">
+        <button class="btn-primary" id="pain-no">No pain</button>
+        <button class="btn-ghost" id="pain-yes">Yes, I had pain</button>
+      </div>
+      <div id="pain-where" class="hidden">
+        <p class="option-label">Where? Choose all that apply.</p>
+        <div class="ob-chip-row">
+          ${PAIN_AREAS.map(p => `<button class="ob-chip" aria-pressed="false" data-pain="${p}">${p}</button>`).join('')}
+        </div>
+        <button class="btn-primary" id="pain-continue">See results</button>
+      </div>
+    </div>`;
+  document.getElementById('pain-no').addEventListener('click', () => finish(false));
+  document.getElementById('pain-yes').addEventListener('click', () => {
+    views.pain.querySelector('.pain-choices').classList.add('hidden');
+    document.getElementById('pain-where').classList.remove('hidden');
+  });
+  views.pain.querySelectorAll('[data-pain]').forEach(chip => chip.addEventListener('click', () => {
+    const { pain } = chip.dataset;
+    if (!areas.delete(pain)) areas.add(pain);
+    chip.classList.toggle('active', areas.has(pain));
+    chip.setAttribute('aria-pressed', areas.has(pain));
+  }));
+  document.getElementById('pain-continue').addEventListener('click', () => finish(true));
+  showView('pain');
+}
+
+function painBannerHtml(pain) {
+  if (!pain?.reported) return '';
+  const where = pain.areas.length ? `: ${pain.areas.join(', ').toLowerCase()}` : '';
+  return `
+    <div class="pain-banner">
+      <strong>Pain reported${where}</strong>
+      <p>Pain matters more than any rating here. Avoid loading this movement and see a doctor or physiotherapist.</p>
+    </div>`;
+}
+
+async function analyseLocally(pain) {
   try {
     let result;
     const allowance = bodyLengths && currentScreen === 'squat' ? leanAllowance(bodyLengths) : 0;
@@ -934,17 +982,27 @@ async function analyseLocally() {
         r._phaseLabel = phase.label;
         return r;
       });
-      result = merge3DResults(results, currentScreen);
+      // Leave out angles with too little data rather than rate them
+      const usable = results.filter(r => !whyNotAssessable({ screen: currentScreen, frameCount: r.frame_count, trackedFraction: 1 }));
+      result = merge3DResults(usable, currentScreen);
+      result.skipped_views = results.filter(r => !usable.includes(r)).map(r => r._phaseLabel);
     } else if (currentScreen === 'gait') {
       if (!aggregator) { showError('No recording data found. Please try again.'); return; }
       result = aggregator.finalize(currentLateralSide, getThresholds());
-      if ((result.step_count ?? 0) < 2) result.depth_warning = true;
     } else {
       if (!aggregator) { showError('No recording data found. Please try again.'); return; }
       const lateralSide = (currentAngle === 'lateral' && currentScreen === 'squat') ? currentLateralSide : null;
       result = aggregator.finalize(currentAngle, currentScreen, getThresholds(), lateralSide, allowance);
-      if (result.frame_count < 5) result.depth_warning = true;
     }
+
+    const reason = whyNotAssessable({
+      screen:          currentScreen,
+      frameCount:      result.frame_count,
+      stepCount:       result.step_count,
+      trackedFraction: trackedFrames / Math.max(1, trackedFrames + untrackedFrames),
+    });
+    if (reason) result = markNotAssessable(result, reason);
+    result.pain = pain;
 
     // The lean allowance only affects side views
     result.body_measurements_used =
@@ -984,65 +1042,38 @@ async function analyseLocally() {
 }
 
 // ── Results rendering ─────────────────────────────────────
-const SEV_COLOR  = {
-  A: 'var(--grade-a)', B: 'var(--grade-b)', C: 'var(--grade-c)',
-  D: 'var(--grade-d)', E: 'var(--grade-e)', F: 'var(--grade-f)',
-  // legacy keys kept for cached/old API responses
-  none: 'var(--grade-a)', mild: 'var(--grade-c)', moderate: 'var(--grade-d)', severe: 'var(--grade-f)',
-};
-const SEV_LABEL  = {
-  A: 'Pass', B: 'Minimal', C: 'Mild', D: 'Moderate', E: 'Significant', F: 'Severe',
-  none: 'Pass', mild: 'Mild', moderate: 'Moderate', severe: 'Severe',
-};
-const SEV_EMOJI  = {
-  A: 'A', B: 'B', C: 'C', D: 'D', E: 'E', F: 'F',
-  none: 'A', mild: 'C', moderate: 'D', severe: 'F',
-};
 const ANGLE_LABEL = { anterior: 'Anterior', lateral: 'Lateral', '3d': 'Multi-View' };
 
+const SCREENING_NOTE = 'This is a screening tool, not a diagnosis. Its cutoffs have not been clinically validated.';
+
 function renderResults(data) {
-  const sev = data.worst_severity, color = SEV_COLOR[sev];
-  const summary = generateSummary(data);
+  const notAssessable = data.worst_severity === 'not_assessable';
 
   // ── Header ──────────────────────────────────────────────
   let html = `
     <div class="results-header">
-      <div class="results-grade-ring" style="border-color:${color};color:${color}">${SEV_EMOJI[sev]}</div>
       <h1>${data.screen_name}</h1>
       <p class="results-meta">${data.screen_type === 'gait' && data.step_count != null ? `${data.step_count} step${data.step_count !== 1 ? 's' : ''} detected · ` : ''}${data.frame_count} frames · ${ANGLE_LABEL[data.camera_angle] ?? ''} view</p>
-      <span class="overall-pill" style="background:${color}">${SEV_LABEL[sev]}</span>
+      <p class="results-status">${statusText(data)}</p>
       ${data.saved ? `<p class="saved-badge">✓ Saved to your history</p>` : ''}
     </div>
     <div class="results-body">
   `;
 
-  // ── Depth warning ─────────────────────────────────────────
-  if (data.depth_warning) {
-    const warnMsg = data.screen_type === 'gait'
-      ? 'Too few steps detected — walk further past the camera for accurate results.'
-      : 'Too few frames captured at depth — try going lower or recording a longer set for accurate results.';
-    html += `
-      <div class="depth-warning">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        <span>${warnMsg}</span>
-      </div>
-    `;
-  }
+  html += painBannerHtml(data.pain);
 
   // ── Summary ──────────────────────────────────────────────
   html += `
     <div class="results-summary-card">
-      <p class="results-summary-text">${summary}</p>
+      <p class="results-summary-text">${generateSummary(data)}</p>
     </div>
+    ${data.skipped_views?.length && !notAssessable ? `<p class="body-used">Not enough was captured to rate: ${data.skipped_views.join(', ')}.</p>` : ''}
     ${data.body_measurements_used ? '<p class="body-used">Scored using your body measurements.</p>' : ''}
   `;
 
   // ── Findings ─────────────────────────────────────────────
-  if (data.findings.length === 0) {
-    html += `<div class="no-findings"><span class="no-findings-icon">✓</span><p>No compensations detected — great movement quality!</p></div>`;
-  } else {
+  if (data.findings.length > 0) {
     // Build Left/Right pair map to detect side-to-side asymmetries
-    const GRADE_ORD_LR = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5 };
     const sideMap = new Map(); // baseType → { left, right }
     for (const f of data.findings) {
       const isLeft  = f.name.startsWith('Left ');
@@ -1053,7 +1084,7 @@ function renderResults(data) {
         sideMap.get(base)[isLeft ? 'left' : 'right'] = f;
       }
     }
-    // Only flag as asymmetric when both sides are present and grades differ
+    // Only flag as asymmetric when both sides are present and ratings differ
     const asymTypes = new Set();
     for (const [base, pair] of sideMap) {
       if (pair.left && pair.right && pair.left.severity !== pair.right.severity) {
@@ -1061,9 +1092,10 @@ function renderResults(data) {
       }
     }
 
-    html += `<h2 class="section-title">Findings &amp; Corrections</h2>`;
-    for (const f of data.findings) {
-      const c = SEV_COLOR[f.severity];
+    for (const [region, regionFindings] of groupByRegion(data.findings)) {
+    html += `<h2 class="section-title">${region}</h2>`;
+    for (const f of regionFindings) {
+      const c = RATING_COLOR[f.severity];
       const rec = getRecommendationInfo(f.name);
       const tipsHtml = rec
         ? `<ul class="finding-tips">${rec.tips.map(t => `<li>${t}</li>`).join('')}</ul>`
@@ -1083,10 +1115,10 @@ function renderResults(data) {
           const thisSide  = isLeft ? 'left' : 'right';
           const otherSide = isLeft ? 'right' : 'left';
           const otherF    = pair[otherSide];
-          if (otherF && GRADE_ORD_LR[f.severity] > GRADE_ORD_LR[otherF.severity]) {
+          if (otherF && RATING_ORDER[f.severity] > RATING_ORDER[otherF.severity]) {
             asymHtml = `<span class="side-asym-badge">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              Worse than ${otherSide} side (Grade ${otherF.severity})
+              Worse than ${otherSide} side (${RATING_LABEL[otherF.severity].toLowerCase()})
             </span>`;
           }
         }
@@ -1102,10 +1134,11 @@ function renderResults(data) {
       html += `
         <div class="finding-card${isDisputed(f.name, data.recorded_at) ? ' is-disputed' : ''}" style="--border-color:${c}">
           <div class="finding-header">
-            <span class="severity-badge" style="background:${c}">${SEV_LABEL[f.severity]}</span>
+            <span class="severity-badge" style="background:${c}">${RATING_LABEL[f.severity]}</span>
             <span class="finding-name">${f.name}</span>
             ${snapHtml}
           </div>
+          <p class="finding-measure">${formatMeasurement(f)}</p>
           <p class="finding-desc">${f.description}</p>
           ${asymHtml}
           ${whatHtml}
@@ -1116,27 +1149,26 @@ function renderResults(data) {
         </div>
       `;
     }
+    }
     const suggestion     = getAdaptiveSuggestion(data.findings.map(f => f.name));
     const suggFromMissed = getAdaptiveFromSuggestions(data.findings.map(f => f.name));
     html += adaptiveBannerHtml(suggestion);
     html += suggestionBannerHtml(suggFromMissed);
-    html += missedFindingsPanelHtml(data.findings.map(f => f.name), data.recorded_at);
   }
+  if (!notAssessable) html += missedFindingsPanelHtml(data.findings.map(f => f.name), data.recorded_at);
 
   // ── Biomechanical Measurements (collapsible) ──────────────
-  const NORMALIZED_FIELDS = new Set(['left_knee_frontal_angle', 'right_knee_frontal_angle', 'lateral_trunk_shift', 'head_forward_offset']);
   let statsHtml = '';
   if (data.stats.length > 0) {
     statsHtml += `<div class="stats-grid" style="margin-bottom:20px">`;
-    for (const s of data.stats) {
-      const unit = NORMALIZED_FIELDS.has(s.field) ? '' : '°';
+    for (const s of visibleStats(data)) {
       statsHtml += `
         <div class="stat-card">
           <div class="stat-name">${s.name}</div>
           <div class="stat-values">
-            <div class="stat-item"><span class="stat-label">Min</span><span class="stat-value">${s.min}${unit}</span></div>
-            <div class="stat-item main"><span class="stat-label">Mean</span><span class="stat-value">${s.mean}${unit}</span></div>
-            <div class="stat-item"><span class="stat-label">Max</span><span class="stat-value">${s.max}${unit}</span></div>
+            <div class="stat-item"><span class="stat-label">Min</span><span class="stat-value">${formatStat(s.field, s.min)}</span></div>
+            <div class="stat-item main"><span class="stat-label">Mean</span><span class="stat-value">${formatStat(s.field, s.mean)}</span></div>
+            <div class="stat-item"><span class="stat-label">Max</span><span class="stat-value">${formatStat(s.field, s.max)}</span></div>
           </div>
         </div>
       `;
@@ -1144,7 +1176,7 @@ function renderResults(data) {
     statsHtml += `</div>`;
   }
 
-  html += `
+  if (data.stats.length > 0) html += `
     <details class="bio-details">
       <summary class="bio-summary">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
@@ -1166,6 +1198,7 @@ function renderResults(data) {
 
   // ── Actions ───────────────────────────────────────────────
   html += `
+      <p class="screening-note">${SCREENING_NOTE}</p>
       <div class="results-actions">
         <button class="btn-primary" id="again-btn">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.45"/></svg>
@@ -1236,126 +1269,18 @@ const TREND_ICON  = { improving: '↑', stable: '→', declining: '↓' };
 const TREND_LABEL = { improving: 'Improving', stable: 'Stable', declining: 'Declining' };
 const TREND_CLASS = { improving: 'trend-up', stable: 'trend-stable', declining: 'trend-down' };
 
-const SEV_COLOR_VAR = {
-  A: 'var(--grade-a)', B: 'var(--grade-b)', C: 'var(--grade-c)',
-  D: 'var(--grade-d)', E: 'var(--grade-e)', F: 'var(--grade-f)',
-};
-const SEV_LABEL_S = {
-  A: 'Pass', B: 'Minimal', C: 'Mild', D: 'Moderate', E: 'Significant', F: 'Severe',
-};
-
-async function loadSummary() {
-  showView('summary');
-  const el = views.summary;
-  el.innerHTML = '<div class="summary-loading"><div class="spinner-ring"></div><p>Building summary…</p></div>';
-
-  const assessments = await getAssessments(200);
-  const summary = computeGlobalSummary(assessments);
-
-  if (!summary) {
-    el.innerHTML = `
-      <div class="summary-empty">
-        <div class="summary-empty-icon"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8M8 8h5M8 16h3"/></svg></div>
-        <h2>No assessments yet</h2>
-        <p>Complete at least one assessment to see your movement summary.</p>
-        <button class="btn-primary" style="margin-top:20px" onclick="showView('setup')">Start Assessment</button>
-      </div>`;
-    return;
-  }
-
-  const fromDate = summary.dateRange.from.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const toDate   = summary.dateRange.to.toLocaleDateString('en-US',   { month: 'short', day: 'numeric', year: 'numeric' });
-  const sameDay  = fromDate === toDate;
-
-  const overallTrendIcon  = summary.overallTrend ? TREND_ICON[summary.overallTrend]  : '';
-  const overallTrendClass = summary.overallTrend ? TREND_CLASS[summary.overallTrend] : '';
-  const overallTrendLabel = summary.overallTrend ? TREND_LABEL[summary.overallTrend] : '';
-
-  // ── Chain cards ──
-  const chainCards = summary.chains.map(chain => {
-    const isPassing = chain.grade === 'A';
-    const gradeColor = SEV_COLOR_VAR[chain.grade];
-    const trendHtml = chain.trend
-      ? `<span class="chain-trend ${TREND_CLASS[chain.trend]}">${TREND_ICON[chain.trend]} ${TREND_LABEL[chain.trend]}</span>`
-      : '';
-    const confirmedHtml = chain.confirmedIn.length
-      ? `<div class="chain-confirmed">Confirmed in: ${chain.confirmedIn.map(s => `<span class="chain-tag">${s}</span>`).join('')}</div>`
-      : '';
-    const correctionsHtml = !isPassing
-      ? `<div class="chain-corrections">
-           <p class="chain-corrections-label">Recommended focus</p>
-           <ul>${chain.corrections.map(c => `<li>${c}</li>`).join('')}</ul>
-         </div>`
-      : '';
-
-    return `
-      <div class="chain-card ${isPassing ? 'chain-passing' : ''}">
-        <div class="chain-header">
-          <span class="chain-icon">${chain.icon}</span>
-          <div class="chain-title-group">
-            <span class="chain-label">${chain.label}</span>
-            ${confirmedHtml}
-          </div>
-          <div class="chain-grade-wrap">
-            <span class="chain-grade" style="background:${gradeColor}">${chain.grade}</span>
-            ${trendHtml}
-          </div>
-        </div>
-        <p class="chain-description">${chain.description}</p>
-        ${correctionsHtml}
-      </div>`;
-  }).join('');
-
-  el.innerHTML = `
-    <div class="summary-wrap">
-
-      <!-- ── Score header ── -->
-      <div class="summary-hero">
-        <div class="summary-score-block">
-          <div class="summary-overall-grade" style="background:${SEV_COLOR_VAR[summary.overallGrade]}">
-            ${summary.overallGrade}
-          </div>
-          <div class="summary-score-meta">
-            <span class="summary-score-label">Movement System</span>
-            <span class="summary-score-sublabel">${SEV_LABEL_S[summary.overallGrade]}</span>
-          </div>
-        </div>
-        ${summary.overallTrend ? `
-        <div class="summary-trend-block ${overallTrendClass}">
-          <span class="summary-trend-icon">${overallTrendIcon}</span>
-          <span class="summary-trend-label">${overallTrendLabel}</span>
-        </div>` : ''}
-      </div>
-
-      <!-- ── Meta row ── -->
-      <div class="summary-meta-row">
-        <span>${summary.assessmentCount} assessment${summary.assessmentCount !== 1 ? 's' : ''}</span>
-        <span>·</span>
-        <span>${sameDay ? fromDate : `${fromDate} – ${toDate}`}</span>
-        ${summary.activeChainCount > 0 ? `<span>·</span><span>${summary.activeChainCount} active chain${summary.activeChainCount !== 1 ? 's' : ''}</span>` : ''}
-      </div>
-
-      <!-- ── Chain cards ── -->
-      <h2 class="summary-section-title">Movement Chains</h2>
-      <div class="summary-chains">
-        ${chainCards}
-      </div>
-
-    </div>`;
-}
-
 async function loadHistory() {
   showView('history');
   views.history.innerHTML = `<div class="processing-content"><div class="spinner-ring"></div></div>`;
 
   try {
     const assessments = await getAssessments(200);
-    const summary = computeGlobalSummary(assessments);
+    const summary = computeGlobalSummary(assessments.map(applyDisabledFindings));
 
     // Build by_screen progress (oldest-first for the trend chart)
     const by_screen = { squat: [], lunge: [], overhead: [], gait: [] };
-    for (const a of [...assessments].reverse()) {
-      if (by_screen[a.screen_type]) {
+    for (const a of assessments.map(applyDisabledFindings).reverse()) {
+      if (by_screen[a.screen_type] && a.worst_severity !== 'not_assessable') {
         by_screen[a.screen_type].push({ recorded_at: a.recorded_at, worst_severity: a.worst_severity });
       }
     }
@@ -1387,8 +1312,7 @@ function renderHistory(assessments, byScreen, summary) {
     const overallTrendLabel = summary.overallTrend ? TREND_LABEL[summary.overallTrend] : '';
 
     const chainCards = summary.chains.map(chain => {
-      const isPassing  = chain.grade === 'A';
-      const gradeColor = SEV_COLOR_VAR[chain.grade];
+      const isPassing  = !(chain.priority > 0);
       const trendHtml  = chain.trend
         ? `<span class="chain-trend ${TREND_CLASS[chain.trend]}">${TREND_ICON[chain.trend]} ${TREND_LABEL[chain.trend]}</span>`
         : '';
@@ -1404,7 +1328,7 @@ function renderHistory(assessments, byScreen, summary) {
             <span class="chain-icon">${chain.icon}</span>
             <div class="chain-title-group"><span class="chain-label">${chain.label}</span>${confirmedHtml}</div>
             <div class="chain-grade-wrap">
-              <span class="chain-grade" style="background:${gradeColor}">${chain.grade}</span>
+              <span class="chain-rating" style="background:${RATING_COLOR[chain.rating]}">${RATING_LABEL[chain.rating]}</span>
               ${trendHtml}
             </div>
           </div>
@@ -1417,10 +1341,11 @@ function renderHistory(assessments, byScreen, summary) {
       <div class="summary-wrap">
         <div class="summary-hero">
           <div class="summary-score-block">
-            <div class="summary-overall-grade" style="background:${SEV_COLOR_VAR[summary.overallGrade]}">${summary.overallGrade}</div>
             <div class="summary-score-meta">
-              <span class="summary-score-label">Movement System</span>
-              <span class="summary-score-sublabel">${SEV_LABEL_S[summary.overallGrade]}</span>
+              <span class="summary-score-label">${summary.activeChainCount
+                ? `${summary.activeChainCount} area${summary.activeChainCount !== 1 ? 's' : ''} to work on`
+                : 'Tested areas within normal limits'}</span>
+              ${summary.painCount ? `<span class="summary-score-sublabel">Pain reported in ${summary.painCount} of ${summary.assessmentCount} assessments</span>` : ''}
             </div>
           </div>
           ${summary.overallTrend ? `<div class="summary-trend-block ${overallTrendClass}"><span class="summary-trend-icon">${overallTrendIcon}</span><span class="summary-trend-label">${overallTrendLabel}</span></div>` : ''}
@@ -1429,7 +1354,6 @@ function renderHistory(assessments, byScreen, summary) {
           <span>${summary.assessmentCount} assessment${summary.assessmentCount !== 1 ? 's' : ''}</span>
           <span>·</span>
           <span>${sameDay ? fromDate : `${fromDate} – ${toDate}`}</span>
-          ${summary.activeChainCount > 0 ? `<span>·</span><span>${summary.activeChainCount} active chain${summary.activeChainCount !== 1 ? 's' : ''}</span>` : ''}
         </div>
         <h2 class="summary-section-title">Movement Chains</h2>
         <div class="summary-chains">${chainCards}</div>
@@ -1441,7 +1365,7 @@ function renderHistory(assessments, byScreen, summary) {
 
   // ── Sessions tab content ───────────────────────────────────
   const hasData = Object.values(byScreen).some(pts => pts.length > 0);
-  let sessionsHtml = `<div class="card chart-card"><h2 class="card-title">Severity Trend</h2>`;
+  let sessionsHtml = `<div class="card chart-card"><h2 class="card-title">Most serious finding over time</h2>`;
   if (hasData) {
     sessionsHtml += `<div id="trend-chart-container" class="trend-chart"></div>`;
     sessionsHtml += `<div class="trend-legend">`;
@@ -1463,7 +1387,7 @@ function renderHistory(assessments, byScreen, summary) {
     sessionsHtml += `<div class="assessments-list">`;
     for (const a of assessments) {
       const displayA   = applyDisabledFindings(a);
-      const color      = SEV_COLOR[displayA.worst_severity];
+      const color      = RATING_COLOR[displayA.worst_severity];
       const date  = new Date(a.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
       const screenName = a.screen_type.charAt(0).toUpperCase() + a.screen_type.slice(1);
       sessionsHtml += `
@@ -1474,7 +1398,7 @@ function renderHistory(assessments, byScreen, summary) {
               <div class="assessment-title">${screenName}${a.screen_type === 'lunge' && a.lead_side ? ` (${a.lead_side})` : ''} · ${ANGLE_LABEL[a.camera_angle] ?? a.camera_angle}</div>
               <div class="assessment-date">${date}</div>
             </div>
-            <span class="assessment-sev-pill" style="background:${color}">${SEV_LABEL[displayA.worst_severity]}</span>
+            <span class="assessment-sev-pill" style="background:${color}">${statusText(displayA)}${a.pain?.reported ? ' · Pain' : ''}</span>
             <button class="delete-btn" data-delete-id="${a.id}" title="Delete assessment" aria-label="Delete assessment">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
             </button>
@@ -1573,20 +1497,20 @@ async function toggleAssessmentDetail(id) {
       return;
     }
     const displayData = applyDisabledFindings(data);
-    let inner = '';
+    let inner = painBannerHtml(data.pain);
     if (displayData.findings.length === 0) {
-      inner = `<div class="no-findings" style="margin-top:10px"><span class="no-findings-icon" style="font-size:24px">✓</span><p>No compensations detected.</p></div>`;
+      inner += `<div class="no-findings" style="margin-top:10px"><p>${displayData.not_assessable_reason ?? 'All measurements within normal limits.'}</p></div>`;
     } else {
-      for (const f of displayData.findings) {
-        const c = SEV_COLOR[f.severity];
+      for (const f of [...displayData.findings].sort(bySeverity)) {
+        const c = RATING_COLOR[f.severity];
         inner += `
           <div class="finding-card${isDisputed(f.name, data.recorded_at) ? ' is-disputed' : ''}" style="--border-color:${c}">
             <div class="finding-header">
-              <span class="severity-badge" style="background:${c}">${SEV_LABEL[f.severity]}</span>
+              <span class="severity-badge" style="background:${c}">${RATING_LABEL[f.severity]}</span>
               <span class="finding-name">${f.name}</span>
             </div>
+            <p class="finding-measure">${formatMeasurement(f)}</p>
             <p class="finding-desc">${f.description}</p>
-            ${f.metric_value != null ? `<p class="finding-metric">${f.metric_label}: <strong>${f.metric_value}</strong></p>` : ''}
             <div class="finding-footer">
               ${disputeBtnHtml(f.name, f.metric_value, data.recorded_at)}
             </div>
@@ -1594,7 +1518,7 @@ async function toggleAssessmentDetail(id) {
         `;
       }
     }
-    inner += missedFindingsPanelHtml(displayData.findings.map(f => f.name), data.recorded_at);
+    if (displayData.worst_severity !== 'not_assessable') inner += missedFindingsPanelHtml(displayData.findings.map(f => f.name), data.recorded_at);
     inner += `
       <div style="padding:10px 0 4px">
         <button class="btn-ghost report-btn-history" style="font-size:13px;display:flex;align-items:center;gap:6px" data-assessment-id="${id}">
@@ -1607,7 +1531,7 @@ async function toggleAssessmentDetail(id) {
     wireDisputeButtons(body, displayData.findings.map(f => f.name), null);
     wireAdaptiveBtn(body);
     wireMissedPanel(body, displayData.findings.map(f => f.name), null);
-    body.querySelector('.report-btn-history').addEventListener('click', () => renderReport(data, 'history'));
+    body.querySelector('.report-btn-history').addEventListener('click', () => renderReport(displayData, 'history'));
   } catch {
     body.innerHTML = `<p style="padding:16px;color:var(--severe);font-size:13px">Failed to load details.</p>`;
   }
@@ -1618,9 +1542,8 @@ function drawTrendChart(container, byScreen) {
   const W   = container.clientWidth || 320;
   const H   = 160;
   const PAD = { top: 12, right: 16, bottom: 28, left: 44 };
-  const SEV_NUM = { A: 0, B: 0.5, C: 1, D: 2, E: 2.5, F: 3, none: 0, mild: 1, moderate: 2, severe: 3 };
-  // Labels from top (i=3) to bottom (i=0): Pass at top = good, Severe at bottom = bad
-  const YLABELS = ['Severe', 'Mod', 'Mild', 'Pass'];
+  // From bottom (severe) to top (normal), so an improving line goes up
+  const YLABELS = ['Severe', 'Mod', 'Mild', 'Normal'];
 
   const allPoints = Object.values(byScreen).flat();
   if (!allPoints.length) return;
@@ -1631,8 +1554,7 @@ function drawTrendChart(container, byScreen) {
   const cH = H - PAD.top - PAD.bottom;
 
   const xS = t => PAD.left + (minT === maxT ? cW / 2 : ((t - minT) / (maxT - minT)) * cW);
-  // A(0) → top of chart (good); F(3) → bottom (bad). Improvement = line goes up.
-  const yS = s => PAD.top + (SEV_NUM[s] / 3) * cH;
+  const yS = s => PAD.top + (RATING_ORDER[s] / 3) * cH;
 
   let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;overflow:visible">`;
 
@@ -1678,289 +1600,6 @@ function resetApp() {
   showView('setup');
 }
 
-// ── Admin threshold page ──────────────────────────────────
-
-const THRESHOLD_GROUPS = [
-  {
-    label: 'Knee Valgus', tests: ['squat', 'lunge'], unit: 'norm', step: 0.01, precision: 2,
-    note: 'Medial deviation of knee from hip-ankle line, normalised by hip width. Higher = worse valgus.',
-    keys: [
-      { key: 'knee_valgus_b', label: 'Grade B trigger' },
-      { key: 'knee_valgus_c', label: 'Grade C trigger' },
-      { key: 'knee_valgus_d', label: 'Grade D trigger' },
-      { key: 'knee_valgus_e', label: 'Grade E trigger' },
-      { key: 'knee_valgus_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Forward Trunk Lean', tests: ['squat', 'lunge', 'overhead'], unit: '°', step: 1, precision: 1,
-    keys: [
-      { key: 'trunk_lean_b', label: 'Grade B trigger' },
-      { key: 'trunk_lean_c', label: 'Grade C trigger' },
-      { key: 'trunk_lean_d', label: 'Grade D trigger' },
-      { key: 'trunk_lean_e', label: 'Grade E trigger' },
-      { key: 'trunk_lean_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Lateral Trunk Shift', tests: ['squat', 'lunge', 'overhead'], unit: 'norm', step: 0.005, precision: 3,
-    note: 'Normalised image coordinate offset (0–1 range).',
-    keys: [
-      { key: 'lateral_shift_b', label: 'Grade B trigger' },
-      { key: 'lateral_shift_c', label: 'Grade C trigger' },
-      { key: 'lateral_shift_d', label: 'Grade D trigger' },
-      { key: 'lateral_shift_e', label: 'Grade E trigger' },
-      { key: 'lateral_shift_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Lateral Spinal Flexion', tests: ['squat', 'lunge', 'overhead'], unit: '°', step: 0.5, precision: 1,
-    keys: [
-      { key: 'lateral_flexion_b', label: 'Grade B trigger' },
-      { key: 'lateral_flexion_c', label: 'Grade C trigger' },
-      { key: 'lateral_flexion_d', label: 'Grade D trigger' },
-      { key: 'lateral_flexion_e', label: 'Grade E trigger' },
-      { key: 'lateral_flexion_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Spinal Curvature', tests: ['squat', 'lunge', 'overhead'], unit: '°', step: 0.5, precision: 1,
-    note: 'Deviation from 180° (straight spine). Higher = more curvature required to flag.',
-    keys: [
-      { key: 'spine_curve_b', label: 'Grade B trigger' },
-      { key: 'spine_curve_c', label: 'Grade C trigger' },
-      { key: 'spine_curve_d', label: 'Grade D trigger' },
-      { key: 'spine_curve_e', label: 'Grade E trigger' },
-      { key: 'spine_curve_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Ankle / Heel Rise', tests: ['squat', 'lunge'], unit: '°', step: 1, precision: 1,
-    note: 'Lower angle = more restricted dorsiflexion. Lower threshold = more sensitive.',
-    keys: [
-      { key: 'ankle_df_b', label: 'Grade B trigger' },
-      { key: 'ankle_df_c', label: 'Grade C trigger' },
-      { key: 'ankle_df_d', label: 'Grade D trigger' },
-      { key: 'ankle_df_e', label: 'Grade E trigger' },
-      { key: 'ankle_df_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Bilateral Symmetry', tests: ['squat', 'lunge', 'overhead'], unit: 'ratio', step: 0.01, precision: 2,
-    note: 'Asymmetry ratio 0–1 where 0 = perfect symmetry.',
-    keys: [
-      { key: 'asymmetry_b', label: 'Grade B trigger' },
-      { key: 'asymmetry_c', label: 'Grade C trigger' },
-      { key: 'asymmetry_d', label: 'Grade D trigger' },
-      { key: 'asymmetry_e', label: 'Grade E trigger' },
-      { key: 'asymmetry_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Upper Trunk Flexion', tests: ['lateral'], unit: '°', step: 1, precision: 1,
-    note: 'Lateral view only. Ear→shoulder segment angle from vertical.',
-    keys: [
-      { key: 'upper_trunk_b', label: 'Grade B trigger' },
-      { key: 'upper_trunk_c', label: 'Grade C trigger' },
-      { key: 'upper_trunk_d', label: 'Grade D trigger' },
-      { key: 'upper_trunk_e', label: 'Grade E trigger' },
-      { key: 'upper_trunk_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Head Forward Posture', tests: ['lateral'], unit: 'norm', step: 0.005, precision: 3,
-    note: 'Lateral view only. Normalised horizontal ear-to-shoulder offset.',
-    keys: [
-      { key: 'head_forward_b', label: 'Grade B trigger' },
-      { key: 'head_forward_c', label: 'Grade C trigger' },
-      { key: 'head_forward_d', label: 'Grade D trigger' },
-      { key: 'head_forward_e', label: 'Grade E trigger' },
-      { key: 'head_forward_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Squat — Trunk Lean', tests: ['squat'], unit: '°', step: 1, precision: 1,
-    note: 'Squat-specific thresholds only. Optimal squat trunk lean is 20–40°, so triggering below 45° would flag normal technique.',
-    keys: [
-      { key: 'squat_trunk_lean_b', label: 'Grade B trigger' },
-      { key: 'squat_trunk_lean_c', label: 'Grade C trigger' },
-      { key: 'squat_trunk_lean_d', label: 'Grade D trigger' },
-      { key: 'squat_trunk_lean_e', label: 'Grade E trigger' },
-      { key: 'squat_trunk_lean_f', label: 'Grade F trigger' },
-    ],
-  },
-  {
-    label: 'Dorsiflexion — Tibial Angle', tests: ['squat', 'lunge', 'lateral'], unit: '°', step: 0.5, precision: 1,
-    note: 'Lateral view only. Angle of tibia from vertical at squat depth. Optimal: 30–40°. Lower threshold = more restricted ankle.',
-    keys: [
-      { key: 'tibial_angle_b', label: 'Grade B trigger (lower is worse)' },
-      { key: 'tibial_angle_c', label: 'Grade C trigger (lower is worse)' },
-      { key: 'tibial_angle_d', label: 'Grade D trigger (lower is worse)' },
-      { key: 'tibial_angle_e', label: 'Grade E trigger (lower is worse)' },
-      { key: 'tibial_angle_f', label: 'Grade F trigger (lower is worse)' },
-    ],
-  },
-  {
-    label: 'Pelvic Tilt', tests: ['squat', 'lunge', 'overhead'], unit: '°', step: 0.5, precision: 1,
-    note: 'Anterior view. Angle of hip line from horizontal. Even small tilts can indicate hip weakness.',
-    keys: [
-      { key: 'pelvic_tilt_b', label: 'Grade B trigger' },
-      { key: 'pelvic_tilt_c', label: 'Grade C trigger' },
-      { key: 'pelvic_tilt_d', label: 'Grade D trigger' },
-      { key: 'pelvic_tilt_e', label: 'Grade E trigger' },
-      { key: 'pelvic_tilt_f', label: 'Grade F trigger' },
-    ],
-  },
-];
-
-function loadAdminPage() {
-  showView('admin');
-  const current = getThresholds();
-  const thresholds = {};
-  for (const key of Object.keys(DEFAULT_THRESHOLDS)) {
-    thresholds[key] = {
-      value:        current[key],
-      default:      DEFAULT_THRESHOLDS[key],
-      is_overridden: current[key] !== DEFAULT_THRESHOLDS[key],
-      description:  THRESHOLD_DESCRIPTIONS[key] ?? key,
-    };
-  }
-  renderAdminPage({ thresholds });
-}
-
-function renderAdminPage(data) {
-  const thresholds = data.thresholds;
-
-  let html = `
-    <div class="admin-header">
-      <h1>Threshold Settings</h1>
-      <p>Adjust when compensation patterns are flagged. Changes take effect on the next analysis.</p>
-    </div>
-    <div class="filter-tabs">
-      <button class="filter-tab active" data-filter="all">All</button>
-      <button class="filter-tab" data-filter="squat">Squat</button>
-      <button class="filter-tab" data-filter="lunge">Lunge</button>
-      <button class="filter-tab" data-filter="overhead">Overhead</button>
-      <button class="filter-tab" data-filter="lateral">↔ Lateral View</button>
-    </div>
-  `;
-
-  for (const group of THRESHOLD_GROUPS) {
-    const testsAttr = group.tests.join(' ');
-    const testBadges = group.tests.map(t => `<span class="test-badge">${t}</span>`).join('');
-
-    let rows = '';
-    for (const { key, label } of group.keys) {
-      const t = thresholds[key];
-      if (!t) continue;
-      const val  = t.value;
-      const def  = t.default;
-      const mod  = t.is_overridden;
-      rows += `
-        <div class="threshold-row${mod ? ' dirty' : ''}" data-key="${key}" data-default="${def}">
-          <div class="threshold-label-wrap">
-            <span class="threshold-label">${label}</span>
-            <span class="threshold-modified${mod ? '' : ' hidden'}">Modified</span>
-          </div>
-          <div class="threshold-controls">
-            <div class="threshold-input-wrap">
-              <input
-                type="number"
-                class="threshold-input"
-                value="${val.toFixed(group.precision)}"
-                step="${group.step}"
-                min="0"
-                data-original="${val}"
-                title="${t.description}"
-              />
-              <span class="threshold-unit">${group.unit}</span>
-            </div>
-            <span class="threshold-default">Default: ${def}</span>
-            <button class="threshold-save-btn" disabled>Save</button>
-            <button class="threshold-reset-btn${mod ? '' : ' hidden'}" title="Reset to default">↺</button>
-          </div>
-        </div>
-      `;
-    }
-
-    html += `
-      <div class="threshold-group" data-tests="${testsAttr}">
-        <div class="card">
-          <div class="threshold-group-header">
-            <h2 class="card-title" style="margin-bottom:0">${group.label}</h2>
-            <div class="test-badges">${testBadges}</div>
-          </div>
-          ${group.note ? `<p style="font-size:12px;color:var(--text-3);margin-bottom:10px;line-height:1.4">${group.note}</p>` : ''}
-          ${rows}
-        </div>
-      </div>
-    `;
-  }
-
-  html += `<div style="padding-bottom:40px"></div>`;
-  views.admin.innerHTML = html;
-}
-
-views.admin.addEventListener('input', e => {
-  if (!e.target.matches('.threshold-input')) return;
-  const row     = e.target.closest('.threshold-row');
-  const saveBtn = row.querySelector('.threshold-save-btn');
-  const changed = parseFloat(e.target.value) !== parseFloat(e.target.dataset.original);
-  saveBtn.disabled = !changed || isNaN(parseFloat(e.target.value));
-});
-
-views.admin.addEventListener('click', e => {
-  if (e.target.matches('.filter-tab')) {
-    document.querySelectorAll('.filter-tab').forEach(t => t.classList.toggle('active', t === e.target));
-    const filter = e.target.dataset.filter;
-    document.querySelectorAll('.threshold-group').forEach(g => {
-      g.style.display = (filter === 'all' || g.dataset.tests.split(' ').includes(filter)) ? '' : 'none';
-    });
-    return;
-  }
-  if (e.target.matches('.threshold-save-btn')) { saveThreshold(e.target.closest('.threshold-row')); return; }
-  if (e.target.matches('.threshold-reset-btn')) { resetThreshold(e.target.closest('.threshold-row')); }
-});
-
-function saveThreshold(row) {
-  const key     = row.dataset.key;
-  const input   = row.querySelector('.threshold-input');
-  const saveBtn = row.querySelector('.threshold-save-btn');
-  const value   = parseFloat(input.value);
-  if (isNaN(value)) return;
-
-  try {
-    saveThresholdOverrides({ [key]: value });
-    input.dataset.original = value;
-    row.querySelector('.threshold-modified').classList.remove('hidden');
-    row.querySelector('.threshold-reset-btn').classList.remove('hidden');
-    showToast('Saved');
-  } catch {
-    showToast('Failed to save', 'error');
-  } finally {
-    saveBtn.disabled = parseFloat(input.value) === parseFloat(input.dataset.original);
-  }
-}
-
-function resetThreshold(row) {
-  const key      = row.dataset.key;
-  const input    = row.querySelector('.threshold-input');
-  const resetBtn = row.querySelector('.threshold-reset-btn');
-  const defVal   = parseFloat(row.dataset.default);
-
-  try {
-    clearThresholdOverride(key);
-    input.value = defVal;
-    input.dataset.original = defVal;
-    row.querySelector('.threshold-modified').classList.add('hidden');
-    resetBtn.classList.add('hidden');
-    row.querySelector('.threshold-save-btn').disabled = true;
-    showToast('Reset to default');
-  } catch {
-    showToast('Failed to reset', 'error');
-  }
-}
-
 function showToast(msg, type = 'success') {
   const existing = document.querySelector('.toast');
   if (existing) existing.remove();
@@ -1985,7 +1624,7 @@ const SENS_DESC = {
 };
 
 // Each entry maps a stat field to a calibration group descriptor.
-// (screenType) → { title, unit, lowerIsWorse, absRef, offsets[B,C,D], keys[B,C,D] }
+// (screenType) → { title, unit, lowerIsWorse, absRef, offsets, keys (mild, moderate, severe) }
 // offsets are added to (higherIsWorse) or subtracted from (lowerIsWorse) the baseline.
 // absRef=true means use |mean| as the baseline (for signed/bilateral metrics).
 const CALIBRATION_MAP = {
@@ -1996,8 +1635,8 @@ const CALIBRATION_MAP = {
     absRef:       false,
     offsets:      [8, 14, 25],
     keys:         screenType === 'squat'
-      ? ['squat_trunk_lean_b', 'squat_trunk_lean_c', 'squat_trunk_lean_d']
-      : ['trunk_lean_b', 'trunk_lean_c', 'trunk_lean_d'],
+      ? ['squat_trunk_lean_mild', 'squat_trunk_lean_moderate', 'squat_trunk_lean_severe']
+      : ['trunk_lean_mild', 'trunk_lean_moderate', 'trunk_lean_severe'],
   }),
   tibial_angle_left: () => ({
     title:        'Tibial Angle (Ankle DF Proxy)',
@@ -2005,7 +1644,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: true,
     absRef:       false,
     offsets:      [5, 10, 15],
-    keys:         ['tibial_angle_b', 'tibial_angle_c', 'tibial_angle_d'],
+    keys:         ['tibial_angle_mild', 'tibial_angle_moderate', 'tibial_angle_severe'],
   }),
   tibial_angle_right: () => ({
     title:        'Tibial Angle (Ankle DF Proxy)',
@@ -2013,7 +1652,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: true,
     absRef:       false,
     offsets:      [5, 10, 15],
-    keys:         ['tibial_angle_b', 'tibial_angle_c', 'tibial_angle_d'],
+    keys:         ['tibial_angle_mild', 'tibial_angle_moderate', 'tibial_angle_severe'],
   }),
   left_knee_frontal_angle: () => ({
     title:        'Knee Valgus',
@@ -2021,7 +1660,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       false,
     offsets:      [0.025, 0.05, 0.09],
-    keys:         ['knee_valgus_b', 'knee_valgus_c', 'knee_valgus_d'],
+    keys:         ['knee_valgus_mild', 'knee_valgus_moderate', 'knee_valgus_severe'],
   }),
   right_knee_frontal_angle: () => ({
     title:        'Knee Valgus',
@@ -2029,7 +1668,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       false,
     offsets:      [0.025, 0.05, 0.09],
-    keys:         ['knee_valgus_b', 'knee_valgus_c', 'knee_valgus_d'],
+    keys:         ['knee_valgus_mild', 'knee_valgus_moderate', 'knee_valgus_severe'],
   }),
   pelvic_tilt_degrees: () => ({
     title:        'Pelvic Tilt',
@@ -2037,7 +1676,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       true,
     offsets:      [2, 4, 7],
-    keys:         ['pelvic_tilt_b', 'pelvic_tilt_c', 'pelvic_tilt_d'],
+    keys:         ['pelvic_tilt_mild', 'pelvic_tilt_moderate', 'pelvic_tilt_severe'],
   }),
   lateral_flexion_degrees: () => ({
     title:        'Lateral Trunk Flexion',
@@ -2045,7 +1684,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       true,
     offsets:      [2, 4, 7],
-    keys:         ['lateral_flexion_b', 'lateral_flexion_c', 'lateral_flexion_d'],
+    keys:         ['lateral_flexion_mild', 'lateral_flexion_moderate', 'lateral_flexion_severe'],
   }),
   upper_trunk_angle: () => ({
     title:        'Upper Trunk Angle',
@@ -2053,7 +1692,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       false,
     offsets:      [5, 10, 18],
-    keys:         ['upper_trunk_b', 'upper_trunk_c', 'upper_trunk_d'],
+    keys:         ['upper_trunk_mild', 'upper_trunk_moderate', 'upper_trunk_severe'],
   }),
   lateral_trunk_shift: () => ({
     title:        'Lateral Trunk Shift',
@@ -2061,7 +1700,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       true,
     offsets:      [0.015, 0.025, 0.04],
-    keys:         ['lateral_shift_b', 'lateral_shift_c', 'lateral_shift_d'],
+    keys:         ['lateral_shift_mild', 'lateral_shift_moderate', 'lateral_shift_severe'],
   }),
   hip_lateral_shift: () => ({
     title:        'Hip Lateral Shift',
@@ -2069,7 +1708,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       true,
     offsets:      [0.04, 0.08, 0.14],
-    keys:         ['hip_shift_b', 'hip_shift_c', 'hip_shift_d'],
+    keys:         ['hip_shift_mild', 'hip_shift_moderate', 'hip_shift_severe'],
   }),
   shoulder_tilt_degrees: () => ({
     title:        'Shoulder Tilt',
@@ -2077,7 +1716,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       true,
     offsets:      [2, 3, 5],
-    keys:         ['shoulder_tilt_b', 'shoulder_tilt_c', 'shoulder_tilt_d'],
+    keys:         ['shoulder_tilt_mild', 'shoulder_tilt_moderate', 'shoulder_tilt_severe'],
   }),
   heel_rise_left: () => ({
     title:        'Heel Rise',
@@ -2085,7 +1724,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       false,
     offsets:      [0.04, 0.07, 0.11],
-    keys:         ['heel_rise_b', 'heel_rise_c', 'heel_rise_d'],
+    keys:         ['heel_rise_mild'],
   }),
   heel_rise_right: () => ({
     title:        'Heel Rise',
@@ -2093,7 +1732,7 @@ const CALIBRATION_MAP = {
     lowerIsWorse: false,
     absRef:       false,
     offsets:      [0.04, 0.07, 0.11],
-    keys:         ['heel_rise_b', 'heel_rise_c', 'heel_rise_d'],
+    keys:         ['heel_rise_mild'],
   }),
 };
 
@@ -2105,45 +1744,45 @@ const DIRECT_CALIB_GROUPS = [
   { title: 'Knee Frontal Deviation',  unit: '',  bidirectional: true,
     positiveLabel: 'Valgus', negativeLabel: 'Varus',
     tests: ['squat','lunge'], views: ['anterior'],
-    positiveKeys: ['knee_valgus_b', 'knee_valgus_c', 'knee_valgus_d'],
-    negativeKeys: ['knee_varus_b',  'knee_varus_c',  'knee_varus_d'] },
+    positiveKeys: ['knee_valgus_mild', 'knee_valgus_moderate', 'knee_valgus_severe'],
+    negativeKeys: ['knee_varus_mild',  'knee_varus_moderate',  'knee_varus_severe'] },
   { title: 'Foot Frontal Deviation',  unit: '',  bidirectional: true,
     positiveLabel: 'Pronation', negativeLabel: 'Supination',
     tests: ['squat','lunge'], views: ['anterior'],
-    positiveKeys: ['foot_pronation_b', 'foot_pronation_c', 'foot_pronation_d'],
-    negativeKeys: ['foot_supination_b','foot_supination_c','foot_supination_d'] },
+    positiveKeys: ['foot_pronation_mild', 'foot_pronation_moderate', 'foot_pronation_severe'],
+    negativeKeys: ['foot_supination_mild','foot_supination_moderate','foot_supination_severe'] },
   { title: 'Pelvic Tilt',             unit: '°', lowerIsWorse: false, tests: ['squat','lunge','overhead'],   views: ['anterior'],
-    keys: ['pelvic_tilt_b',       'pelvic_tilt_c',       'pelvic_tilt_d'      ] },
+    keys: ['pelvic_tilt_mild',       'pelvic_tilt_moderate',       'pelvic_tilt_severe' ] },
   { title: 'Lateral Trunk Flexion',   unit: '°', lowerIsWorse: false, tests: ['squat','lunge','overhead'],   views: ['anterior'],
-    keys: ['lateral_flexion_b',   'lateral_flexion_c',   'lateral_flexion_d'  ] },
+    keys: ['lateral_flexion_mild',   'lateral_flexion_moderate',   'lateral_flexion_severe' ] },
   { title: 'Shoulder Tilt',           unit: '°', lowerIsWorse: false, tests: ['squat','lunge','overhead'],   views: ['anterior'],
-    keys: ['shoulder_tilt_b',     'shoulder_tilt_c',     'shoulder_tilt_d'    ] },
+    keys: ['shoulder_tilt_mild',     'shoulder_tilt_moderate',     'shoulder_tilt_severe' ] },
   { title: 'Hip Lateral Shift',       unit: '',  lowerIsWorse: false, tests: ['squat','lunge'],              views: ['anterior'],
-    keys: ['hip_shift_b',         'hip_shift_c',         'hip_shift_d'        ] },
+    keys: ['hip_shift_mild',         'hip_shift_moderate',         'hip_shift_severe' ] },
   { title: 'Lateral Trunk Shift',     unit: '',  lowerIsWorse: false, tests: ['squat','lunge'],              views: ['anterior'],
-    keys: ['lateral_shift_b',     'lateral_shift_c',     'lateral_shift_d'    ] },
+    keys: ['lateral_shift_mild',     'lateral_shift_moderate',     'lateral_shift_severe' ] },
   // ── Sagittal plane (lateral) ─────────────────────────────
   { title: 'Squat Trunk Lean',        unit: '°', lowerIsWorse: false, tests: ['squat'],                     views: ['lateral'],
-    keys: ['squat_trunk_lean_b',  'squat_trunk_lean_c',  'squat_trunk_lean_d' ] },
+    keys: ['squat_trunk_lean_mild',  'squat_trunk_lean_moderate',  'squat_trunk_lean_severe' ] },
   { title: 'Trunk Lean',              unit: '°', lowerIsWorse: false, tests: ['lunge','overhead'],           views: ['lateral'],
-    keys: ['trunk_lean_b',        'trunk_lean_c',        'trunk_lean_d'       ] },
+    keys: ['trunk_lean_mild',        'trunk_lean_moderate',        'trunk_lean_severe' ] },
   { title: 'Tibial Angle (Ankle DF)', unit: '°', lowerIsWorse: true,  tests: ['squat','lunge'],              views: ['lateral'],
-    keys: ['tibial_angle_b',      'tibial_angle_c',      'tibial_angle_d'     ] },
+    keys: ['tibial_angle_mild',      'tibial_angle_moderate',      'tibial_angle_severe' ] },
   { title: 'Upper Trunk Angle',       unit: '°', lowerIsWorse: false, tests: ['squat','lunge','overhead'],   views: ['lateral'],
-    keys: ['upper_trunk_b',       'upper_trunk_c',       'upper_trunk_d'      ] },
+    keys: ['upper_trunk_mild',       'upper_trunk_moderate',       'upper_trunk_severe' ] },
   { title: 'Spine Curvature',         unit: '°', lowerIsWorse: false, tests: ['squat','lunge'],              views: ['lateral'],
-    keys: ['spine_curve_b',       'spine_curve_c',       'spine_curve_d'      ] },
+    keys: ['spine_curve_mild',       'spine_curve_moderate',       'spine_curve_severe' ] },
   { title: 'Head Forward Posture',    unit: '',  lowerIsWorse: false, tests: ['squat','lunge','overhead'],   views: ['lateral'],
-    keys: ['head_forward_b',      'head_forward_c',      'head_forward_d'     ] },
+    keys: ['head_forward_mild',      'head_forward_moderate',      'head_forward_severe' ] },
   { title: 'Heel Rise',               unit: '',  lowerIsWorse: false, tests: ['squat','lunge'],              views: ['lateral'],
-    keys: ['heel_rise_b',         'heel_rise_c',         'heel_rise_d'        ] },
+    keys: ['heel_rise_mild'] },
   // ── Gait (lateral) ───────────────────────────────────────
   { title: 'Gait: Swing Knee',        unit: '°', lowerIsWorse: false, tests: ['gait'],                      views: ['lateral'],
-    keys: ['gait_swing_knee_b',   'gait_swing_knee_c',   'gait_swing_knee_d'  ] },
+    keys: ['gait_swing_knee_mild',   'gait_swing_knee_moderate',   'gait_swing_knee_severe' ] },
   { title: 'Gait: Trunk Lean',        unit: '°', lowerIsWorse: false, tests: ['gait'],                      views: ['lateral'],
-    keys: ['gait_trunk_lean_b',   'gait_trunk_lean_c',   'gait_trunk_lean_d'  ] },
+    keys: ['gait_trunk_lean_mild',   'gait_trunk_lean_moderate',   'gait_trunk_lean_severe' ] },
   { title: 'Gait: Tibial Angle',      unit: '°', lowerIsWorse: true,  tests: ['gait'],                      views: ['lateral'],
-    keys: ['gait_tibial_b',       'gait_tibial_c',       'gait_tibial_d'      ] },
+    keys: ['gait_tibial_mild',       'gait_tibial_moderate',       'gait_tibial_severe' ] },
 ];
 
 const THRESH_FILTER_LABELS = { all: 'All', squat: 'Squat', lunge: 'Split Squat', overhead: 'Overhead', gait: 'Gait' };
@@ -2200,7 +1839,7 @@ function renderThresholdSliders(container, userMeans = {}, activeFilter = 'all',
       const userMean = userMeans[g.title] ?? null;
 
       if (g.bidirectional) {
-        // ── Bidirectional card (e.g. Varus ← | A | → Valgus) ──────────────
+        // ── Bidirectional card (e.g. Varus ← normal → Valgus) ──────────────
         const [pbKey, pcKey, pdKey] = g.positiveKeys;
         const [nbKey, ncKey, ndKey] = g.negativeKeys;
         const posB = current[pbKey], posC = current[pcKey], posD = current[pdKey];
@@ -2238,15 +1877,15 @@ function renderThresholdSliders(container, userMeans = {}, activeFilter = 'all',
             </div>
             <p class="calib-bi-section">← ${g.negativeLabel} thresholds</p>
             <div class="calib-sliders">
-              ${sliderRow(nbKey, 'neg-b', 'Grade B', hiNeg)}
-              ${sliderRow(ncKey, 'neg-c', 'Grade C', hiNeg)}
-              ${sliderRow(ndKey, 'neg-d', 'Grade D', hiNeg)}
+              ${sliderRow(nbKey, 'neg-b', 'Mild', hiNeg)}
+              ${sliderRow(ncKey, 'neg-c', 'Moderate', hiNeg)}
+              ${sliderRow(ndKey, 'neg-d', 'Severe', hiNeg)}
             </div>
             <p class="calib-bi-section">${g.positiveLabel} thresholds →</p>
             <div class="calib-sliders">
-              ${sliderRow(pbKey, 'pos-b', 'Grade B', hiPos)}
-              ${sliderRow(pcKey, 'pos-c', 'Grade C', hiPos)}
-              ${sliderRow(pdKey, 'pos-d', 'Grade D', hiPos)}
+              ${sliderRow(pbKey, 'pos-b', 'Mild', hiPos)}
+              ${sliderRow(pcKey, 'pos-c', 'Moderate', hiPos)}
+              ${sliderRow(pdKey, 'pos-d', 'Severe', hiPos)}
             </div>
           </div>`;
 
@@ -2268,7 +1907,7 @@ function renderThresholdSliders(container, userMeans = {}, activeFilter = 'all',
             </div>
             ${bandHtml}
             <div class="calib-sliders">
-              ${[{ key: bKey, th: 'b', label: 'Grade B' }, { key: cKey, th: 'c', label: 'Grade C' }, { key: dKey, th: 'd', label: 'Grade D' }].map(({ key, th, label }) => {
+              ${[{ key: bKey, th: 'b', label: 'Mild' }, { key: cKey, th: 'c', label: 'Moderate' }, { key: dKey, th: 'd', label: 'Severe' }].filter(row => row.key).map(({ key, th, label }) => {
                 const v = current[key] ?? 0;
                 return `
                   <div class="calib-slider-row">
@@ -2334,7 +1973,7 @@ function renderThresholdSliders(container, userMeans = {}, activeFilter = 'all',
 
   document.getElementById('thresh-reset-btn')?.addEventListener('click', () => {
     try {
-      localStorage.removeItem('ms_thresholds');
+      resetThresholds();
       showToast('Thresholds reset to defaults');
       renderThresholdSliders(container, userMeans, activeFilter, activeView);
     } catch { showToast('Failed to reset', 'error'); }
@@ -2355,6 +1994,7 @@ function computeCalibrationSuggestions(stats, screenType, sensitivity) {
     const fn = CALIBRATION_MAP[stat.field];
     if (!fn || stat.mean == null) continue;
     const group = fn(screenType);
+    if (group.keys.length < 3) continue; // on/off findings aren't set from an average
     if (!groupMap.has(group.title)) groupMap.set(group.title, { group, means: [] });
     groupMap.get(group.title).means.push(stat.mean);
   }
@@ -2364,7 +2004,7 @@ function computeCalibrationSuggestions(stats, screenType, sensitivity) {
     const baseline = group.absRef ? Math.abs(avgMean) : avgMean;
     const thresholds = group.keys.map((key, i) => ({
       key,
-      label: ['Grade B', 'Grade C', 'Grade D'][i],
+      label: ['Mild', 'Moderate', 'Severe'][i],
       current: current[key] ?? null,
       suggested: group.lowerIsWorse
         ? baseline - group.offsets[i] * m
@@ -2375,12 +2015,16 @@ function computeCalibrationSuggestions(stats, screenType, sensitivity) {
 }
 
 /**
- * Render a horizontal grade-band for a calibration metric.
+ * Render a horizontal rating band for a calibration metric.
  * Returns { html, lo, hi } — lo/hi are the display scale used for range slider min/max.
  * bSug/cSug/dSug are the initial (suggested) threshold positions shown on the band.
  */
+// In the band code below, b / c / d are the mild / moderate / severe cutoffs and
+// zone 'a' is the normal range.
 function renderCalibBand(lowerIsWorse, userMean, bSug, cSug, dSug) {
-  if (bSug == null || cSug == null || dSug == null) return { html: '', lo: 0, hi: 1 };
+  if (bSug == null) return { html: '', lo: 0, hi: 1 };
+  // Metrics with a single cutoff show everything past it as mild
+  if (cSug == null) cSug = dSug = bSug * 1.5;
   let lo, hi;
   if (lowerIsWorse) {
     hi = Math.max(bSug * 1.35, userMean != null ? userMean * 1.2 : bSug * 1.35);
@@ -2429,8 +2073,9 @@ function refreshBand(card) {
   const pct = v => Math.max(0, Math.min(100, ((v - lo) / range) * 100));
 
   const bVal = parseFloat(card.querySelector('.calib-input[data-thresh="b"]')?.value);
-  const cVal = parseFloat(card.querySelector('.calib-input[data-thresh="c"]')?.value);
-  const dVal = parseFloat(card.querySelector('.calib-input[data-thresh="d"]')?.value);
+  // Single-cutoff metrics have no moderate or severe input: run mild to the end
+  const cVal = parseFloat(card.querySelector('.calib-input[data-thresh="c"]')?.value ?? hi);
+  const dVal = parseFloat(card.querySelector('.calib-input[data-thresh="d"]')?.value ?? hi);
   if (isNaN(bVal) || isNaN(cVal) || isNaN(dVal)) return;
 
   const zones = liw
@@ -2451,7 +2096,7 @@ function refreshBand(card) {
 }
 
 /**
- * Render a bidirectional grade-band (e.g. Varus ← | A | → Valgus).
+ * Render a bidirectional rating band (e.g. Varus ← normal → Valgus).
  * negB/C/D are threshold magnitudes for the negative side (stored positive).
  * posB/C/D are thresholds for the positive side.
  * Returns { html, lo, hi } where lo < 0 and hi > 0.
@@ -2796,49 +2441,23 @@ function getRecommendationInfo(findingName) {
 }
 
 function generateSummary(data) {
-  const sev = data.worst_severity;
+  if (data.worst_severity === 'not_assessable') return data.not_assessable_reason;
+
   const count = data.findings.length;
   const screenName = data.screen_name || 'movement screen';
-
-  const name = getUserFirstName();
-  const you  = name ? name : null; // used for personalised openers
-
-  if (sev === 'A' || sev === 'none') {
-    return (you ? `Great work, ${you}! ` : '') +
-      `Your ${screenName} showed no significant compensation patterns. Your movement quality looks great — keep up the good work and continue monitoring over time.`;
+  if (count === 0) {
+    return `All measurements in your ${screenName} were within normal limits.`;
   }
 
-  const sevText = { B: 'minimal', C: 'minor', D: 'moderate', E: 'significant', F: 'notable', mild: 'minor', moderate: 'moderate', severe: 'notable' }[sev] || sev;
-  const findingNames = data.findings.map(f => f.name.replace(/ \(.*\)$/, '')).filter((v, i, a) => a.indexOf(v) === i);
+  const findingNames = [...data.findings].sort(bySeverity).map(f => f.name.replace(/ \(.*\)$/, '')).filter((v, i, a) => a.indexOf(v) === i);
   const listText = findingNames.length <= 2
     ? findingNames.join(' and ')
     : findingNames.slice(0, 2).join(', ') + ` and ${findingNames.length - 2} other area${findingNames.length - 2 > 1 ? 's' : ''}`;
 
-  return `Your ${screenName} identified ${count} compensation pattern${count !== 1 ? 's' : ''}, with ${sevText} concerns in: ${listText}. These findings are not a diagnosis — they highlight areas to focus on in your training and mobility work. Use the recommendations below as a starting point, and consider working with a qualified physiotherapist or movement coach for a personalised programme.`;
+  return `Your ${screenName} identified ${count} compensation pattern${count !== 1 ? 's' : ''}, mainly ${listText}. These findings are not a diagnosis — they highlight areas to focus on in your training and mobility work. Use the recommendations below as a starting point, and consider working with a qualified physiotherapist or movement coach for a personalised programme.`;
 }
 
 function renderReport(data, source) {
-  const sev   = data.worst_severity;
-  const color = SEV_COLOR[sev];
-  const icon = { A: '✓', B: '~', C: '~', D: '!', E: '▲', F: '▲', none: '✓', mild: '~', moderate: '!', severe: '▲' }[sev] ?? '?';
-  const grade = {
-    A: 'Excellent', B: 'Good — minimal notes', C: 'Good — minor notes',
-    D: 'Fair — attention needed', E: 'Fair — significant concerns', F: 'Needs improvement',
-    none: 'Excellent', mild: 'Good — minor notes', moderate: 'Fair — attention needed', severe: 'Needs improvement',
-  }[sev] ?? sev;
-  const gradeDesc = {
-    A: 'No significant compensations detected.',
-    B: 'Minimal compensations detected — keep monitoring.',
-    C: 'Small compensations present — address in your routine.',
-    D: 'Moderate compensations found — prioritise the recommendations below.',
-    E: 'Significant compensations found — prioritise the recommendations below.',
-    F: 'Significant compensations found — consider professional guidance.',
-    none: 'No significant compensations detected.',
-    mild: 'Small compensations present — address in your routine.',
-    moderate: 'Moderate compensations found — prioritise the recommendations below.',
-    severe: 'Significant compensations found — consider professional guidance.',
-  }[sev] ?? '';
-
   const dateStr = data.recorded_at
     ? new Date(data.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
     : new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -2857,17 +2476,12 @@ function renderReport(data, source) {
     </div>
   `;
 
-  // Grade
+  // Status
   html += `
-    <div class="card" style="margin-bottom:16px">
-      <div class="report-grade-row">
-        <div class="report-grade-circle" style="color:${color};border-color:${color}">${icon}</div>
-        <div class="report-grade-text">
-          <h3>${grade}</h3>
-          <p>${gradeDesc}</p>
-        </div>
-      </div>
+    <div class="card report-status">
+      <h3>${statusText(data)}</h3>
     </div>
+    ${painBannerHtml(data.pain)}
   `;
 
   // Summary
@@ -2877,27 +2491,27 @@ function renderReport(data, source) {
   `;
 
   // Findings
-  html += `<p class="report-section-title">Findings &amp; Recommendations</p>`;
+  if (data.findings.length > 0) html += `<p class="report-section-title">Findings &amp; Recommendations</p>`;
 
-  if (data.findings.length === 0) {
+  if (data.worst_severity === 'none') {
     html += `
       <div class="report-no-findings">
         <span class="icon">✓</span>
-        <p>No compensation patterns were detected in this assessment.</p>
+        <p>All measurements were within normal limits.</p>
       </div>
     `;
   } else {
-    for (const f of data.findings) {
-      const c    = SEV_COLOR[f.severity];
+    for (const f of [...data.findings].sort(bySeverity)) {
+      const c    = RATING_COLOR[f.severity];
       const info = getRecommendationInfo(f.name);
       html += `
         <div class="report-finding" style="--border-color:${c}">
           <div class="report-finding-header">
-            <span class="severity-badge" style="background:${c}">${SEV_LABEL[f.severity]}</span>
+            <span class="severity-badge" style="background:${c}">${RATING_LABEL[f.severity]}</span>
             <span class="report-finding-name">${f.name}</span>
           </div>
           ${info ? `<p class="report-what">${info.what}</p>` : `<p class="report-what">${f.description}</p>`}
-          ${f.metric_value != null ? `<p style="font-size:12px;color:var(--text-3);margin-bottom:8px">${f.metric_label}: ${typeof f.metric_value === 'number' ? f.metric_value.toFixed(1) : f.metric_value}</p>` : ''}
+          <p class="finding-measure">${formatMeasurement(f)}</p>
           ${info ? `
             <p class="report-tips-title">What to do</p>
             <ul class="report-tips">${info.tips.map(t => `<li>${t}</li>`).join('')}</ul>
@@ -2914,7 +2528,7 @@ function renderReport(data, source) {
       <table class="report-stats-table">
         <thead><tr><th>Measurement</th><th>Min</th><th>Mean</th><th>Max</th></tr></thead>
         <tbody>
-          ${data.stats.map(s => { const u = ['left_knee_frontal_angle','right_knee_frontal_angle','lateral_trunk_shift','head_forward_offset'].includes(s.field) ? '' : '°'; return `<tr><td>${s.name}</td><td>${s.min}${u}</td><td>${s.mean}${u}</td><td>${s.max}${u}</td></tr>`; }).join('')}
+          ${visibleStats(data).map(s => `<tr><td>${s.name}</td>${[s.min, s.mean, s.max].map(v => `<td>${formatStat(s.field, v)}</td>`).join('')}</tr>`).join('')}
         </tbody>
       </table>
     `;
@@ -2923,7 +2537,7 @@ function renderReport(data, source) {
   // Disclaimer
   html += `
     <p class="report-disclaimer">
-      <strong>Disclaimer:</strong> This report is generated automatically from video-based pose estimation and is intended for informational and training purposes only. It is not a medical diagnosis. Measurement accuracy depends on camera angle, lighting, and body visibility. Consult a qualified physiotherapist, sports medicine physician, or movement specialist before making changes to your training or rehabilitation programme.
+      <strong>Disclaimer:</strong> This report is generated automatically from video-based pose estimation and is intended for informational and training purposes only. It is not a medical diagnosis, and its cutoffs have not been clinically validated. Measurement accuracy depends on camera angle, lighting, and body visibility. Consult a qualified physiotherapist, sports medicine physician, or movement specialist before making changes to your training or rehabilitation programme.
     </p>
   `;
 
@@ -3149,14 +2763,15 @@ function isDisputed(findingName, recordedAt) {
 function addDispute(findingName, metricValue, recordedAt) {
   const arr = getDisputes();
   if (arr.some(d => d.findingName === findingName && d.recordedAt === recordedAt)) return;
-  arr.push({ findingName, baseType: findingBaseType(findingName), metricValue, recordedAt });
+  arr.push({ findingName, baseType: findingBaseType(findingName), metricValue, recordedAt, scoring: SCORING_VERSION });
   saveDisputes(arr);
 }
 function removeDispute(findingName, recordedAt) {
   saveDisputes(getDisputes().filter(d => !(d.findingName === findingName && d.recordedAt === recordedAt)));
 }
+/** Only disputes measured the current way can be used to suggest a cutoff. */
 function getDisputesByBase(baseType) {
-  return getDisputes().filter(d => d.baseType === baseType);
+  return getDisputes().filter(d => d.baseType === baseType && d.scoring === SCORING_VERSION);
 }
 
 /** Returns { baseType, count, disputes } for the type with most disputes if >= DISPUTE_SUGGEST_COUNT, else null */
@@ -3189,35 +2804,35 @@ function disputeBtnHtml(findingName, metricValue, recordedAt) {
   </button>`;
 }
 
-// Maps finding base type → Grade B threshold key + direction
+// Maps finding base type → mild cutoff key + direction
 // Used to compute an auto-suggested threshold from disputed metric values.
-const FINDING_THRESHOLD_B = {
-  'Knee Valgus':                  { key: 'knee_valgus_b',      lowerIsWorse: false },
-  'Knee Varus':                   { key: 'knee_varus_b',       lowerIsWorse: false },
-  'Heel Rise':                    { key: 'heel_rise_b',        lowerIsWorse: false },
-  'Foot Pronation':               { key: 'foot_pronation_b',   lowerIsWorse: false },
-  'Foot Supination':              { key: 'foot_supination_b',  lowerIsWorse: false },
-  'Restricted Dorsiflexion':      { key: 'tibial_angle_b',     lowerIsWorse: true  },
-  'Reduced Ankle Dorsiflexion':   { key: 'gait_tibial_b',      lowerIsWorse: true  },
-  'Pelvic Tilt':                  { key: 'pelvic_tilt_b',      lowerIsWorse: false },
-  'Lateral Trunk Flexion':        { key: 'lateral_flexion_b',  lowerIsWorse: false },
-  'Shoulder Tilt':                { key: 'shoulder_tilt_b',    lowerIsWorse: false },
-  'Hip Lateral Shift':            { key: 'hip_shift_b',        lowerIsWorse: false },
-  'Excessive Forward Trunk Lean': { key: 'squat_trunk_lean_b', lowerIsWorse: false },
-  'Forward Trunk Lean':           { key: 'trunk_lean_b',       lowerIsWorse: false },
-  'Head Forward Posture':         { key: 'head_forward_b',     lowerIsWorse: false },
-  'Upper Trunk Flexion':          { key: 'upper_trunk_b',      lowerIsWorse: false },
-  'Spinal Segmental Curvature':   { key: 'spine_curve_b',      lowerIsWorse: false },
+const FINDING_THRESHOLD = {
+  'Knee Valgus':                  { key: 'knee_valgus_mild',      lowerIsWorse: false },
+  'Knee Varus':                   { key: 'knee_varus_mild',       lowerIsWorse: false },
+  'Heel Rise':                    { key: 'heel_rise_mild',        lowerIsWorse: false },
+  'Foot Pronation':               { key: 'foot_pronation_mild',   lowerIsWorse: false },
+  'Foot Supination':              { key: 'foot_supination_mild',  lowerIsWorse: false },
+  'Restricted Dorsiflexion':      { key: 'tibial_angle_mild',     lowerIsWorse: true  },
+  'Reduced Ankle Dorsiflexion':   { key: 'gait_tibial_mild',      lowerIsWorse: true  },
+  'Pelvic Tilt':                  { key: 'pelvic_tilt_mild',      lowerIsWorse: false },
+  'Lateral Trunk Flexion':        { key: 'lateral_flexion_mild',  lowerIsWorse: false },
+  'Shoulder Tilt':                { key: 'shoulder_tilt_mild',    lowerIsWorse: false },
+  'Hip Lateral Shift':            { key: 'hip_shift_mild',        lowerIsWorse: false },
+  'Excessive Forward Trunk Lean': { key: 'squat_trunk_lean_mild', lowerIsWorse: false },
+  'Forward Trunk Lean':           { key: 'trunk_lean_mild',       lowerIsWorse: false },
+  'Head Forward Posture':         { key: 'head_forward_mild',     lowerIsWorse: false },
+  'Upper Trunk Flexion':          { key: 'upper_trunk_mild',      lowerIsWorse: false },
+  'Spinal Segmental Curvature':   { key: 'spine_curve_mild',      lowerIsWorse: false },
 };
 
 /**
- * Compute a suggested Grade B threshold from disputed metric values.
+ * Compute a suggested mild cutoff from disputed metric values.
  * For higher-is-worse: suggest = max(disputed) × 1.10 (10 % above worst false-positive).
  * For lower-is-worse:  suggest = min(disputed) × 0.90 (10 % more lenient than worst false-positive).
  * Returns { key, current, suggested } or null if not computable.
  */
 function computeSuggestedThreshold(suggestion) {
-  const mapping = FINDING_THRESHOLD_B[suggestion.baseType];
+  const mapping = FINDING_THRESHOLD[suggestion.baseType];
   if (!mapping) return null;
   const vals = suggestion.disputes.map(d => d.metricValue).filter(v => v != null && Number.isFinite(v));
   if (!vals.length) return null;
@@ -3232,7 +2847,7 @@ function adaptiveBannerHtml(suggestion) {
   if (!suggestion) return '';
   const thresh = computeSuggestedThreshold(suggestion);
   const suggestLine = thresh
-    ? `<div class="adaptive-suggest">Suggested Grade B threshold: <strong>${thresh.suggested}</strong> <span class="adaptive-current">(current: ${thresh.current})</span></div>`
+    ? `<div class="adaptive-suggest">Suggested cutoff: <strong>${thresh.suggested}</strong> <span class="adaptive-current">(current: ${thresh.current})</span></div>`
     : '';
   const applyBtn = thresh
     ? `<button class="adaptive-apply-btn" data-key="${thresh.key}" data-value="${thresh.suggested}">Apply</button>`
@@ -3291,7 +2906,7 @@ function wireAdaptiveBtn(container, onApply) {
       btn.textContent = 'Applied ✓';
       btn.disabled = true;
       btn.style.opacity = '0.6';
-      showToast(`Grade B threshold updated to ${value}`);
+      showToast(`Cutoff updated to ${value}`);
       if (onApply) onApply();
     });
   });
@@ -3315,7 +2930,7 @@ function hasSuggested(baseType, recordedAt) {
 function addSuggestion(baseType, recordedAt) {
   const arr = getSuggestions();
   if (arr.some(s => s.baseType === baseType && s.recordedAt === recordedAt)) return;
-  arr.push({ baseType, recordedAt });
+  arr.push({ baseType, recordedAt, scoring: SCORING_VERSION });
   saveSuggestions(arr);
 }
 function removeSuggestion(baseType, recordedAt) {
@@ -3327,7 +2942,7 @@ function getAdaptiveFromSuggestions(currentFindingNames) {
   const presentBases = new Set(currentFindingNames.map(findingBaseType));
   const counts = {};
   for (const s of getSuggestions()) {
-    if (!presentBases.has(s.baseType)) {
+    if (s.scoring === SCORING_VERSION && !presentBases.has(s.baseType)) {
       counts[s.baseType] = (counts[s.baseType] || 0) + 1;
     }
   }
@@ -3341,11 +2956,11 @@ function getAdaptiveFromSuggestions(currentFindingNames) {
 }
 
 function computeSuggestedThresholdFromSuggestion(baseType) {
-  const mapping = FINDING_THRESHOLD_B[baseType];
+  const mapping = FINDING_THRESHOLD[baseType];
   if (!mapping) return null;
   const current = getThresholds()[mapping.key];
   if (current == null) return null;
-  // Lower the B threshold so more cases get caught (opposite of dispute)
+  // Lower the mild cutoff so more cases get caught (opposite of dispute)
   const suggested = mapping.lowerIsWorse
     ? Math.round(current * 1.15 * 1000) / 1000  // raise = easier to trigger for lower-is-worse
     : Math.round(current * 0.85 * 1000) / 1000; // lower = easier to trigger for higher-is-worse
@@ -3356,7 +2971,7 @@ function suggestionBannerHtml(sugg) {
   if (!sugg) return '';
   const thresh = computeSuggestedThresholdFromSuggestion(sugg.baseType);
   const suggestLine = thresh
-    ? `<div class="adaptive-suggest">Suggested Grade B threshold: <strong>${thresh.suggested}</strong> <span class="adaptive-current">(current: ${thresh.current})</span></div>`
+    ? `<div class="adaptive-suggest">Suggested cutoff: <strong>${thresh.suggested}</strong> <span class="adaptive-current">(current: ${thresh.current})</span></div>`
     : '';
   const applyBtn = thresh
     ? `<button class="sugg-apply-btn" data-key="${thresh.key}" data-value="${thresh.suggested}">Apply</button>`
@@ -3431,7 +3046,7 @@ function wireMissedPanel(container, currentFindingNames, onSuggestChange, onAppl
         btn.textContent = 'Applied ✓';
         btn.disabled = true;
         btn.style.opacity = '0.6';
-        showToast(`Grade B threshold updated to ${value}`);
+        showToast(`Cutoff updated to ${value}`);
         if (onApply) onApply();
       });
     });
@@ -3454,7 +3069,7 @@ function wireMissedPanel(container, currentFindingNames, onSuggestChange, onAppl
       html += `
         <div class="missed-calib-row">
           <span class="missed-calib-label">${pill.dataset.baseType}</span>
-          <span class="missed-calib-thresh">Grade B: <strong>${thresh.suggested}</strong> <span class="adaptive-current">(current: ${thresh.current})</span></span>
+          <span class="missed-calib-thresh">Cutoff: <strong>${thresh.suggested}</strong> <span class="adaptive-current">(current: ${thresh.current})</span></span>
           <button class="sugg-apply-btn" data-key="${thresh.key}" data-value="${thresh.suggested}">Apply</button>
         </div>`;
     }
@@ -3487,7 +3102,7 @@ function wireMissedPanel(container, currentFindingNames, onSuggestChange, onAppl
       btn.textContent = 'Applied ✓';
       btn.disabled = true;
       btn.style.opacity = '0.6';
-      showToast(`Grade B threshold updated to ${value}`);
+      showToast(`Cutoff updated to ${value}`);
       if (onApply) onApply();
     });
   });
@@ -3496,17 +3111,12 @@ function wireMissedPanel(container, currentFindingNames, onSuggestChange, onAppl
 /** Filter a result object's findings by the current disabled set, recomputing worstSeverity. */
 function applyDisabledFindings(result) {
   const disabled = getDisabledFindings();
-  if (disabled.size === 0) return result;
+  if (disabled.size === 0 || result.worst_severity === 'not_assessable') return result;
   const filtered = result.findings.filter(f =>
     !FINDING_CATEGORIES.some(cat => disabled.has(cat.key) && f.name.includes(cat.match))
   );
   if (filtered.length === result.findings.length) return result;
-  const GRADE_ORD = { A: 0, B: 1, C: 2, D: 3, E: 4, F: 5 };
-  let worstSeverity = 'A';
-  for (const f of filtered) {
-    if (GRADE_ORD[f.severity] > GRADE_ORD[worstSeverity]) worstSeverity = f.severity;
-  }
-  return { ...result, findings: filtered, worst_severity: worstSeverity, has_findings: filtered.length > 0 };
+  return { ...result, findings: filtered, worst_severity: worstRating(filtered), has_findings: filtered.length > 0 };
 }
 
 // ── Onboarding ────────────────────────────────────────────
@@ -4053,7 +3663,7 @@ function loadSettings(activeTab = 'profile') {
       renderThresholdSliders(calibPanel);
       // Then try to enrich with avg markers from the most recent recording
       getAssessments().then(assessments => {
-        const recent = [...assessments].reverse().find(a => a.stats?.length > 0);
+        const recent = assessments.find(a => a.scoring_version === SCORING_VERSION && a.stats?.length > 0);
         if (!recent) return;
         // Build a title → userMean map from the recording stats
         const userMeans = {};
@@ -4115,7 +3725,7 @@ function wireTrackingSettings() {
 function renderComparison(output, runs) {
   const row = (label, cell) => `<tr><th scope="row">${label}</th>${runs.map(r => `<td>${cell(r)}</td>`).join('')}</tr>`;
   const findings = r => r.result.findings
-    .map(f => `${f.name}: ${SEV_LABEL[f.severity]}, ${f.metric_value}`).join('<br>') || 'None';
+    .map(f => `${f.name}: ${RATING_LABEL[f.severity]}, ${formatMeasurement(f)}`).join('<br>') || 'None';
   output.innerHTML = `
     <div class="cmp-frames"></div>
     <table class="cmp-table">
