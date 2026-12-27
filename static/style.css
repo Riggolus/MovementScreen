@@ -1788,3 +1788,17 @@ body {
 .full-findings { list-style: none; padding: 0; }
 .full-findings li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
 .full-findings .severity-badge { flex-shrink: 0; }
+
+/* Calibration mode */
+.truth-card { border: 2px dashed var(--border); }
+.truth-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.truth-options.hidden { display: none; }
+.truth-options .toggle-btn { text-align: left; }
+.truth-numbers { display: grid; gap: 10px; margin: 12px 0; }
+.truth-numbers label { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; color: var(--text); }
+.truth-numbers input { width: 130px; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.truth-error:empty { display: none; }
+.truth-error { color: var(--severe); margin-bottom: 10px; }
+.truth-checks { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+.truth-checks strong { display: inline-block; min-width: 52px; color: var(--severe); }
+.truth-checks [data-ok=true] strong { color: var(--grade-a, #047857); }

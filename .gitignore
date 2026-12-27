@@ -30,3 +30,7 @@ movementscreen/pose/models/*.task
 # Capacitor / Node
 node_modules/
 www/
+
+# Calibration recordings: people's body and movement data
+/calibration/
+movementscreen-calibration-*.json

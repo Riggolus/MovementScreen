@@ -175,10 +175,10 @@ const MAX_REJECT_STREAK = 15;
  * Tracks how large the person appears in frame so saved lengths can be turned
  * into image units. The scale is refreshed whenever they stand upright.
  */
-export function createBodyScale(lengths) {
+export function createBodyScale(lengths, earlier = []) {
   const legsAndTorso = lengths.torso + lengths.thigh + lengths.shin;
-  let samples = [];
-  let unitsPerCm = null;
+  let samples = [...earlier];
+  let unitsPerCm = samples.length >= MIN_SCALE_SAMPLES ? medianOf(samples) : null;
   let rejectStreak = 0;
 
   function reset() { samples = []; unitsPerCm = null; rejectStreak = 0; }
@@ -236,5 +236,6 @@ export function createBodyScale(lengths) {
     };
   }
 
-  return { update, reset };
+  /** What it has learned so far, to carry on from with `earlier`. */
+  return { update, reset, get samples() { return [...samples]; } };
 }

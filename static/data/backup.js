@@ -5,6 +5,7 @@
 import { RATING_LABEL, formatMeasurement, repsText } from '../analysis/ratings.js';
 import { measurementsOf, testLabel } from '../analysis/progress.js';
 import { BACK_POINTS } from '../replay/replay_data.js';
+import { toBase64, fromBase64 } from './binary.js';
 import { isShape } from '../spine/back_shape.js';
 
 const FORMAT = 'movementscreen-backup';
@@ -14,14 +15,6 @@ const JOINTS = 33;
 // ── Replays as text ───────────────────────────────────────
 const TYPES = { t: Uint32Array, xy: Int16Array, vis: Uint8Array };
 const BACK_TYPES = { backT: Uint32Array, backXY: Int16Array, backTotal: Int16Array }; // only when the back was followed
-
-function toBase64(array) {
-  const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
-  let text = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(text);
-}
-const fromBase64 = (text, Type) => new Type(Uint8Array.from(atob(text), c => c.charCodeAt(0)).buffer);
 
 const packReplay = replay => ({
   version: replay.version,

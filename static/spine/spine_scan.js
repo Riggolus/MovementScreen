@@ -115,6 +115,7 @@ export function startSpineScan(root, { onDone, onStop }, test = BASELINE, facing
       if (frame.reason === 'blank' && tracker.delegate === 'GPU') { useCpu(); return false; }
 
       const { message, progress, ok, done, say: words } = scan.update(frame, now, landmarks, w / h);
+      test.onEveryFrame?.(now, landmarks, frame, scan.startedAt != null, w / h);
       if (scan.startedAt != null) {
         if (!started) test.onStart?.({ aspect: w / h, mirrored: facing === 'user' });
         started = true;

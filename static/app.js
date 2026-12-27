@@ -5,44 +5,44 @@ import {
   DrawingUtils,
 } from '/static/mediapipe/vision_bundle.mjs';
 
-import { computeJointAngles, LM } from './analysis/joint_angles.js';
+import { LM } from './analysis/joint_angles.js';
 import { icon, mountIcons } from './icons.js';
 import { movementScene, describe, TUTORIAL_SCENES } from './demos/scenes.js';
 import { playDemo } from './demos/player.js';
-import { createRepTracker } from './analysis/reps.js';
+import { ANGLE_LABEL, createPart, rateRecording } from './analysis/session.js';
+import { createTrace } from './calibration/trace.js';
+import { mountTruthCard } from './calibration/truth_card.js';
+import { getCalibrating } from './calibration/calibration_panel.js';
 import { testLabel } from './analysis/progress.js';
 import { createReplayRecorder } from './replay/replay_data.js';
 import { mountReplay } from './replay/replay_view.js';
-import { addConfidence, confidenceText } from './analysis/confidence.js';
+import { confidenceText } from './analysis/confidence.js';
 import { mountDataPanel } from './data/data_panel.js';
 import { renderByTest, changeHtml } from './progress_view.js';
 import { testKey } from './analysis/progress.js';
 import { say, hush, primeVoice, createGuide, repCall, numberWord, getVoiceOn, setVoiceOn, voiceSupported } from './voice.js';
 import { toSquare } from './analysis/geometry.js';
-import { createAggregator, createGaitAggregator } from './analysis/aggregator.js';
-import { acceptFrame, acceptFrameGait } from './analysis/screens.js';
 import { getPoseModel, setPoseModel, loadLandmarker } from './pose/models.js';
 import { compareModels } from './pose/compare_models.js';
 import { getThresholds, saveThresholdOverrides, resetThresholds } from './analysis/thresholds.js';
 import {
   SCORING_VERSION, RATING_ORDER, RATING_LABEL, RATING_COLOR, worstRating, bySeverity,
-  statusText, groupByRegion, formatMeasurement, repsText, formatStat, visibleStats, whyNotAssessable, markNotAssessable,
+  statusText, groupByRegion, formatMeasurement, repsText, formatStat, visibleStats,
 } from './analysis/ratings.js';
 import {
-  saveAssessment, saveReplay, getReplay,
+  saveAssessment, saveReplay, getReplay, saveTruth,
   getAssessments,
   getAssessment,
   deleteAssessment,
 } from './db/local_db.js';
 import { computeGlobalSummary } from './analysis/movement_summary.js';
-import { getBody, createBodyScale, leanAllowance } from './analysis/body_measurements.js';
-import { getSpine, saveSpine, measureRounding } from './spine/baseline.js';
+import { getBody, createBodyScale } from './analysis/body_measurements.js';
+import { getSpine, saveSpine } from './spine/baseline.js';
 import { createSpineTracker } from './spine/spine_tracker.js';
-import { roundingShapes } from './spine/back_shape.js';
 import { roundingHtml } from './spine/rounding_card.js';
 import { BACK_TESTS, isBackTest, toRecord } from './spine/back_tests.js';
 import { measuredHtml } from './spine/measured_card.js';
-import { measureReach, reachThresholds, unevenReach, REACH_SOURCE } from './analysis/overhead.js';
+import { REACH_SOURCE } from './analysis/overhead.js';
 import { typicalHold } from './spine/back_ratings.js';
 import { startSpineScan } from './spine/spine_scan.js';
 import { GAIT_ENABLED, isOffered } from './features.js';
@@ -96,7 +96,7 @@ let untrackedFrames = 0;
 let lostFrames      = 0; // since the person was last seen; ignored if they never return
 let lastSeenAt      = 0;
 let recordingStart  = 0;
-let repTracker      = null;
+let trace           = null; // every frame, while calibration mode is on
 let replayRecorder  = null;
 let guide           = null;
 let walkTowardFrames    = 0;
@@ -104,7 +104,7 @@ const WALK_TOWARD_THRESHOLD = 0.92;
 const WALK_TOWARD_FRAMES    = 20;
 const MIN_FRAMES_BEFORE_AUTOSTOP = 60;
 
-let aggregator     = null;
+let part           = null; // the camera view being recorded, from createPart()
 let timerInterval  = null;
 
 
@@ -118,12 +118,10 @@ let smoothedAt  = 0;
 // ── Saved body measurements (null when the user has none) ──────────────────
 let bodyLengths    = null;
 let spine          = null; // { tracker, baseline } while back rounding is being measured
-let spineFrames    = [];
 let guidedStep     = null; // the full assessment step being filmed, if any
 let stopBackTest   = null; // set while a hinge, plank or cat-cow is being filmed
 let spineProblem   = null; // why it was switched off part way
 let bodyScale      = null;
-let bodyFramesUsed = 0;
 let secondsElapsed = 0;
 
 // ── 3D capture state ──────────────────────────────────────
@@ -134,8 +132,7 @@ const PHASES_3D    = [
   { angle: 'lateral',   lateralSide: 'right', label: 'Lateral (R)', turnMsg: 'Now turn 90° — left side toward camera' },
   { angle: 'lateral',   lateralSide: 'left',  label: 'Lateral (L)', turnMsg: null },
 ];
-let aggregators3D  = []; // { aggregator, phase } for completed phases
-let phase3DFrames  = 0;
+let finishedParts  = []; // completed views
 const MIN_3D_PHASE_FRAMES = 20;
 
 // ── DOM refs ─────────────────────────────────────────────
@@ -489,6 +486,17 @@ function checkPosition(lms) {
 // ── Recording ─────────────────────────────────────────────
 document.getElementById('start-btn').addEventListener('click', () => { guidedStep = null; startRecording(); });
 
+const newPart = () => createPart(currentScreen, {
+  angle: currentAngle, lateralSide: currentAngle === 'lateral' ? currentLateralSide : null, leadSide: currentSide, ...(is3D && { label: PHASES_3D[phase3DIndex].label }),
+});
+
+/** What the scoring knows about the person, kept with a calibration recording. Never their name. */
+function calibrationContext() {
+  const { ageRange, sex } = getProfile();
+  return { profile: { ageRange, sex }, lengths: getBody()?.lengths ?? null, baseline: getSpine(), hidden: hiddenFindings(), scoring_version: SCORING_VERSION };
+}
+const hiddenFindings = () => { const off = getDisabledFindings(); return FINDING_CATEGORIES.filter(c => off.has(c.key)).map(c => c.match); };
+
 async function startRecording() {
   if (isBackTest(currentScreen)) { startBackTest(currentScreen); return; }
   restoreChoices();
@@ -518,29 +526,21 @@ async function startRecording() {
   preview.style.transform        = mirrored ? 'scaleX(-1)' : '';
   skeletonCanvas.style.transform = mirrored ? 'scaleX(-1)' : '';
 
-  const SCREEN_NAMES = { squat: 'Bodyweight Squat', lunge: 'Split Squat', overhead: 'Overhead Reach', gait: 'Gait Analysis' };
-
   // Initialise 3D or single-angle mode
   if (is3D) {
     phase3DIndex  = 0;
-    aggregators3D = [];
-    phase3DFrames = 0;
+    finishedParts = [];
     // Set angle/side to match first phase
     currentAngle       = PHASES_3D[0].angle;
     currentLateralSide = PHASES_3D[0].lateralSide ?? currentLateralSide;
-    aggregator = createAggregator(SCREEN_NAMES[currentScreen] || currentScreen);
     updatePhaseIndicator();
-  } else {
-    aggregator = currentScreen === 'gait'
-      ? createGaitAggregator(SCREEN_NAMES[currentScreen])
-      : createAggregator(SCREEN_NAMES[currentScreen] || currentScreen);
   }
+  part = newPart();
+  trace = getCalibrating() ? createTrace(calibrationContext()) : null;
 
   bodyLengths    = currentScreen === 'gait' ? null : getBody()?.lengths ?? null;
   bodyScale      = bodyLengths ? createBodyScale(bodyLengths) : null;
-  bodyFramesUsed = 0;
 
-  repTracker     = null;
   replayRecorder = createReplayRecorder();
   guide = createGuide();
   updateRepCount();
@@ -640,20 +640,25 @@ async function showFull(id, back) {
 
 /** Hinge, plank and cat-cow follow the back outline, on their own camera screen. */
 function startBackTest(screen) {
-  const recorder = createReplayRecorder();
+  const recorder = createReplayRecorder(), extra = getCalibrating() ? createTrace(calibrationContext()) : null;
   const { create, hint } = BACK_TESTS[screen];
+  let began = null;
   showView('backtest');
   window.scrollTo(0, 0); // Start is far down the page
   stopBackTest = startSpineScan(views.backtest, {
     onStop: message => { stopBackTest = null; leaveTest(message); },
     onDone: measured => {
       stopBackTest = null;
-      askAboutPain(pain => saveBackTest(screen, measured, recorder.finish(), pain));
+      askAboutPain(pain => saveBackTest(screen, measured, { ...recorder.finish(), ...(began !== null && { trace: extra.finish() }) }, pain));
     },
   }, {
     hint, canFinish: true,
     create: () => create({ target: getRepTarget(), baseline: getSpine(), typical: typicalHold(getProfile()) }),
     onStart: info => recorder.startSegment(info),
+    onEveryFrame: extra && ((now, landmarks, back, started, aspect) => {
+      if (began === null) { began = now; extra.startView({ angle: 'lateral', aspect }); }
+      extra.add(now - began, landmarks, back, started);
+    }),
     onFrame: (t, landmarks, back) => { recorder.add(t, landmarks); recorder.addBack(t, back); },
   });
 }
@@ -671,6 +676,7 @@ async function saveBackTest(screen, measured, replay, pain) {
     const shown = applyDisabledFindings(record);
     const sameTest = (await getAssessments(200)).filter(a => testKey(a) === testKey(record));
     renderMeasured(shown, replay, sameTest);
+    if (replay.trace) askWhatHappened(views.results, { ...record, id });
     showView('results');
     window.scrollTo(0, 0);
   } catch (err) { showError(err.message); }
@@ -702,6 +708,7 @@ function renderMeasured(data, replay, sameTest) {
     </div>
     <div class="results-body">
       ${painBannerHtml(data.pain)}
+      <div data-truth></div>
       <div class="results-summary-card"><p class="results-summary-text">${generateSummary(data)}</p></div>
       ${confidenceNote(data)}
       ${data.findings.map(f => backFindingHtml(f, data)).join('')}
@@ -738,13 +745,6 @@ function dropSpine(problem) {
   spineProblem = problem;
 }
 
-/** Null when it wasn't attempted, as in front views or without a baseline. */
-function roundingOf(frames, reps, angle) {
-  if (angle !== 'lateral' || currentScreen !== 'squat') return null;
-  if (spineProblem) return { problem: spineProblem };
-  return spine ? measureRounding(frames, reps, spine.baseline) : null;
-}
-
 function getBodyH(lms) {
   const shoulderYs = [LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER]
     .filter(i => lms[i].visibility > 0.5).map(i => lms[i].y);
@@ -777,7 +777,7 @@ const repTarget = () => (currentScreen === 'gait' ? 0 : is3D ? Math.min(3, getRe
 function updateRepCount() {
   const el = document.getElementById('rep-count');
   el.classList.toggle('hidden', currentScreen === 'gait');
-  const target = repTarget(), done = repTracker?.count ?? 0;
+  const target = repTarget(), done = part?.count ?? 0;
   el.textContent = target ? `Rep ${done} of ${target}` : `Reps ${done}`;
   document.getElementById('stop-hint').textContent = currentScreen === 'gait' ? 'Stops when you walk out of view'
     : target ? `Stops by itself after ${target} reps` : "Press stop when you've finished your reps";
@@ -798,7 +798,7 @@ document.getElementById('voice-btn').addEventListener('click', () => {
 /** Call out the rep, and finish once there are enough. */
 function onRepDone() {
   updateRepCount();
-  const target = repTarget(), done = repTracker.count;
+  const target = repTarget(), done = part.count;
   if (!target || done < target) { say(repCall(done, target)); return; }
   if (is3D) nextAngle();
   else { stopRecording(); }
@@ -816,14 +816,13 @@ function beginRecording() {
   if (!is3D || phase3DIndex === 0) trackedFrames = untrackedFrames = 0;
   lostFrames = 0;
   recordingStart = lastSeenAt = performance.now();
-  repTracker = createRepTracker();
-  spineFrames = [];
-  replayRecorder.startSegment({ aspect: preview.videoWidth / preview.videoHeight, mirrored: facingMode === 'user' });
+  const aspect = preview.videoWidth / preview.videoHeight;
+  replayRecorder.startSegment({ aspect, mirrored: facingMode === 'user' });
+  trace?.startView({ ...part.view, aspect, scaleSamples: bodyScale?.samples ?? [] });
   updateRepCount();
   say(startMessage());
   recordingFrameCount = 0;
   walkTowardFrames = 0;
-  phase3DFrames = 0;
   debugCapturedFrames = 0;
   debugDepthFrames = 0;
   smoothedLms        = null;
@@ -848,8 +847,7 @@ function updatePhaseIndicator() {
 }
 
 function nextAngle() {
-  // Save the completed phase aggregator
-  aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex], reps: repTracker.finish(), spineFrames });
+  finishedParts.push(part);
 
   const isLastPhase = phase3DIndex >= PHASES_3D.length - 1;
   if (isLastPhase) {
@@ -871,9 +869,7 @@ function nextAngle() {
   currentAngle       = phase.angle;
   currentLateralSide = phase.lateralSide ?? currentLateralSide;
 
-  // Create aggregator for new phase
-  const SCREEN_NAMES = { squat: 'Bodyweight Squat', lunge: 'Split Squat', overhead: 'Overhead Reach' };
-  aggregator = createAggregator(SCREEN_NAMES[currentScreen] || currentScreen);
+  part = newPart();
 
   bodyScale?.reset();
 
@@ -881,14 +877,12 @@ function nextAngle() {
   isRecording    = false;
   isPositioning  = true;
   positionGoodFrames = 0;
-  phase3DFrames  = 0;
   nextAngleBtn.classList.add('hidden');
   updatePhaseIndicator();
 
   // Show turn instruction in overlay
   const prevPhase = PHASES_3D[phase3DIndex - 1];
   setPositionOverlay(`✓ ${prevPhase.label} done — ${prevPhase.turnMsg}`, 0);
-  repTracker = null;
   updateRepCount();
   guide = createGuide();
   say(`Good. Now turn so your ${phase.lateralSide} side faces the camera.`);
@@ -977,7 +971,6 @@ function startSkeletonLoop() {
           const lms = smoothedLms;
           // All angles and distances use `square`; `lms` is only for drawing and framing
           const square  = toSquare(lms, preview.videoWidth / preview.videoHeight);
-          const bodyFit = bodyScale?.update(square, 1, currentAngle === 'lateral' ? currentLateralSide : null);
 
           // Skeleton colour: green when position is good, indigo otherwise
           const skelColor = (isPositioning && positionGoodFrames > 0)
@@ -995,6 +988,7 @@ function startSkeletonLoop() {
           poseStatus.classList.add('detected');
 
           if (isPositioning) {
+            bodyScale?.update(square, 1, currentAngle === 'lateral' ? currentLateralSide : null);
             const guidance = checkPosition(lms);
             if (guidance === null) {
               if (positionGoodFrames === 0) positionGoodSince = now;
@@ -1008,7 +1002,7 @@ function startSkeletonLoop() {
               setPositionOverlay(guidance, 0);
               guide.update(SPOKEN[guidance] ?? guidance, now);
             }
-          } else if (isRecording && aggregator) {
+          } else if (isRecording && part) {
             recordingFrameCount++;
             trackedFrames++;
             untrackedFrames += lostFrames;
@@ -1030,46 +1024,20 @@ function startSkeletonLoop() {
               walkTowardFrames = 0;
             }
 
-            if (currentScreen === 'gait') {
-              const { inFrame, relAnkleY } = acceptFrameGait(square, currentLateralSide);
-              if (inFrame) { aggregator.addFrame(computeJointAngles(square), relAnkleY); phase3DFrames++; }
-            } else {
-              const gate = acceptFrame(currentScreen, square, {
-                angle: currentAngle, lateralSide: currentLateralSide, leadSide: currentSide,
-              });
-              const { depthRatio } = gate;
-              if (spine && currentAngle === 'lateral') {
-                const back = spine.tracker.measure(now);
-                if (back) replayRecorder.addBack(t, back);
-                // Only the bottom of the squat is rated. The rest is for the replay
-                if (back && gate.accepted) spineFrames.push({ t, curve: back.curve, points: back.points, reason: back.reason });
-              }
-              if (repTracker.update(t, gate.accepted)) {
-                onRepDone();
-                if (!isRecording && !isPositioning) return; // that was the last one
-                if (isPositioning) { animFrameId = requestAnimationFrame(loop); return; }
-              }
-              let atDepth = gate.accepted;
-              // Skip frames where a limb looks longer than it can be (tracking glitch)
-              if (bodyFit && !bodyFit.plausible) atDepth = false;
-              const angles = computeJointAngles(square, bodyFit?.body);
-              if (currentScreen === 'overhead') {
-                const reach = measureReach(square, { angle: currentAngle, lateralSide: currentLateralSide });
-                if (reach) {
-                  const { raised, height, ...measured } = reach;
-                  Object.assign(angles, measured, { reachHeight: height });
-                  if (!raised) aggregator.addStanding(measured.trunkForwardDegrees);
-                }
-              }
-              if (atDepth) {
-                if (bodyFit?.body) bodyFramesUsed++;
-                aggregator.addFrame(angles, depthRatio, t); phase3DFrames++; debugCapturedFrames++; if (depthRatio >= 0.88) debugDepthFrames++;
-              }
-              if (recordingFrameCount % 4 === 0) updateDebugOverlay(angles, depthRatio, atDepth, debugCapturedFrames, debugDepthFrames);
+            const back = spine && currentAngle === 'lateral' ? spine.tracker.measure(now) : null;
+            if (back) replayRecorder.addBack(t, back);
+            trace?.add(t, lms, back);
+            const { repDone, angles, atDepth, depthRatio } = part.add(t, square, { back, bodyScale });
+            if (repDone) {
+              onRepDone();
+              if (!isRecording && !isPositioning) return; // that was the last one
+              if (isPositioning) { animFrameId = requestAnimationFrame(loop); return; }
             }
+            if (atDepth) { debugCapturedFrames++; if (depthRatio >= 0.88) debugDepthFrames++; }
+            if (angles && recordingFrameCount % 4 === 0) updateDebugOverlay(angles, depthRatio, atDepth, debugCapturedFrames, debugDepthFrames);
 
             // 3D mode: reveal Next/Finish button once minimum frames collected
-            if (is3D && phase3DFrames >= MIN_3D_PHASE_FRAMES) {
+            if (is3D && part.frames >= MIN_3D_PHASE_FRAMES) {
               const isLastPhase = phase3DIndex >= PHASES_3D.length - 1;
               nextAngleBtn.textContent = isLastPhase ? 'Finish ✓' : 'Next →';
               nextAngleBtn.classList.remove('hidden');
@@ -1117,11 +1085,8 @@ function stopRecording() {
   nextAngleBtn.classList.add('hidden');
   phaseIndicator.classList.add('hidden');
   debugOverlay.classList.add('hidden');
-  // In 3D mode: save current phase aggregator then finalize all
-  if (is3D && aggregator) {
-    // Stopped while turning to a view that never started: nothing to save
-    if (!wasPositioning) aggregators3D.push({ aggregator, phase: PHASES_3D[phase3DIndex], reps: repTracker.finish(), spineFrames });
-  }
+  // Stopped while turning to a view that never started: nothing to add
+  if (is3D && part && !wasPositioning) finishedParts.push(part);
   mediaStream?.getTracks().forEach(t => t.stop());
   askAboutPain();
 }
@@ -1130,7 +1095,7 @@ document.getElementById('cancel-btn').addEventListener('click', () => {
   hush();
   isPositioning = false; positionGoodFrames = 0;
   recordingFrameCount = 0; walkTowardFrames = 0;
-  phase3DFrames = 0; aggregators3D = [];
+  finishedParts = [];
   stopTimer(); stopSkeletonLoop();
   isRecording = false;
   nextAngleBtn.classList.add('hidden');
@@ -1169,37 +1134,6 @@ function updateTimerDisplay() {
 }
 
 // ── Local analysis + sync ─────────────────────────────────
-function merge3DResults(phaseResults, screenType) {
-  const findings = [];
-  let frameCount = 0;
-  const stats = [], oneOff = [];
-  const SCREEN_NAMES = { squat: 'Bodyweight Squat', lunge: 'Split Squat', overhead: 'Overhead Reach' };
-
-  for (const r of phaseResults) {
-    frameCount += r.frame_count;
-    for (const s of (r.stats ?? [])) stats.push(s);
-    for (const f of (r.findings ?? [])) {
-      findings.push({ ...f, name: `${f.name} · ${r._phaseLabel}` });
-    }
-    for (const o of r.one_off) oneOff.push({ ...o, name: `${o.name} · ${r._phaseLabel}` });
-  }
-
-  return {
-    screen_name:    SCREEN_NAMES[screenType] ?? screenType,
-    screen_type:    screenType,
-    camera_angle:   '3d',
-    frame_count:    frameCount,
-    scoring_version: SCORING_VERSION,
-    worst_severity: worstRating(findings),
-    has_findings:   findings.length > 0,
-    findings,
-    one_off:        oneOff,
-    stats,
-    is_3d:          true,
-    saved:          false,
-  };
-}
-
 const PAIN_AREAS = ['Foot or ankle', 'Knee', 'Hip', 'Lower back', 'Upper back or neck', 'Shoulder', 'Other'];
 
 /** Pain matters however good the movement looks, so ask before showing results. */
@@ -1250,73 +1184,20 @@ function painBannerHtml(pain) {
     </div>`;
 }
 
-function viewOf(r, angle, nearSide, label, frames) {
-  const reps = r.reps ?? [];
-  const rounding = roundingOf(frames, reps, angle), shapes = spine ? roundingShapes(frames, reps, spine.baseline, rounding) : [];
-  return { label, angle, near_side: nearSide ?? null, metrics: r.metrics ?? {}, reps, ...(rounding && { spine: rounding }), ...(shapes.length && { back_shapes: shapes }) };
-}
-
 async function analyseLocally(pain) {
   try {
-    let result;
-    let views; // one per camera view, in the same order as the replay
-    const personal = currentScreen === 'overhead' ? reachThresholds(getProfile()) : {}, limits = { ...getThresholds(), ...personal };
-    const allowance = bodyLengths && currentScreen === 'squat' ? leanAllowance(bodyLengths) : 0;
-    if (is3D && aggregators3D.length > 0) {
-      // Finalize each phase and merge
-      const results = aggregators3D.map(({ aggregator: agg, phase, reps }) => {
-        const lateralSide = phase.angle === 'lateral' ? phase.lateralSide : null;
-        const r = agg.finalize(phase.angle, currentScreen, limits, lateralSide, allowance, reps);
-        r._phaseLabel = phase.label;
-        return r;
-      });
-      views = results.map((r, i) => viewOf(r, aggregators3D[i].phase.angle, aggregators3D[i].phase.lateralSide, r._phaseLabel, aggregators3D[i].spineFrames));
-      // Leave out angles with too little data rather than rate them
-      const usable = results.filter(r => !whyNotAssessable({ screen: currentScreen, frameCount: r.frame_count, trackedFraction: 1 }));
-      result = merge3DResults(usable, currentScreen);
-      if (currentScreen === 'overhead') {
-        const reachOf = side => { const i = PHASES_3D.findIndex(ph => ph.lateralSide === side); return usable.includes(results[i]) ? results[i].metrics.reachDegrees : NaN; };
-        const uneven = unevenReach(reachOf('left'), reachOf('right'));
-        if (uneven) result.findings.push(uneven);
-        result.worst_severity = worstRating(result.findings);
-        result.has_findings = result.findings.length > 0;
-      }
-      result.skipped_views = results.filter(r => !usable.includes(r)).map(r => r._phaseLabel);
-    } else if (currentScreen === 'gait') {
-      if (!aggregator) { showError('No recording data found. Please try again.'); return; }
-      result = aggregator.finalize(currentLateralSide, getThresholds());
-    } else {
-      if (!aggregator) { showError('No recording data found. Please try again.'); return; }
-      const lateralSide = (currentAngle === 'lateral' && ['squat', 'overhead'].includes(currentScreen)) ? currentLateralSide : null;
-      result = aggregator.finalize(currentAngle, currentScreen, limits, lateralSide, allowance, repTracker?.finish() ?? []);
-    }
-
-    const nearSide = result.camera_angle === 'lateral' ? currentLateralSide : null;
-    if (currentScreen === 'overhead') result.limits = { reachDegrees: personal.shoulder_reach_mild };
-    views ??= [viewOf(result, result.camera_angle, nearSide, ANGLE_LABEL[result.camera_angle], spineFrames)];
-    delete result.metrics; // now held per view
-    delete result.reps;
-
-    const reason = whyNotAssessable({
-      screen:          currentScreen,
-      frameCount:      result.frame_count,
-      stepCount:       result.step_count,
-      trackedFraction: trackedFrames / Math.max(1, trackedFrames + untrackedFrames),
-    });
-    if (reason) result = markNotAssessable(result, reason);
+    if (!part) { showError('No recording data found. Please try again.'); return; }
+    const multi = is3D && finishedParts.length > 0, trackedFraction = trackedFrames / Math.max(1, trackedFrames + untrackedFrames);
     const replay = replayRecorder.finish();
-    result = addConfidence(result, views, replay);
-    result.pain = pain;
-    result.views = views;
-    result.near_side = nearSide;
-    result.lead_side = currentScreen === 'lunge' ? currentSide : null;
-    result.lean_allowance = allowance;
-
-    // The lean allowance only affects side views
-    result.body_measurements_used =
-      bodyFramesUsed > 0 || (allowance > 0 && result.camera_angle !== 'anterior');
-
-    result.pose_model = activePoseModel;
+    const result = {
+      ...rateRecording({
+        screen: currentScreen, parts: multi ? finishedParts : [part], multi, trackedFraction, replay,
+        settings: { thresholds: getThresholds(), profile: getProfile(), lengths: bodyLengths, baseline: spine?.baseline, spineProblem },
+      }),
+      pain, pose_model: activePoseModel,
+    };
+    // Only what the scoring really used
+    const extra = trace?.finish({ lengths: bodyLengths, baseline: spine?.baseline ?? null, spineProblem, multi, trackedFraction });
 
     const record = {
       ...result,
@@ -1328,7 +1209,8 @@ async function analyseLocally(pain) {
 
     const localId = await saveAssessment(record);
     // The result matters more than its replay, so a full device doesn't lose it
-    await saveReplay(localId, replay).catch(() => showToast('Results saved, but there was no room for the replay.', 'error'));
+    await saveReplay(localId, extra?.views.length ? { ...replay, trace: extra } : replay).catch(() => showToast('Results saved, but there was no room for the replay.', 'error'));
+    result.id = localId;
     result.recorded_at = record.recorded_at;
     result.saved = true;
 
@@ -1338,6 +1220,7 @@ async function analyseLocally(pain) {
 
     if (guidedStep) { guidedStepDone(applyDisabledFindings(record)); return; }
     renderResults(applyDisabledFindings(result), replay);
+    if (extra?.views.length) askWhatHappened(views.results, result);
     showView('results');
     if (activePoseModel === 'heavy' && recordingFrameCount / Math.max(1, secondsElapsed) < 10) {
       showToast('High accuracy tracking is slow on this device. Standard may work better.');
@@ -1349,7 +1232,6 @@ async function analyseLocally(pain) {
 }
 
 // ── Results rendering ─────────────────────────────────────
-const ANGLE_LABEL = { anterior: 'Anterior', lateral: 'Lateral', '3d': 'Multi-View' };
 
 const SCREENING_NOTE = 'This is a screening tool, not a diagnosis. Its cutoffs have not been clinically validated.';
 
@@ -1372,6 +1254,11 @@ function measureHtml(f, canWatch) {
 /** Shown once wherever findings carry a confidence. */
 const confidenceNote = data => (data.findings.some(f => f.confidence)
   ? '<p class="confidence-note">Confidence is how sure the tracking is, not how serious the finding is.</p>' : '');
+
+/** Calibration mode. Takes the full record, as hidden findings are judged separately. */
+function askWhatHappened(container, record) {
+  mountTruthCard(container.querySelector('[data-truth]'), record, { hidden: hiddenFindings(), save: truth => saveTruth(record.id, truth) });
+}
 
 /** Fill a [data-replay] slot and connect the "Watch this" buttons around it. */
 function wireReplay(container, data, replay) {
@@ -1418,7 +1305,7 @@ function renderResults(data, replay) {
     <div class="results-body">
   `;
 
-  html += painBannerHtml(data.pain);
+  html += painBannerHtml(data.pain) + '<div data-truth></div>';
 
   // ── Summary ──────────────────────────────────────────────
   html += `
@@ -1816,7 +1703,7 @@ async function toggleAssessmentDetail(id) {
       return;
     }
     const displayData = applyDisabledFindings(data);
-    let inner = `${painBannerHtml(data.pain)}<div data-replay></div>${replay ? '' : '<p class="test-note">No replay: this was recorded before replays were added.</p>'}${oneOffHtml(displayData)}`;
+    let inner = `${painBannerHtml(data.pain)}<div data-truth></div><div data-replay></div>${replay ? '' : '<p class="test-note">No replay: this was recorded before replays were added.</p>'}${oneOffHtml(displayData)}`;
     const measured = displayData.worst_severity === 'measured', backTest = isBackTest(data.screen_type);
     if (measured) {
       // Nothing was rated, so the measurements below are the result
@@ -1854,6 +1741,7 @@ async function toggleAssessmentDetail(id) {
     `;
     body.innerHTML = inner;
     wireReplay(body, displayData, replay);
+    if (replay?.trace) askWhatHappened(body, data);
     wireDisputeButtons(body, displayData.findings.map(f => f.name), null);
     wireAdaptiveBtn(body);
     wireMissedPanel(body, displayData.findings.map(f => f.name), null);
@@ -1873,8 +1761,8 @@ function showError(msg) {
 // ── Reset ─────────────────────────────────────────────────
 function resetApp() {
   updateSetupHero();
-  aggregator = null; isRecording = false;
-  is3D = false; phase3DIndex = 0; aggregators3D = []; phase3DFrames = 0;
+  part = null; isRecording = false;
+  is3D = false; phase3DIndex = 0; finishedParts = [];
   showView('setup');
 }
 

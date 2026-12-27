@@ -4,6 +4,7 @@
  */
 import { icon } from '../icons.js';
 import { getAssessments, getAllEntries, addEntries } from '../db/local_db.js';
+import { mountCalibrationPanel } from '../calibration/calibration_panel.js';
 import { writeBackup, readBackup, newEntries, writeCsv } from './backup.js';
 
 const LAST_BACKUP_KEY = 'ms_last_backup';
@@ -50,7 +51,9 @@ export function mountDataPanel(root, { thresholds, visible }) {
         <button type="button" class="btn-ghost" id="d-csv">${icon('report', 18)} Export spreadsheet (CSV)</button>
       </div>
       <p class="data-status" id="d-csv-status" role="status"></p>
-    </div>`;
+    </div>
+    <div id="d-calib"></div>`;
+  mountCalibrationPanel(root.querySelector('#d-calib'), (pieces, type, name) => download(pieces, type, name));
   const $ = id => root.querySelector(`#${id}`);
   const status = $('d-status'), confirmBox = $('d-confirm'), file = $('d-file');
 

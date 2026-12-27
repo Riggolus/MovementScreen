@@ -1,4 +1,4 @@
-const CACHE = 'movementscreen-v71';
+const CACHE = 'movementscreen-v72';
 // Optional 30 MB model: fetched only when turned on, and kept across app updates.
 const MODEL_CACHE = 'movementscreen-models-1';
 const isOptionalModel = url => url.pathname.endsWith('/pose_landmarker_heavy.task');
@@ -20,6 +20,11 @@ const ASSETS = [
   '/static/analysis/progress.js',
   '/static/analysis/confidence.js',
   '/static/data/backup.js',
+  '/static/data/binary.js',
+  '/static/calibration/trace.js',
+  '/static/calibration/truth.js',
+  '/static/calibration/truth_card.js',
+  '/static/calibration/calibration_panel.js',
   '/static/spine/outline.js',
   '/static/spine/outline_chart.js',
   '/static/spine/baseline.js',
@@ -39,6 +44,7 @@ const ASSETS = [
   '/static/analysis/movement_summary.js',
   '/static/analysis/aggregator.js',
   '/static/analysis/overhead.js',
+  '/static/analysis/session.js',
   '/static/analysis/body_measurements.js',
   '/static/body/body_view.js',
   '/static/body/figure.js',

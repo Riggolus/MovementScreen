@@ -194,6 +194,16 @@ export function deleteAssessment(id) {
   });
 }
 
+/** Add what really happened to a saved assessment, in calibration mode. */
+export function saveTruth(id, truth) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite'), store = tx.objectStore(STORE), req = store.get(id);
+    req.onsuccess = () => { if (req.result) store.put({ ...req.result, truth }); else tx.abort(); };
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('Not found'));
+  }));
+}
+
 // ---------------------------------------------------------------------------
 // Replays
 // ---------------------------------------------------------------------------

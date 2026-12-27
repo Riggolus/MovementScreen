@@ -4,6 +4,7 @@
   "description": "Movement quality assessment app",
   "scripts": {
     "test": "node --experimental-detect-module --test tests/js/",
+    "calibrate": "node --no-warnings --experimental-detect-module scripts/calibrate.mjs",
     "build": "node scripts/build.js",
     "cap:sync": "npm run build && npx cap sync",
     "cap:android": "npm run build && npx cap open android"

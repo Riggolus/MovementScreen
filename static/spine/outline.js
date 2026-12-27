@@ -15,6 +15,9 @@ const SIDE_ON = 0.42;                      // same limit as the app's camera che
 const LEVEL = Math.sin(50 / 57.3);         // trunk leaning more than 50 degrees
 const DEGREES = 180 / Math.PI;
 
+/** The heights of the points measureBack() returns. */
+export const backHeights = () => Array.from({ length: POINTS }, (_, i) => FROM + ((TO - FROM) * i) / (POINTS - 1));
+
 export const REASONS = {
   noBody:  'your body was not found',
   notSide: 'you were not side-on to the camera',
