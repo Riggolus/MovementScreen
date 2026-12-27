@@ -1618,6 +1618,7 @@ body {
 .replay { margin: 14px 0; }
 .replay-views { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .replay-canvas { display: block; width: 100%; height: 340px; background: #1c1a17; border-radius: var(--r); }
+.replay-key { font-size: 13px; color: var(--text-2); margin: 8px 0 0; }
 .replay-caption { font-size: 14px; font-weight: 600; margin: 10px 0 4px; }
 .replay-controls { display: flex; align-items: center; gap: 8px; }
 .replay-btn {
@@ -1696,6 +1697,15 @@ body {
 .round-tag { font-size: 11px; font-weight: 600; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: 50px; padding: 2px 9px; margin-left: 4px; white-space: nowrap; }
 .round-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 16px; margin: 14px 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .round-card h2 { font-size: 15px; color: var(--text); margin-bottom: 10px; }
+.back-shape { margin: 4px 0 14px; }
+.back-shape svg { display: block; width: 100%; max-width: 420px; margin: 0 auto; }
+.back-shape text { font: 500 12px Inter, sans-serif; fill: var(--text-2); }
+.back-shape-line { stroke: var(--border); stroke-width: 1.5; }
+.back-shape-gap { fill: var(--text); opacity: .08; }
+.back-shape figcaption { font-size: 13px; line-height: 1.45; margin-top: 8px; }
+.back-shape-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 6px; color: var(--text); }
+.back-shape-key > span { display: inline-flex; align-items: center; gap: 7px; }
+.back-shape-key i { width: 20px; height: 0; flex: none; }
 .round-card .watch-btn { margin: 12px 0 0; }
 .round-view { font-weight: 600; color: var(--text); margin-top: 12px; }
 .round-row { display: flex; align-items: center; gap: 12px; padding: 5px 0; color: var(--text); }

@@ -5,6 +5,7 @@
  */
 
 import { detectCompensations } from './compensation.js';
+import { topOfReach } from './overhead.js';
 import { SCORING_VERSION, worstRating, isRatioField } from './ratings.js';
 
 // Must match FRONTAL_FULL_DEPTH_FRACTION in screens.js
@@ -40,7 +41,16 @@ const TRACKED_FIELDS = [
   { key: 'shoulderTiltDegrees',    field: 'shoulder_tilt_degrees',    name: 'Shoulder Tilt' },
   { key: 'heelRiseLeft',           field: 'heel_rise_left',           name: 'Heel Rise Left' },
   { key: 'heelRiseRight',          field: 'heel_rise_right',          name: 'Heel Rise Right' },
+  { key: 'reachDegrees',           field: 'arm_reach',                name: 'Arm Reach' },
+  { key: 'backArchDegrees',        field: 'back_arch',                name: 'Lean Back' },
+  { key: 'elbowBendDegrees',       field: 'elbow_bend',               name: 'Elbow Bend' },
 ];
+
+/** What an overhead reach can say from each view. The rest is noise from raised arms. */
+const OVERHEAD_KEYS = {
+  lateral:  new Set(['reachDegrees', 'backArchDegrees', 'elbowBendDegrees']),
+  anterior: new Set(['lateralFlexionDegrees', 'pelvicTiltDegrees', 'lateralTrunkShift', 'hipLateralShift', 'shoulderTiltDegrees']),
+};
 
 // Fields where LOWER is worse — use 25th percentile
 const MIN_IS_WORSE = new Set([
@@ -149,6 +159,7 @@ const MIN_FRAMES_PER_REP = 3;
 
 /** When a rep was at its lowest: the most bent knee, or its middle if unknown. */
 function bottomOf(set) {
+  if (set.some(f => f.angles.reachHeight != null)) return topOfReach(set)[0].t;
   const bend = f => Math.min(f.angles.leftKneeFlexion ?? 180, f.angles.rightKneeFlexion ?? 180);
   const lowest = set.reduce((a, b) => (bend(b) < bend(a) ? b : a));
   const highest = Math.max(...set.map(bend));
@@ -175,6 +186,10 @@ function combineReps(perRep) {
 export function createAggregator(screenName) {
   /** @type {{angles: Object, depthRatio: number, t: number}[]} */
   const captured = [];
+  const standing = []; // trunk lean between reaches
+
+  /** Overhead only: how the person stands with their arms down. */
+  function addStanding(trunkForwardDegrees) { if (trunkForwardDegrees != null) standing.push(trunkForwardDegrees); }
 
   /**
    * Add a per-frame angles object to the internal buffer.
@@ -264,6 +279,15 @@ export function createAggregator(screenName) {
       }
     }
 
+    // These two were never worked out for the squat and split squat, so switching
+    // them on there would add findings nobody has seen or tuned yet.
+    if (screenType === 'overhead') {
+      for (const key of ['hipLateralShift', 'shoulderTiltDegrees']) {
+        const vals = frames.map(f => f[key]).filter(v => v != null).sort((x, y) => Math.abs(x) - Math.abs(y));
+        if (vals.length > 0) worst[key] = percentile(vals, 0.75);
+      }
+    }
+
     // Foot supination proxies: 25th percentile of pronation values (most negative = worst
     // supination), negated so positive = supination magnitude for grading.
     for (const [supinKey, pronKey] of [
@@ -349,11 +373,19 @@ export function createAggregator(screenName) {
    * @returns {Object}
    */
   function finalize(cameraAngle = 'anterior', screenType = '', thresholds = null, lateralSide = null, leanAllowance = 0, reps = []) {
+    const overhead = screenType === 'overhead', keys = overhead ? OVERHEAD_KEYS[cameraAngle] : null;
+    if (overhead) {
+      const rest = median([...standing].sort((x, y) => x - y));
+      for (const f of captured) {
+        if (f.angles.trunkForwardDegrees != null) f.angles.backArchDegrees = Math.max(0, rest - f.angles.trunkForwardDegrees);
+      }
+    }
     const rateSet = subset => rateFrames(subset, cameraAngle, screenType, thresholds, lateralSide, leanAllowance);
     const repFrames = reps
       .map(rep => ({ rep, set: captured.filter(f => f.t >= rep.start && f.t <= rep.end) }))
-      .filter(r => r.set.length >= MIN_FRAMES_PER_REP);
-    const used = repFrames.length ? repFrames.flatMap(r => r.set) : captured;
+      .filter(r => r.set.length >= MIN_FRAMES_PER_REP)
+      .map(r => ({ ...r, set: overhead ? topOfReach(r.set) : r.set }));
+    const used = repFrames.length ? repFrames.flatMap(r => r.set) : overhead ? topOfReach(captured) : captured;
     const frames = used.map(f => f.angles);
 
     // -----------------------------------------------------------------------
@@ -362,6 +394,7 @@ export function createAggregator(screenName) {
     const statsOut = [];
 
     for (const { key, field, name } of TRACKED_FIELDS) {
+      if (keys && !keys.has(key)) continue;
       const vals = frames
         .map(f => f[key])
         .filter(v => v != null);
@@ -391,6 +424,7 @@ export function createAggregator(screenName) {
     // The typical rep, for tracking change between recordings
     const metrics = {};
     for (const key of new Set(rated.flatMap(r => Object.keys(r.worst)))) {
+      if (keys && !keys.has(key)) continue;
       metrics[key] = round3(median(rated.map(r => r.worst[key]).filter(v => v != null).sort((x, y) => x - y)));
     }
 
@@ -418,7 +452,7 @@ export function createAggregator(screenName) {
     };
   }
 
-  return { addFrame, finalize };
+  return { addFrame, addStanding, finalize };
 }
 
 // ---------------------------------------------------------------------------

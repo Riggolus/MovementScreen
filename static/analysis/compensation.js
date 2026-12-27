@@ -63,6 +63,28 @@ function checkBilateralAsymmetry(findings, t, label, left, right) {
 }
 
 // ---------------------------------------------------------------------------
+// Overhead reach, from the side
+// ---------------------------------------------------------------------------
+
+/** The head isn't rated here: a raised arm hides the ear. */
+function checkReach(findings, t, { reachDegrees, backArchDegrees, elbowBendDegrees }, side) {
+  const Side = side === 'right' ? 'Right' : 'Left';
+  const add = (sev, name, description, value, metricLabel) => {
+    if (sev) findings.push({ name, ...sev, description, metricValue: Math.round(value * 10) / 10, metricLabel });
+  };
+  if (reachDegrees != null && t.shoulder_reach_mild != null) {
+    add(rate(t, 'shoulder_reach', reachDegrees, { lowerIsWorse: true }), `${Side} Shoulder Reach Limited`,
+      `${Side.toLowerCase()} arm stopped short of the usual overhead range for your age, measured from your trunk`, reachDegrees, 'arm reach (deg)');
+  }
+  if (backArchDegrees != null) {
+    add(rate(t, 'back_arch', backArchDegrees), 'Back Arching Overhead', 'trunk leaned back as the arm went up, compared with how you stand', backArchDegrees, 'lean back (deg)');
+  }
+  if (elbowBendDegrees != null && elbowBendDegrees >= t.elbow_bend_mild) {
+    add({ severity: 'mild', limit: t.elbow_bend_mild, limitIsMinimum: false }, 'Bent Elbows Overhead', 'elbow bent at the top of the reach', elbowBendDegrees, 'elbow bend (deg)');
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Main export
 // ---------------------------------------------------------------------------
 
@@ -248,19 +270,18 @@ export function detectCompensations(
     // Hip flexion: skip for squat — 2D frontal projection of shoulder-hip-knee
     // is too noisy to reliably detect left-vs-right depth asymmetry.
     // Useful for lunge where one side is loaded significantly more.
-    if (screenType !== 'squat') {
+    // Not for overhead: the legs are straight and only the arms move.
+    if (screenType !== 'squat' && screenType !== 'overhead') {
       checkBilateralAsymmetry(findings, t, 'Hip Flexion', angles.leftHipFlexion, angles.rightHipFlexion);
-    }
-    // Shoulder flexion: only meaningful for overhead reach.
-    if (screenType === 'overhead') {
-      checkBilateralAsymmetry(findings, t, 'Shoulder Flexion', angles.leftShoulderFlexion, angles.rightShoulderFlexion);
     }
   }
 
   // =========================================================
   // SAGITTAL-PLANE CHECKS  (lateral camera only)
   // =========================================================
-  if (isLateral) {
+  if (isLateral && screenType === 'overhead') {
+    checkReach(findings, t, angles, lateralSide);
+  } else if (isLateral) {
 
     // When a lateralSide is specified, null out the far side's per-leg data so
     // only the near (visible) leg contributes to tibial angle, DF, and heel-rise checks.

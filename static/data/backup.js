@@ -4,6 +4,8 @@
  */
 import { RATING_LABEL, formatMeasurement, repsText } from '../analysis/ratings.js';
 import { measurementsOf, testLabel } from '../analysis/progress.js';
+import { BACK_POINTS } from '../replay/replay_data.js';
+import { isShape } from '../spine/back_shape.js';
 
 const FORMAT = 'movementscreen-backup';
 const VERSION = 1;
@@ -11,6 +13,7 @@ const JOINTS = 33;
 
 // ── Replays as text ───────────────────────────────────────
 const TYPES = { t: Uint32Array, xy: Int16Array, vis: Uint8Array };
+const BACK_TYPES = { backT: Uint32Array, backXY: Int16Array, backTotal: Int16Array }; // only when the back was followed
 
 function toBase64(array) {
   const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
@@ -22,8 +25,16 @@ const fromBase64 = (text, Type) => new Type(Uint8Array.from(atob(text), c => c.c
 
 const packReplay = replay => ({
   version: replay.version,
-  segments: replay.segments.map(s => ({ ...s, t: toBase64(s.t), xy: toBase64(s.xy), vis: toBase64(s.vis) })),
+  segments: replay.segments.map(s => ({ ...s, ...Object.fromEntries(Object.keys({ ...TYPES, ...(s.backT && BACK_TYPES) }).map(k => [k, toBase64(s[k])])) })),
 });
+
+/** The back line, or nothing if it's missing or damaged. The rest still plays without it. */
+function unpackBack(s) {
+  try {
+    const out = Object.fromEntries(Object.entries(BACK_TYPES).map(([key, Type]) => [key, fromBase64(s[key], Type)])), n = out.backT.length;
+    return n > 0 && out.backTotal.length === n && out.backXY.length === n * BACK_POINTS * 2 ? out : {};
+  } catch { return {}; }
+}
 
 /** Null if anything about it is off: a lost replay beats a broken page. */
 function unpackReplay(replay) {
@@ -33,7 +44,7 @@ function unpackReplay(replay) {
       for (const [key, Type] of Object.entries(TYPES)) out[key] = fromBase64(s[key], Type);
       const n = out.t.length;
       if (!(s.aspect > 0) || out.xy.length !== n * JOINTS * 2 || out.vis.length !== n * JOINTS) throw new Error('Bad replay');
-      return out;
+      return { ...out, ...unpackBack(s) };
     });
     return { version: 1, segments };
   } catch { return null; }
@@ -93,6 +104,7 @@ function readRecord(raw) {
       reps: list(v.reps).filter(r => [r.start, r.end, r.bottom].every(Number.isFinite))
         .map(r => ({ start: r.start, end: r.end, bottom: r.bottom, findings: named(r.findings).filter(rated) })),
       ...(readRounding(v.spine) && { spine: readRounding(v.spine) }),
+      ...(list(v.back_shapes).some(isShape) && { back_shapes: list(v.back_shapes).filter(isShape) }),
     })),
   };
 }

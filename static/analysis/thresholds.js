@@ -133,6 +133,15 @@ export const DEFAULT_THRESHOLDS = Object.freeze({
   // 0 = both at ground level; positive = heel risen above ball of foot.
   // Higher is worse. One cutoff only: heels either lift or they don't.
   heel_rise_mild: 0.60,   // heel clearly off the floor (user-calibrated)
+
+  // Overhead reach, side views, at the top of the reach. How high the arm should
+  // go depends on age, so that limit comes from overhead.js.
+  // Leaning back from the person's own standing posture; higher is worse
+  back_arch_mild: 10.0,
+  back_arch_moderate: 15.0,
+  back_arch_severe: 25.0,
+  // Bend at the elbow; higher is worse. One cutoff, because it mostly means "try again with straight arms"
+  elbow_bend_mild: 35.0,
 });
 
 // ---------------------------------------------------------------------------

@@ -57,7 +57,7 @@ const REGIONS = [
   ['Ankle and foot',     /Dorsiflexion|Heel Rise|Foot |Tibial/],
   ['Knee',               /Knee/],
   ['Hip and pelvis',     /Hip|Pelvic/],
-  ['Shoulder and neck',  /Shoulder|Head|Upper Trunk/],
+  ['Shoulder and neck',  /Shoulder|Head|Upper Trunk|Elbow/],
   ['Trunk',              /Trunk|Spin|Back |Plank Hold/],
 ];
 
@@ -139,7 +139,7 @@ export function whyNotAssessable({ screen, frameCount, stepCount, trackedFractio
   }
   if (frameCount >= MIN_REP_FRAMES) return null;
   return screen === 'overhead'
-    ? 'Your hands were not seen overhead for long enough. Hold the top position briefly on each rep.'
+    ? 'Your arms were not seen raised for long enough. Lift them as high as you can and pause at the top. If you cannot lift them to shoulder height, mention this to a professional.'
     : 'You did not go low enough, or stay there long enough, to be measured. If you cannot go lower, mention this to a professional.';
 }
 

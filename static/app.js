@@ -38,9 +38,11 @@ import { computeGlobalSummary } from './analysis/movement_summary.js';
 import { getBody, createBodyScale, leanAllowance } from './analysis/body_measurements.js';
 import { getSpine, saveSpine, measureRounding } from './spine/baseline.js';
 import { createSpineTracker } from './spine/spine_tracker.js';
+import { roundingShapes } from './spine/back_shape.js';
 import { roundingHtml } from './spine/rounding_card.js';
 import { BACK_TESTS, isBackTest, toRecord } from './spine/back_tests.js';
 import { measuredHtml } from './spine/measured_card.js';
+import { measureReach, reachThresholds, unevenReach, REACH_SOURCE } from './analysis/overhead.js';
 import { typicalHold } from './spine/back_ratings.js';
 import { startSpineScan } from './spine/spine_scan.js';
 import { GAIT_ENABLED, isOffered } from './features.js';
@@ -232,15 +234,15 @@ const SCREEN_INSTRUCTIONS = {
   },
   overhead: {
     title: 'Overhead Reach',
-    desc: 'Stand tall and raise both arms directly overhead as high as possible. Keep your core braced and avoid arching your lower back or flaring your ribs. Lower with control and repeat.',
+    desc: 'Stand tall and raise both arms forward and up, as high as they will go. Pause at the top, then lower slowly.',
     cues: [
-      'Stand with feet hip-width apart, arms at your sides',
-      'Raise both arms simultaneously — reach as high as possible',
-      'Keep your lower back neutral — do not arch or flare your ribs',
-      'Aim to get arms fully vertical, inline with your ears',
-      'Perform 3–5 slow, controlled reps',
+      'Stand with your feet hip-width apart and your arms by your sides',
+      'Lift both arms together, thumbs up and elbows straight',
+      'Keep your ribs down, and don\'t lean back to get higher',
+      'Pause for a second at the top of each rep',
+      'Stop at the point where it hurts, if it does',
     ],
-    camera: 'Set the camera at chest height (~120 cm) so your raised arms stay fully in frame. Anterior view: captures shoulder asymmetry. Lateral view: captures trunk extension and rib flare.',
+    camera: 'Set the camera at chest height, far enough back to leave room above your head for your hands. How high you reach is measured from the side, so use Multi-View or a side view for that.',
   },
   body: {
     title: 'Body measurements',
@@ -367,6 +369,13 @@ document.querySelectorAll('.screen-row').forEach(btn => {
       document.querySelectorAll('.angle-btn').forEach(b => b.classList.toggle('active', b.dataset.angle === 'anterior'));
     }
 
+    if (currentScreen === 'overhead') {
+      // How high the arms go can't be seen from the front, so start on the view that shows everything
+      currentAngle = '3d';
+      is3D = true;
+      document.querySelectorAll('.angle-btn').forEach(b => b.classList.toggle('active', b.dataset.angle === '3d'));
+    }
+
     if (angleOptionGroup) angleOptionGroup.classList.toggle('hidden', isGait);
     document.querySelectorAll('.angle-btn-3d').forEach(b => b.classList.toggle('hidden', isGait));
     lungeOptions.classList.toggle('hidden', currentScreen !== 'lunge');
@@ -445,8 +454,14 @@ function checkPosition(lms) {
   if (!shoulderYs.length || !ankleYs.length) return 'Step fully into frame';
 
   const bodyH = Math.max(...ankleYs) - Math.min(...shoulderYs);
-  if (bodyH < 0.50) return 'Move closer';
+  const overhead = currentScreen === 'overhead';
+  if (bodyH < (overhead ? 0.40 : 0.50)) return 'Move closer';
   if (bodyH > 0.88) return 'Move further away';
+  if (overhead) {
+    // Raised hands need room: about 1.2 torso lengths above the shoulders
+    const hipY = Math.min(...[LM.LEFT_HIP, LM.RIGHT_HIP].map(i => lms[i].y)), top = Math.min(...shoulderYs);
+    if (top - (hipY - top) * 1.2 < 0.01) return bodyH < 0.66 && Math.max(...ankleYs) < 0.88 ? 'Point the camera a little higher' : 'Move further away';
+  }
 
   // Facing the right way: shoulders look wide from the front, narrow from the side
   const [ls, rs, lh, rh] = [LM.LEFT_SHOULDER, LM.RIGHT_SHOULDER, LM.LEFT_HIP, LM.RIGHT_HIP].map(i => lms[i]);
@@ -639,7 +654,7 @@ function startBackTest(screen) {
     hint, canFinish: true,
     create: () => create({ target: getRepTarget(), baseline: getSpine(), typical: typicalHold(getProfile()) }),
     onStart: info => recorder.startSegment(info),
-    onFrame: (t, landmarks) => recorder.add(t, landmarks),
+    onFrame: (t, landmarks, back) => { recorder.add(t, landmarks); recorder.addBack(t, back); },
   });
 }
 
@@ -793,7 +808,7 @@ function startMessage() {
   const target = repTarget();
   const NAME = { squat: 'squat', lunge: 'split squat', overhead: 'reach' };
   if (currentScreen === 'gait') return 'Go. Walk past the camera.';
-  return target ? `Go. Do ${numberWord(target)} slow ${NAME[currentScreen]}${currentScreen === 'overhead' ? 'es' : 's'}.` : 'Go.';
+  return target ? `Go. Do ${numberWord(target)} slow ${NAME[currentScreen]}${currentScreen === 'overhead' ? 'es, arms forward and up. Pause at the top' : 's'}.` : 'Go.';
 }
 
 function beginRecording() {
@@ -1023,9 +1038,11 @@ function startSkeletonLoop() {
                 angle: currentAngle, lateralSide: currentLateralSide, leadSide: currentSide,
               });
               const { depthRatio } = gate;
-              if (spine && gate.accepted && currentAngle === 'lateral') {
+              if (spine && currentAngle === 'lateral') {
                 const back = spine.tracker.measure(now);
-                if (back) spineFrames.push({ t, curve: back.curve, reason: back.reason });
+                if (back) replayRecorder.addBack(t, back);
+                // Only the bottom of the squat is rated. The rest is for the replay
+                if (back && gate.accepted) spineFrames.push({ t, curve: back.curve, points: back.points, reason: back.reason });
               }
               if (repTracker.update(t, gate.accepted)) {
                 onRepDone();
@@ -1036,6 +1053,14 @@ function startSkeletonLoop() {
               // Skip frames where a limb looks longer than it can be (tracking glitch)
               if (bodyFit && !bodyFit.plausible) atDepth = false;
               const angles = computeJointAngles(square, bodyFit?.body);
+              if (currentScreen === 'overhead') {
+                const reach = measureReach(square, { angle: currentAngle, lateralSide: currentLateralSide });
+                if (reach) {
+                  const { raised, height, ...measured } = reach;
+                  Object.assign(angles, measured, { reachHeight: height });
+                  if (!raised) aggregator.addStanding(measured.trunkForwardDegrees);
+                }
+              }
               if (atDepth) {
                 if (bodyFit?.body) bodyFramesUsed++;
                 aggregator.addFrame(angles, depthRatio, t); phase3DFrames++; debugCapturedFrames++; if (depthRatio >= 0.88) debugDepthFrames++;
@@ -1227,20 +1252,21 @@ function painBannerHtml(pain) {
 
 function viewOf(r, angle, nearSide, label, frames) {
   const reps = r.reps ?? [];
-  const rounding = roundingOf(frames, reps, angle);
-  return { label, angle, near_side: nearSide ?? null, metrics: r.metrics ?? {}, reps, ...(rounding && { spine: rounding }) };
+  const rounding = roundingOf(frames, reps, angle), shapes = spine ? roundingShapes(frames, reps, spine.baseline, rounding) : [];
+  return { label, angle, near_side: nearSide ?? null, metrics: r.metrics ?? {}, reps, ...(rounding && { spine: rounding }), ...(shapes.length && { back_shapes: shapes }) };
 }
 
 async function analyseLocally(pain) {
   try {
     let result;
     let views; // one per camera view, in the same order as the replay
+    const personal = currentScreen === 'overhead' ? reachThresholds(getProfile()) : {}, limits = { ...getThresholds(), ...personal };
     const allowance = bodyLengths && currentScreen === 'squat' ? leanAllowance(bodyLengths) : 0;
     if (is3D && aggregators3D.length > 0) {
       // Finalize each phase and merge
       const results = aggregators3D.map(({ aggregator: agg, phase, reps }) => {
         const lateralSide = phase.angle === 'lateral' ? phase.lateralSide : null;
-        const r = agg.finalize(phase.angle, currentScreen, getThresholds(), lateralSide, allowance, reps);
+        const r = agg.finalize(phase.angle, currentScreen, limits, lateralSide, allowance, reps);
         r._phaseLabel = phase.label;
         return r;
       });
@@ -1248,17 +1274,25 @@ async function analyseLocally(pain) {
       // Leave out angles with too little data rather than rate them
       const usable = results.filter(r => !whyNotAssessable({ screen: currentScreen, frameCount: r.frame_count, trackedFraction: 1 }));
       result = merge3DResults(usable, currentScreen);
+      if (currentScreen === 'overhead') {
+        const reachOf = side => { const i = PHASES_3D.findIndex(ph => ph.lateralSide === side); return usable.includes(results[i]) ? results[i].metrics.reachDegrees : NaN; };
+        const uneven = unevenReach(reachOf('left'), reachOf('right'));
+        if (uneven) result.findings.push(uneven);
+        result.worst_severity = worstRating(result.findings);
+        result.has_findings = result.findings.length > 0;
+      }
       result.skipped_views = results.filter(r => !usable.includes(r)).map(r => r._phaseLabel);
     } else if (currentScreen === 'gait') {
       if (!aggregator) { showError('No recording data found. Please try again.'); return; }
       result = aggregator.finalize(currentLateralSide, getThresholds());
     } else {
       if (!aggregator) { showError('No recording data found. Please try again.'); return; }
-      const lateralSide = (currentAngle === 'lateral' && currentScreen === 'squat') ? currentLateralSide : null;
-      result = aggregator.finalize(currentAngle, currentScreen, getThresholds(), lateralSide, allowance, repTracker?.finish() ?? []);
+      const lateralSide = (currentAngle === 'lateral' && ['squat', 'overhead'].includes(currentScreen)) ? currentLateralSide : null;
+      result = aggregator.finalize(currentAngle, currentScreen, limits, lateralSide, allowance, repTracker?.finish() ?? []);
     }
 
     const nearSide = result.camera_angle === 'lateral' ? currentLateralSide : null;
+    if (currentScreen === 'overhead') result.limits = { reachDegrees: personal.shoulder_reach_mild };
     views ??= [viewOf(result, result.camera_angle, nearSide, ANGLE_LABEL[result.camera_angle], spineFrames)];
     delete result.metrics; // now held per view
     delete result.reps;
@@ -1357,6 +1391,19 @@ function wireSpineSetup() {
   });
 }
 
+/** How high each arm went, against what's usual for the person's age. */
+function reachHtml(data) {
+  const arms = (data.views ?? []).filter(v => Number.isFinite(v.metrics.reachDegrees));
+  if (data.screen_type !== 'overhead' || arms.length === 0) return '';
+  const usual = data.limits?.reachDegrees;
+  return `
+    <div class="round-card">
+      <h2>How high you reached</h2>
+      <dl class="measured">${arms.map(v => `<div><dt>${v.near_side === 'right' ? 'Right' : 'Left'} arm</dt><dd>${Math.round(v.metrics.reachDegrees)}°</dd></div>`).join('')}</dl>
+      <p class="round-note">Straight up is 180°, measured from your trunk so leaning back doesn't add to it.${usual ? ` Rated below ${usual}°, from 2,404 people without shoulder trouble${getProfile().ageRange ? '' : '. Set your age in Settings for a closer comparison'}. Source: <a href="${REACH_SOURCE.url}" target="_blank" rel="noopener">${REACH_SOURCE.text}</a>.` : ''}</p>
+    </div>`;
+}
+
 function renderResults(data, replay) {
   const notAssessable = data.worst_severity === 'not_assessable';
 
@@ -1378,6 +1425,7 @@ function renderResults(data, replay) {
     <div class="results-summary-card">
       <p class="results-summary-text">${generateSummary(data)}</p>
     </div>
+    ${reachHtml(data)}
     ${data.skipped_views?.length && !notAssessable ? `<p class="body-used">Not enough was captured to rate: ${data.skipped_views.join(', ')}.</p>` : ''}
     ${data.body_measurements_used ? '<p class="body-used">Scored using your body measurements.</p>' : ''}
   `;
@@ -1793,6 +1841,7 @@ async function toggleAssessmentDetail(id) {
         `;
       }
     }
+    inner += reachHtml(displayData);
     if (backTest) inner += measuredHtml(displayData);
     else if (displayData.worst_severity !== 'not_assessable') inner += roundingHtml(displayData) + missedFindingsPanelHtml(displayData.findings.map(f => f.name), data.recorded_at);
     inner += `
@@ -1993,18 +2042,22 @@ const DIRECT_CALIB_GROUPS = [
   // ── Sagittal plane (lateral) ─────────────────────────────
   { title: 'Squat Trunk Lean',        unit: '°', lowerIsWorse: false, tests: ['squat'],                     views: ['lateral'],
     keys: ['squat_trunk_lean_mild',  'squat_trunk_lean_moderate',  'squat_trunk_lean_severe' ] },
-  { title: 'Trunk Lean',              unit: '°', lowerIsWorse: false, tests: ['lunge','overhead'],           views: ['lateral'],
+  { title: 'Trunk Lean',              unit: '°', lowerIsWorse: false, tests: ['lunge'],                      views: ['lateral'],
     keys: ['trunk_lean_mild',        'trunk_lean_moderate',        'trunk_lean_severe' ] },
   { title: 'Tibial Angle (Ankle DF)', unit: '°', lowerIsWorse: true,  tests: ['squat','lunge'],              views: ['lateral'],
     keys: ['tibial_angle_mild',      'tibial_angle_moderate',      'tibial_angle_severe' ] },
-  { title: 'Upper Trunk Angle',       unit: '°', lowerIsWorse: false, tests: ['squat','lunge','overhead'],   views: ['lateral'],
+  { title: 'Upper Trunk Angle',       unit: '°', lowerIsWorse: false, tests: ['squat','lunge'],              views: ['lateral'],
     keys: ['upper_trunk_mild',       'upper_trunk_moderate',       'upper_trunk_severe' ] },
   { title: 'Spine Curvature',         unit: '°', lowerIsWorse: false, tests: ['squat','lunge'],              views: ['lateral'],
     keys: ['spine_curve_mild',       'spine_curve_moderate',       'spine_curve_severe' ] },
-  { title: 'Head Forward Posture',    unit: '',  lowerIsWorse: false, tests: ['squat','lunge','overhead'],   views: ['lateral'],
+  { title: 'Head Forward Posture',    unit: '',  lowerIsWorse: false, tests: ['squat','lunge'],              views: ['lateral'],
     keys: ['head_forward_mild',      'head_forward_moderate',      'head_forward_severe' ] },
   { title: 'Heel Rise',               unit: '',  lowerIsWorse: false, tests: ['squat','lunge'],              views: ['lateral'],
     keys: ['heel_rise_mild'] },
+  { title: 'Leaning Back Overhead',   unit: '°', lowerIsWorse: false, tests: ['overhead'],                  views: ['lateral'],
+    keys: ['back_arch_mild',         'back_arch_moderate',         'back_arch_severe' ] },
+  { title: 'Elbow Bend Overhead',     unit: '°', lowerIsWorse: false, tests: ['overhead'],                  views: ['lateral'],
+    keys: ['elbow_bend_mild'] },
   // ── Gait (lateral) ───────────────────────────────────────
   { title: 'Gait: Swing Knee',        unit: '°', lowerIsWorse: false, tests: ['gait'],                      views: ['lateral'],
     keys: ['gait_swing_knee_mild',   'gait_swing_knee_moderate',   'gait_swing_knee_severe' ] },
@@ -2525,6 +2578,41 @@ function renderCalibrationPanel(data, containerEl) {
 // ── Report ───────────────────────────────────────────────
 
 const RECOMMENDATIONS = {
+  'Shoulder Reach Limited': {
+    what: 'Your arm stopped short of the usual overhead range for your age.',
+    means: 'The shoulder joint, tight muscles under the arm and a stiff upper back can each cut a reach short. This test sees the total, not which one it is.',
+    tips: [
+      'Wall slides: back against a wall, slide your arms up as far as is comfortable, 10 slow reps',
+      'Kneel and rest your hands on a bench, then let your chest sink for 30 seconds',
+      'Extend your upper back over a foam roller for a minute',
+      'See a professional if it hurts or came on suddenly',
+    ],
+  },
+  'Shoulder Reach Uneven': {
+    what: 'One arm reached noticeably higher than the other.',
+    means: 'Most people are nearly even. A clear gap can follow an old injury or using one arm more. Each arm was filmed separately, so check that it repeats.',
+    tips: [
+      'Do wall slides one arm at a time, starting with the lower side',
+      'Record it again, standing in the same place for both sides',
+    ],
+  },
+  'Back Arching': {
+    what: 'You leaned back as your arms went up.',
+    means: 'Leaning back makes a reach look higher than your shoulders allow, and moves the work to your low back.',
+    tips: [
+      'Reach with your back against a wall and stop when your low back lifts off',
+      'Breathe out and bring your ribs down before you lift',
+      'Practise dead bugs, keeping your low back still while your arms move',
+    ],
+  },
+  'Bent Elbows': {
+    what: 'Your elbows were bent at the top of the reach.',
+    means: 'Bending the elbows can hide a limit at the shoulder. It can also just mean the arms weren\'t held straight.',
+    tips: [
+      'Record it again with your elbows locked straight',
+      'Stretch the backs of your upper arms for 30 seconds each',
+    ],
+  },
   'Hip Hinge': {
     what: 'You bent forward less than a hip hinge usually reaches.',
     means: 'Tight hamstrings or an unfamiliar movement can both stop a hinge early. Going slowly to protect your back does too.',
@@ -2718,8 +2806,10 @@ function generateSummary(data) {
   if (data.worst_severity === 'not_assessable') return data.not_assessable_reason;
   if (data.worst_severity === 'measured') return `Your ${data.screen_name.toLowerCase()} was measured but not rated.${data.limits ? ' Rating it needs your back rounding, which wasn\'t measured.' : ''}`;
 
+  const frontOnly = data.screen_type === 'overhead' && data.camera_angle === 'anterior';
   const count = data.findings.length;
   const screenName = data.screen_name || 'movement screen';
+  if (count === 0 && frontOnly) return 'You stayed even and steady. The front view can\'t show how high your arms go, so use Multi-View or a side view to check that.';
   if (count === 0) {
     return `All measurements in your ${screenName} were within normal limits.`;
   }
@@ -2797,6 +2887,7 @@ function renderReport(data, source) {
     }
   }
 
+  html += reachHtml(data);
   if (isBackTest(data.screen_type)) html += measuredHtml(data);
   else if (data.worst_severity !== 'not_assessable') html += roundingHtml(data);
 
@@ -2999,6 +3090,11 @@ const FINDING_CATEGORIES = [
   { key: 'head_posture',    label: 'Head Forward Posture',      desc: 'Ear positioned significantly ahead of the shoulder', match: 'Head Forward Posture',     group: 'Sagittal Plane' },
   { key: 'upper_trunk',     label: 'Upper Trunk Flexion',       desc: 'Thoracic kyphosis / cervical hyperlordosis',        match: 'Upper Trunk Flexion',       group: 'Sagittal Plane' },
   { key: 'spine_curve',     label: 'Spinal Segmental Curvature', desc: 'Segmental bend through the spine',                 match: 'Spinal Segmental Curvature', group: 'Sagittal Plane' },
+  // Overhead reach
+  { key: 'shoulder_reach',  label: 'Shoulder Reach Limited',    desc: 'Arm stopping short of the usual range for your age', match: 'Shoulder Reach Limited',   group: 'Overhead' },
+  { key: 'reach_uneven',    label: 'Shoulder Reach Uneven',     desc: 'One arm reaching higher than the other',            match: 'Shoulder Reach Uneven',     group: 'Overhead' },
+  { key: 'back_arch',       label: 'Back Arching Overhead',     desc: 'Leaning back to get the arms higher',               match: 'Back Arching',              group: 'Overhead' },
+  { key: 'elbow_bend',      label: 'Bent Elbows Overhead',      desc: 'Elbows bent at the top of the reach',               match: 'Bent Elbows',               group: 'Overhead' },
   // Hip hinge, plank and cat-cow
   { key: 'hinge_depth',     label: 'Shallow Hip Hinge',         desc: 'Bending forward less than a hinge usually reaches', match: 'Hip Hinge',                 group: 'Back and Core' },
   { key: 'hinge_rounding',  label: 'Back Rounding in Hinge',    desc: 'Back rounding instead of bending at the hips',      match: 'Back Rounding',             group: 'Back and Core' },
@@ -3109,6 +3205,8 @@ const FINDING_THRESHOLD = {
   'Head Forward Posture':         { key: 'head_forward_mild',     lowerIsWorse: false },
   'Upper Trunk Flexion':          { key: 'upper_trunk_mild',      lowerIsWorse: false },
   'Spinal Segmental Curvature':   { key: 'spine_curve_mild',      lowerIsWorse: false },
+  'Back Arching Overhead':        { key: 'back_arch_mild',        lowerIsWorse: false },
+  'Bent Elbows Overhead':         { key: 'elbow_bend_mild',       lowerIsWorse: false },
 };
 
 /**
@@ -3292,7 +3390,7 @@ function missedFindingsPanelHtml(currentFindingNames, recordedAt) {
   // Exclude structural/meta categories that can't meaningfully be "missed"
   const EXCLUDE_KEYS = new Set(['bilateral_asym', 'squat_depth', 'gait', 'knee_varus']);
   const available = FINDING_CATEGORIES.filter(c =>
-    !presentMatches.has(c.key) && !disabled.has(c.key) && !EXCLUDE_KEYS.has(c.key) && c.group !== 'Back and Core'
+    !presentMatches.has(c.key) && !disabled.has(c.key) && !EXCLUDE_KEYS.has(c.key) && !['Back and Core', 'Overhead'].includes(c.group)
   );
   if (available.length === 0) return '';
 

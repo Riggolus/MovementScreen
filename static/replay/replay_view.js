@@ -5,7 +5,8 @@
 import { icon } from '../icons.js';
 import { LM } from '../analysis/joint_angles.js';
 import { RATING_LABEL, RATING_COLOR, worstRating } from '../analysis/ratings.js';
-import { poseAt } from './replay_data.js';
+import { backAt, poseAt } from './replay_data.js';
+import { drawAngle, drawBack, isBackFinding } from './curve_overlay.js';
 import { jointsFor } from './joints.js';
 
 const SPEEDS = [1, 0.5, 0.25];
@@ -26,13 +27,17 @@ const SHOWN = [...new Set([...LIMBS('LEFT'), ...LIMBS('RIGHT')].flat())];
 function boundsOf(segment) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let f = 0; f < segment.t.length; f++) {
-    for (const j of [LM.NOSE, ...SHOWN]) {
+    for (const j of [LM.NOSE, LM.LEFT_EAR, LM.RIGHT_EAR, ...SHOWN]) {
       if (segment.vis[f * 33 + j] < 128) continue;
       const x = segment.xy[(f * 33 + j) * 2] / 10000 * segment.aspect, y = segment.xy[(f * 33 + j) * 2 + 1] / 10000;
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
   }
-  const side = 0.1 * Math.max(x1 - x0, y1 - y0); // room for the head when lying or on all fours
+  for (let i = 0; i < (segment.backXY?.length ?? 0); i += 2) {
+    const x = segment.backXY[i] / 10000 * segment.aspect, y = segment.backXY[i + 1] / 10000;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y);
+  }
+  const side = 0.14 * Math.max(x1 - x0, y1 - y0); // room for the head when lying or on all fours
   return x0 < x1 && y0 < y1 ? { x0: x0 - side, x1: x1 + side, y0: y0 - 0.15 * (y1 - y0), y1 } : { x0: 0, x1: segment.aspect, y0: 0, y1: 1 };
 }
 
@@ -55,6 +60,7 @@ export function mountReplay(root, data, replay) {
   root.innerHTML = `
     ${views.length > 1 ? `<div class="replay-views">${views.map((v, i) => `<button type="button" class="toggle-btn" data-view="${i}">${v.label}</button>`).join('')}</div>` : ''}
     <canvas class="replay-canvas" role="img" aria-label="Replay of your tracked movement"></canvas>
+    <p class="replay-key" hidden></p>
     <p class="replay-caption" role="status"></p>
     <div class="replay-controls">
       <button type="button" class="replay-btn replay-play"></button>
@@ -79,10 +85,11 @@ export function mountReplay(root, data, replay) {
     const pose = poseAt(view.segment, time);
     const scale = Math.min((width - 48) / (bounds.x1 - bounds.x0), (height - 48) / (bounds.y1 - bounds.y0));
     const midX = (bounds.x0 + bounds.x1) / 2, midY = (bounds.y0 + bounds.y1) / 2;
-    const at = j => {
-      const x = (pose[j].x * aspect - midX) * scale;
-      return [width / 2 + (mirrored ? -x : x), height / 2 + (pose[j].y - midY) * scale];
+    const place = p => {
+      const x = (p.x * aspect - midX) * scale;
+      return [width / 2 + (mirrored ? -x : x), height / 2 + (p.y - midY) * scale];
     };
+    const at = j => place(pose[j]);
     const seen = j => pose[j].visibility > 0.3;
     const side = view.angle === 'lateral' && view.near_side;
     const strokes = (pairs, color, w) => {
@@ -104,7 +111,14 @@ export function mountReplay(root, data, replay) {
     ctx.fillStyle = NEAR;
     ctx.beginPath(); ctx.arc(...mid(head), Math.max(6, torso * 0.2), 0, Math.PI * 2); ctx.fill();
 
-    if (finding) {
+    const back = backAt(view.segment, time);
+    const drawn = finding && side && drawAngle(ctx, finding.name, at, GLOW[finding.severity]);
+    if (back && !drawn) {
+      drawBack(ctx, { line: back.line.map(place), total: back.total }, mid([mid(shoulders), mid(hips)]), view.back_shapes,
+        finding && isBackFinding(finding.name) ? GLOW[finding.severity] : undefined);
+    }
+
+    if (finding && !drawn) {
       ctx.strokeStyle = GLOW[finding.severity]; ctx.lineWidth = 3;
       ctx.fillStyle = `${GLOW[finding.severity]}55`;
       for (const j of jointsFor(finding.name)) {
@@ -163,6 +177,9 @@ export function mountReplay(root, data, replay) {
   function openView(next) {
     view = next;
     bounds = boundsOf(view.segment);
+    const key = $('.replay-key');
+    key.hidden = !view.segment.backT;
+    key.textContent = `Solid line: your back, from your outline. Dashed: ${view.back_shapes?.some(s => s.key === 'flat') ? 'your own flat back' : 'a straight line'}.`;
     const reps = view.reps ?? [];
     $('.replay-reps').innerHTML = reps.length === 0 ? '' : `
       <button type="button" class="replay-rep" data-rep="all">All</button>

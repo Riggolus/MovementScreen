@@ -8,6 +8,7 @@
  */
 
 import { angleBetween } from './geometry.js';
+import { measureReach } from './overhead.js';
 import { LM } from './joint_angles.js';
 
 // ---------------------------------------------------------------------------
@@ -219,24 +220,12 @@ export function acceptFrameLunge(landmarks, cameraAngle, leadSide) {
 // ---------------------------------------------------------------------------
 
 /**
- * Determine whether an overhead reach frame shows hands overhead.
- * Port of: OverheadReachScreen.accept_frame() in overhead_reach.py
- *
- * Accepts frames where at least one visible wrist is above the visible nose
- * (smaller y = higher in image because y increases downward).
- *
- * @param {Array} landmarks - MediaPipe 33-landmark array
- * @returns {boolean}
+ * True while an arm is raised to about 75 degrees or more. Low enough that
+ * someone who can't reach overhead is still measured. In side views only the
+ * near arm counts.
  */
-export function acceptFrameOverhead(landmarks) {
-  for (const wristIdx of [LM.LEFT_WRIST, LM.RIGHT_WRIST]) {
-    if (vis(landmarks, wristIdx) && vis(landmarks, LM.NOSE)) {
-      if (landmarks[wristIdx].y < landmarks[LM.NOSE].y) {
-        return true;
-      }
-    }
-  }
-  return false;
+export function acceptFrameOverhead(landmarks, view = {}) {
+  return measureReach(landmarks, view)?.raised ?? false;
 }
 
 // ---------------------------------------------------------------------------
@@ -278,6 +267,6 @@ export function acceptFrameGait(landmarks, lateralSide = 'left') {
 export function acceptFrame(screen, landmarks, { angle, lateralSide, leadSide }) {
   if (screen === 'squat')    return acceptFrameSquat(landmarks, angle, lateralSide);
   if (screen === 'lunge')    return { accepted: acceptFrameLunge(landmarks, angle, leadSide), depthRatio: 1 };
-  if (screen === 'overhead') return { accepted: acceptFrameOverhead(landmarks), depthRatio: 1 };
+  if (screen === 'overhead') return { accepted: acceptFrameOverhead(landmarks, { angle, lateralSide }), depthRatio: 1 };
   return { accepted: false, depthRatio: 1 };
 }

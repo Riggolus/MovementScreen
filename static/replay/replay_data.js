@@ -8,6 +8,7 @@ const JOINTS = 33;
 const MIN_GAP_MS = 60;            // about 15 frames a second
 const MAX_FRAMES = 3 * 60 * 15;   // three minutes per view
 const SCALE = 10000;
+export const BACK_POINTS = 9;     // kept along the back line, when it was measured
 
 /** One segment per camera view, in recording order. */
 export function createReplayRecorder() {
@@ -17,7 +18,7 @@ export function createReplayRecorder() {
   return {
     /** @param {{aspect: number, mirrored: boolean}} info - aspect is width / height */
     startSegment(info) {
-      current = { info, t: [], xy: [], vis: [] };
+      current = { info, t: [], xy: [], vis: [], backT: [], backXY: [], backTotal: [] };
       segments.push(current);
       last = -Infinity;
     },
@@ -30,11 +31,22 @@ export function createReplayRecorder() {
         current.vis.push(Math.round(Math.min(1, Math.max(0, l.visibility ?? 0)) * 255));
       }
     },
+    /** @param {{line?: {x: number, y: number}[], curve?: {total: number}}} back - from measureBack() */
+    addBack(t, { line, curve }) {
+      if (!current || !line || !curve || current.backT.length >= MAX_FRAMES) return;
+      current.backT.push(t);
+      current.backTotal.push(clamp16(curve.total * 10));
+      for (let i = 0; i < BACK_POINTS; i++) {
+        const p = line[Math.round((i * (line.length - 1)) / (BACK_POINTS - 1))];
+        current.backXY.push(clamp16(p.x * SCALE), clamp16(p.y * SCALE));
+      }
+    },
     finish() {
       return {
         version: 1,
         segments: segments.map(s => ({
           ...s.info, t: Uint32Array.from(s.t), xy: Int16Array.from(s.xy), vis: Uint8Array.from(s.vis),
+          ...(s.backT.length && { backT: Uint32Array.from(s.backT), backXY: Int16Array.from(s.backXY), backTotal: Int16Array.from(s.backTotal) }),
         })),
       };
     },
@@ -59,4 +71,23 @@ export function poseAt(segment, t) {
     y: at(lo, j, 1) * (1 - k) + at(hi, j, 1) * k,
     visibility: Math.min(vis[lo * JOINTS + j], vis[hi * JOINTS + j]) / 255,
   }));
+}
+
+const BLEND_MS = 130;
+/**
+ * The back line around time t, averaged over a few frames to calm the outline.
+ * @returns {{line: {x: number, y: number}[], total: number}|null} null where the back wasn't clear
+ */
+export function backAt({ backT, backXY, backTotal }, t) {
+  if (!backT) return null;
+  let sum = 0, total = 0;
+  const line = Array.from({ length: BACK_POINTS }, () => ({ x: 0, y: 0 }));
+  for (let f = 0; f < backT.length; f++) {
+    const w = 1 - Math.abs(backT[f] - t) / BLEND_MS;
+    if (w <= 0) continue;
+    sum += w;
+    total += w * backTotal[f] / 10;
+    line.forEach((p, i) => { p.x += w * backXY[(f * BACK_POINTS + i) * 2] / SCALE; p.y += w * backXY[(f * BACK_POINTS + i) * 2 + 1] / SCALE; });
+  }
+  return sum === 0 ? null : { line: line.map(p => ({ x: p.x / sum, y: p.y / sum })), total: total / sum };
 }

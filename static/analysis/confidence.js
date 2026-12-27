@@ -17,6 +17,9 @@ const MEASURED_FROM = [
   [/Hip Lateral Shift/,                    parts('HIP', 'ANKLE')],
   [/Pelvic/,                               parts('HIP')],
   [/Hip Flexion/,                          parts('SHOULDER', 'HIP', 'KNEE')],
+  [/Shoulder Reach/,                       parts('HIP', 'SHOULDER', 'ELBOW')],
+  [/Bent Elbows/,                          parts('SHOULDER', 'ELBOW', 'WRIST')],
+  [/Back Arching/,                         parts('SHOULDER', 'HIP')],
   [/Shoulder Flexion/,                     parts('HIP', 'SHOULDER', 'ELBOW')],
   [/Shoulder Tilt/,                        parts('SHOULDER')],
   [/Head|Upper Trunk/,                     parts('EAR', 'SHOULDER')],
@@ -87,6 +90,7 @@ export function addConfidence(result, views, replay) {
     findings: result.findings.map(f => {
       const [name, label] = f.name.split(' · ');
       const i = label ? views.findIndex(v => v.label === label) : 0;
+      if (f.confidence) return f; // already worked out, for findings that compare views
       return { ...f, confidence: confidenceOf({ ...f, name }, views[i], replay.segments[i], result.step_count) };
     }),
   };

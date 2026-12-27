@@ -68,7 +68,7 @@ export const MOVEMENT_CHAINS = [
     description:
       'Lateral trunk shift and rotational asymmetry reflect core stability deficits ' +
       'that compromise load transfer between the lower and upper body.',
-    patterns: ['Lateral Trunk', 'Spinal Segmental', 'Plank', 'Back Rounding'],
+    patterns: ['Lateral Trunk', 'Spinal Segmental', 'Plank', 'Back Rounding', 'Back Arching'],
     screens: ['squat', 'lunge', 'overhead', 'plank', 'hinge'],
     corrections: [
       'Anti-lateral flexion work: suitcase carry, Pallof press, side plank progressions',

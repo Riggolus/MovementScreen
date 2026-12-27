@@ -5,6 +5,7 @@
 import { getSpine } from './baseline.js';
 import { roundingHtml } from './rounding_card.js';
 import { BASIS } from './back_ratings.js';
+import { backShapeHtml } from './back_shape.js';
 
 const deg = v => `${Math.round(v)}°`;
 const OUTLINE = 'This follows your outline, so clothing affects it. ';
@@ -53,6 +54,7 @@ export function measuredHtml(data, invite = false) {
   return `
     <div class="round-card">
       <h2>Measurements <span class="round-tag">Experimental</span></h2>
+      ${data.views?.[0]?.spine ? '' : backShapeHtml(data.views?.[0]?.back_shapes)}
       <dl class="measured">${rows.map(([key, label, show, help]) => `<div><dt>${label}${help ? `<small>${help}</small>` : ''}</dt><dd>${show(metrics[key])}</dd></div>`).join('')}</dl>
       ${repsLine}${few}
       ${data.limits && data.worst_severity === 'measured' ? `<p class="round-note">${NO_BASELINE}</p>` : ''}

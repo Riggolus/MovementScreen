@@ -10,6 +10,7 @@ import { LM } from '../analysis/joint_angles.js';
 import { createRepTracker } from '../analysis/reps.js';
 import { measureRounding } from './baseline.js';
 import { REASONS } from './outline.js';
+import { roundingShapes, shapeOf } from './back_shape.js';
 import { rateBackTest } from './back_ratings.js';
 import { repCall, numberWord } from '../voice.js';
 
@@ -126,7 +127,7 @@ function createHinge({ target = 5, baseline = null } = {}) {
       if (!posture) return result('Step fully into frame', 0, false, { done: now - lastSeen > LOST_MS });
       lastSeen = now;
       const t = now - t0;
-      frames.push({ t, lean: posture.lean, knee: posture.knee, curve: frame.curve, reason: frame.reason });
+      frames.push({ t, lean: posture.lean, knee: posture.knee, curve: frame.curve, points: frame.points, reason: frame.reason });
       const finished = reps.update(t, posture.lean > HINGED), count = reps.count;
       return result(repsText(count, target), target ? count / target : 0, true,
         { say: finished ? repCall(count, target) : undefined, done: !!target && count >= target });
@@ -140,10 +141,11 @@ function createHinge({ target = 5, baseline = null } = {}) {
       });
       if (deepest.length === 0) return { problem: 'No hinges were seen. Bend further forward, and keep your whole body in view.' };
       const views = deepest.map(({ lean, knee, ...rep }) => rep);
+      const bent = frames.filter(f => f.lean > HINGED), spine = baseline && measureRounding(bent, views, baseline);
       return {
         nearSide: start.nearSide, frameCount: frames.length, reps: views,
         metrics: tidy({ hingeLean: median(deepest.map(d => d.lean)), hingeKneeBend: median(deepest.map(d => d.knee)) }),
-        ...(baseline && { spine: measureRounding(frames.filter(f => f.lean > HINGED), views, baseline) }),
+        ...(spine && { spine, shapes: roundingShapes(bent, views, baseline, spine) }),
       };
     },
   };
@@ -184,7 +186,7 @@ function createPlank({ typical = Infinity } = {}) {
         lastSeen = now;
         if (!plankProblem(posture)) {
           lastUp = now;
-          frames.push({ t, sag: posture.sag, curve: frame.curve });
+          frames.push({ t, sag: posture.sag, curve: frame.curve, points: frame.points });
         }
       }
       // Being lost for a moment is tracking trouble, not the end of the plank
@@ -201,13 +203,16 @@ function createPlank({ typical = Infinity } = {}) {
       if (held < MIN_HOLD_MS) return { problem: 'No plank was held for long enough to measure.' };
       // The last moment is often already the way down
       const steady = frames.filter(f => f.t <= held - COMING_DOWN_MS);
+      const ends = pick => [steady.filter(f => f.t <= ENDS_MS && Number.isFinite(pick(f))), steady.filter(f => f.t >= held - COMING_DOWN_MS - ENDS_MS && Number.isFinite(pick(f)))];
       const change = pick => {
-        const from = steady.filter(f => f.t <= ENDS_MS && Number.isFinite(pick(f))), to = steady.filter(f => f.t >= held - COMING_DOWN_MS - ENDS_MS && Number.isFinite(pick(f)));
+        const [from, to] = ends(pick);
         return held < MIN_FOR_CHANGE_MS || from.length < MIN_PART || to.length < MIN_PART ? NaN : median(to.map(pick)) - median(from.map(pick));
       };
+      const backChange = change(f => f.curve?.total), [first, last] = ends(f => f.curve?.total);
       return {
         nearSide: start.nearSide, frameCount: frames.length, reps: [],
-        metrics: tidy({ plankHold: held / 1000, plankSag: median(steady.map(f => f.sag)), plankSagChange: change(f => f.sag), plankBackChange: change(f => f.curve?.total) }),
+        metrics: tidy({ plankHold: held / 1000, plankSag: median(steady.map(f => f.sag)), plankSagChange: change(f => f.sag), plankBackChange: backChange }),
+        shapes: (Number.isFinite(backChange) ? [shapeOf('start', first), shapeOf('end', last)] : [shapeOf('hold', steady)]).filter(Boolean),
       };
     },
   };
@@ -311,7 +316,7 @@ function createCatCow({ target = 5 } = {}) {
       if (posture && posture.lean > 45 && posture.lean < 135 && posture.kneeDrop > 0.25) lastSeen = now;
       else return result('Get onto your hands and knees', 0, false, { done: now - lastSeen > LOST_MS });
       const t = now - t0;
-      frames.push({ t, curve: frame.curve, reason: frame.reason });
+      frames.push({ t, curve: frame.curve, points: frame.points, reason: frame.reason });
       let finished = false;
       if (frame.curve) {
         lastClear = now;
@@ -344,6 +349,7 @@ function createCatCow({ target = 5 } = {}) {
         reps: swings.ends.map((end, i) => plainRep(i ? swings.ends[i - 1] : 0, end, swings.peaks[i].t)),
         metrics: tidy({ catcowRange: range('total'), catcowLower: range('lower'), catcowUpper: range('upper'),
           catcowRounded: typical(peaks, 'total'), catcowArched: typical(dips, 'total'), ...perRep }),
+        shapes: [shapeOf('rounded', peaks.flatMap(around)), shapeOf('arched', dips.flatMap(around))].filter(Boolean),
       };
     },
   };
@@ -355,13 +361,13 @@ function createCatCow({ target = 5 } = {}) {
  * @param {{sex?: string, ageRange?: string}} [profile] - some limits depend on these
  */
 export function toRecord(screen, measured, extra, profile) {
-  const { nearSide, frameCount, metrics, spine } = measured;
+  const { nearSide, frameCount, metrics, spine, shapes } = measured;
   const { reps, findings, worst_severity, limits } = rateBackTest(screen, measured, profile);
   return {
     screen_type: screen, screen_name: BACK_TESTS[screen].name, camera_angle: 'lateral',
     near_side: nearSide, lead_side: null, frame_count: frameCount,
     worst_severity, has_findings: findings.length > 0, findings, limits, stats: [],
-    views: [{ label: 'Lateral', angle: 'lateral', near_side: nearSide, metrics, reps, ...(spine && { spine }) }],
+    views: [{ label: 'Lateral', angle: 'lateral', near_side: nearSide, metrics, reps, ...(spine && { spine }), ...(shapes?.length && { back_shapes: shapes }) }],
     ...extra,
   };
 }

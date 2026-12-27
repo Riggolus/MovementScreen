@@ -22,6 +22,8 @@ const FINDING_JOINTS = [
   ['Dorsiflexion',     BOTH('ANKLE')],
   ['Tibial',           BOTH('ANKLE')],
   ['Head Forward',     BOTH('EAR')],
+  ['Elbow',            BOTH('ELBOW')],
+  ['Back Arching',     [...BOTH('SHOULDER'), ...BOTH('HIP')]],
   ['Shoulder',         BOTH('SHOULDER')],
   ['Trunk',            [...BOTH('SHOULDER'), ...BOTH('HIP')]],
   ['Spinal',           [...BOTH('SHOULDER'), ...BOTH('HIP')]],

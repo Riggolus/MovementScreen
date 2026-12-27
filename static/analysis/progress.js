@@ -45,7 +45,7 @@ export const latestPerTest = assessments => groupByTest(assessments.filter(a => 
 
 // ── Measurements ──────────────────────────────────────────
 const HIP = 'knee medial deviation (normalized)', DEG = '(deg)', HEEL = 'heel rise (tibia-normalised)';
-const BOTH = ['squat', 'lunge'], REPS = ['squat', 'lunge', 'overhead'], UPRIGHT = ['lunge', 'overhead'];
+const BOTH = ['squat', 'lunge'], REPS = ['squat', 'lunge', 'overhead'], UPRIGHT = ['lunge'];
 const pair = (key, label, rest) => ['left', 'right'].map(side => ({
   key: key(side), side, label: label(side === 'left' ? 'Left' : 'Right'), ...rest,
 }));
@@ -82,6 +82,10 @@ const MEASURES = [
   { key: 'gaitSwingKneeFlexion', label: 'Knee angle in the swing', view: 'lateral', screens: ['gait'], cutoff: 'gait_swing_knee', unit: DEG, margin: 5 },
   { key: 'gaitTrunkLean', label: 'Forward trunk lean', view: 'lateral', screens: ['gait'], cutoff: 'gait_trunk_lean', unit: DEG, margin: 3 },
   { key: 'gaitTibialAngle', label: 'Ankle bend', view: 'lateral', screens: ['gait'], cutoff: 'gait_tibial', lowerIsWorse: true, unit: DEG, margin: 3 },
+
+  { key: 'reachDegrees', label: 'Arm reach', view: 'lateral', screens: ['overhead'], unit: DEG, margin: 6, own: true, more: true },
+  { key: 'backArchDegrees', label: 'Leaning back', view: 'lateral', screens: ['overhead'], cutoff: 'back_arch', unit: DEG, margin: 4 },
+  { key: 'elbowBendDegrees', label: 'Elbow bend', view: 'lateral', screens: ['overhead'], cutoff: 'elbow_bend', unit: DEG, margin: 8 },
 
   { key: 'hingeLean', label: 'Forward bend', view: 'lateral', screens: ['hinge'], unit: DEG, margin: 5, own: true, lowerIsWorse: true },
   { key: 'hingeKneeBend', label: 'Knee bend', view: 'lateral', screens: ['hinge'], unit: DEG, margin: 5 },

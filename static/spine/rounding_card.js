@@ -3,6 +3,7 @@
  * How the back rounding measurement is shown in results, history and reports.
  */
 import { shownPercent } from './baseline.js';
+import { backShapeHtml } from './back_shape.js';
 
 const row = (label, v) => `
   <div class="round-row"><span>${label}</span>
@@ -14,6 +15,7 @@ function viewHtml(view, showLabel) {
   if (spine.problem) return `${title}<p>Not measured: ${spine.problem}.</p>`;
   const reps = spine.reps.map((v, i) => `rep ${i + 1}: ${v === null ? 'not clear' : `${shownPercent(v)}%`}`);
   return `${title}
+    ${backShapeHtml(view.back_shapes)}
     ${row('Whole back', spine.total)}
     ${spine.lower === null ? '' : row('Lower back', spine.lower)}
     ${spine.upper === null ? '' : row('Upper back', spine.upper)}

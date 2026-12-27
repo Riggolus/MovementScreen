@@ -118,7 +118,7 @@ export function startSpineScan(root, { onDone, onStop }, test = BASELINE, facing
       if (scan.startedAt != null) {
         if (!started) test.onStart?.({ aspect: w / h, mirrored: facing === 'user' });
         started = true;
-        if (landmarks) test.onFrame?.(now - scan.startedAt, landmarks);
+        if (landmarks) test.onFrame?.(now - scan.startedAt, landmarks, frame);
         const finish = root.querySelector('#sp-finish');
         if (finish) finish.disabled = false;
       }
