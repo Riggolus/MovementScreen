@@ -21,7 +21,7 @@ const WINDOW_MS = 12000, TALLEST = 0.9, MIN_SAMPLES = 5;
 const seen = l => l.visibility > 0.5;
 
 /** Follows hip height over time. Feed it every tracked frame. */
-function createHipDrop(sides) {
+export function createHipDrop(sides) {
   const heights = []; // { t, h }, recent ones only
   const ankleY = {};  // feet stay planted, so a hidden ankle is where it was last seen
   return (landmarks, t) => {

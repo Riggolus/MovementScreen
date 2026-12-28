@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "plank",
+  "version": 1,
+  "name": "Forearm plank",
+  "summary": "Core endurance, with your hip position checked as you hold",
+  "coaching": "coached",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "goals": ["core", "endurance"],
+    "equipment": ["mat"],
+    "muscles": ["abdominals", "shoulders", "glutes"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Lower back", "Shoulder"],
+    "helps": ["Short Plank Hold"]
+  },
+  "guide": {
+    "demo": { "scene": "plank" },
+    "steps": [
+      "Lie side-on to the camera with your elbows under your shoulders.",
+      "Lift up onto your forearms and toes, in one straight line.",
+      "Breathe normally. The time starts and stops by itself."
+    ],
+    "camera": "Phone low, near floor height, about 2 m away. Turning it sideways makes you larger in the picture.",
+    "views": ["lateral"],
+    "safety": "Come down when your form goes, or straight away if anything hurts."
+  },
+  "dose": { "sets": 3, "seconds": 20, "rest_s": 45 },
+  "tracking": {
+    "start_say": "Go. Hold it there.",
+    "position": [
+      { "measure": "trunk_lean", "min": 55, "max": 125, "say": "Get into your plank" },
+      { "measure": "knee_bend", "max": 35, "say": "Straighten your legs" },
+      { "measure": "arm_drop", "min": 0.3, "say": "Lift up onto your forearms" },
+      { "measure": "hip_bend", "max": 45, "say": "Lower your hips into a straight line" }
+    ],
+    "faults": [
+      { "id": "hips-low", "name": "Hips dropped", "cue": "Lift your hips a little.", "measure": "hip_sag", "over": 14, "during": "hold" },
+      { "id": "hips-high", "name": "Hips lifted", "cue": "Lower your hips a little.", "measure": "hip_sag", "under": -14, "during": "hold" }
+    ]
+  }
+}

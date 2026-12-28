@@ -1,0 +1,7 @@
+{
+  "exercises": [
+    { "id": "squat", "version": 1, "name": "Bodyweight squat", "summary": "Leg strength, with your form checked on every rep", "coaching": "coached" },
+    { "id": "plank", "version": 1, "name": "Forearm plank", "summary": "Core endurance, with your hip position checked as you hold", "coaching": "coached" },
+    { "id": "hip-flexor-stretch", "version": 1, "name": "Kneeling hip flexor stretch", "summary": "Loosens the front of your hips, with a timer for each side", "coaching": "guided" }
+  ]
+}

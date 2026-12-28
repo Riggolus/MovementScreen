@@ -47,6 +47,8 @@ import { typicalHold } from './spine/back_ratings.js';
 import { startSpineScan } from './spine/spine_scan.js';
 import { GAIT_ENABLED, isOffered } from './features.js';
 import { createGuidedView, fullCardHtml, wholeBodyHtml } from './guided/guided_view.js';
+import { createExerciseView, mountExerciseList } from './exercises/exercise_view.js';
+import { PAIN_AREAS } from './exercises/schema.js';
 import { FULL_TESTS, getExcluded, setIncluded, getSession, markStep, groupFull } from './guided/plan.js';
 import { createBodyView } from './body/body_view.js';
 
@@ -148,6 +150,7 @@ const views = {
   body:       document.getElementById('view-body'),
   backtest:   document.getElementById('view-backtest'),
   guided:     document.getElementById('view-guided'),
+  exercise:   document.getElementById('view-exercise'),
   error:      document.getElementById('view-error'),
 };
 const obOverlay = document.getElementById('onboarding-overlay');
@@ -170,6 +173,7 @@ const debugOverlay   = document.getElementById('debug-overlay');
 function showView(name) {
   if (name !== 'body') bodyView.close(); // releases the camera if a scan is running
   if (name !== 'backtest') { stopBackTest?.(); stopBackTest = null; }
+  if (name !== 'exercise') exerciseView.close();
   if (name === 'setup') document.getElementById('full-slot').innerHTML = fullCardHtml();
   Object.values(views).forEach(v => v.classList.remove('active'));
   views[name].classList.add('active');
@@ -1134,7 +1138,6 @@ function updateTimerDisplay() {
 }
 
 // ── Local analysis + sync ─────────────────────────────────
-const PAIN_AREAS = ['Foot or ankle', 'Knee', 'Hip', 'Lower back', 'Upper back or neck', 'Shoulder', 'Other'];
 
 /** Pain matters however good the movement looks, so ask before showing results. */
 function askAboutPain(then = analyseLocally) {
@@ -4075,6 +4078,10 @@ const guidedView = createGuidedView(views.guided, {
   settings: () => { loadSettings('tests'); showView('settings'); window.scrollTo(0, 0); },
 });
 document.getElementById('full-slot').addEventListener('click', e => { if (e.target.closest('#full-open')) openGuided(); });
+
+// ── Exercises ─────────────────────────────────────────────
+const exerciseView = createExerciseView(views.exercise, { home: () => showView('setup'), getLimits: getThresholds });
+mountExerciseList(document.getElementById('exercise-slot'), entry => { showView('exercise'); exerciseView.open(entry); });
 
 // ── Boot ─────────────────────────────────────────────────
 initDisabledFindings();

@@ -38,13 +38,14 @@ const angleAt = (a, b, c) => {
 /**
  * Joint angles of the side nearest the camera, or null if part of it is hidden.
  * @param {number} aspect - picture width / height
+ * @param {string} [nearSide] - 'left' or 'right' when already known
  * @returns {{side, lean, hip, knee, sag, armDrop, kneeDrop}|null} lean is 0 upright and 90 level;
  *   sag is how far the hips are below (+) or above (-) a straight body, in degrees; drops are in torso lengths
  */
-export function postureOf(landmarks, aspect) {
+export function postureOf(landmarks, aspect, nearSide = null) {
   if (!landmarks) return null;
   const z = s => landmarks[LM[`${s}_SHOULDER`]].z + landmarks[LM[`${s}_HIP`]].z;
-  const side = z('LEFT') < z('RIGHT') ? 'LEFT' : 'RIGHT'; // smaller z is closer
+  const side = nearSide?.toUpperCase() ?? (z('LEFT') < z('RIGHT') ? 'LEFT' : 'RIGHT'); // smaller z is closer
   const at = name => { const l = landmarks[LM[`${side}_${name}`]]; return { x: l.x * aspect, y: l.y, seen: l.visibility > 0.5 }; };
   const [shoulder, hip, knee, ankle, elbow, wrist] = ['SHOULDER', 'HIP', 'KNEE', 'ANKLE', 'ELBOW', 'WRIST'].map(at);
   if (![shoulder, hip, knee, ankle].every(p => p.seen)) return null;

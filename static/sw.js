@@ -1,6 +1,10 @@
-const CACHE = 'movementscreen-v73';
+const CACHE = 'movementscreen-v74';
 // Optional 30 MB model: fetched only when turned on, and kept across app updates.
 const MODEL_CACHE = 'movementscreen-models-1';
+// Exercises are downloaded when first opened, and kept across app updates
+const EXERCISE_CACHE = 'movementscreen-exercises-1';
+const isExercise = url => /^\/static\/exercises\/library\/.+\.json$/.test(url.pathname) && url.searchParams.has('v');
+const EXERCISE_LIST = '/static/exercises/library/index.json';
 const isOptionalModel = url => url.pathname.endsWith('/pose_landmarker_heavy.task');
 
 const ASSETS = [
@@ -39,6 +43,12 @@ const ASSETS = [
   '/static/guided/whole_body.js',
   '/static/guided/guided_view.js',
   '/static/data/data_panel.js',
+  '/static/exercises/schema.js',
+  '/static/exercises/measures.js',
+  '/static/exercises/coach.js',
+  '/static/exercises/library.js',
+  '/static/exercises/exercise_view.js',
+  EXERCISE_LIST,
   '/static/demos/scenes.js',
   '/static/demos/player.js',
   '/static/analysis/movement_summary.js',
@@ -83,7 +93,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE && k !== MODEL_CACHE).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => ![CACHE, MODEL_CACHE, EXERCISE_CACHE].includes(k)).map(k => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -101,6 +111,19 @@ self.addEventListener('fetch', event => {
   // Let CDN requests (MediaPipe, Google Fonts) go straight to network
   if (url.origin !== self.location.origin) return;
 
+  // New exercises should show up without an app update, so ask the network first
+  if (url.pathname === EXERCISE_LIST) {
+    event.respondWith(
+      fetch(event.request).then(response => {
+        if (!response.ok) throw new Error(response.status);
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy)));
+        return response;
+      }).catch(async () => (await caches.match(event.request)) ?? Response.error())
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;
@@ -109,7 +132,10 @@ self.addEventListener('fetch', event => {
           // Clone now: once the page starts reading the response it can't be cloned
           const copy = response.clone();
           event.waitUntil(
-            caches.open(isOptionalModel(url) ? MODEL_CACHE : CACHE).then(cache => cache.put(event.request, copy))
+            caches.open(isExercise(url) ? EXERCISE_CACHE : isOptionalModel(url) ? MODEL_CACHE : CACHE).then(async cache => {
+              if (isExercise(url)) await cache.delete(event.request, { ignoreSearch: true }); // the older version
+              return cache.put(event.request, copy);
+            })
           );
         }
         return response;

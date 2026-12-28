@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "squat",
+  "version": 1,
+  "name": "Bodyweight squat",
+  "summary": "Leg strength, with your form checked on every rep",
+  "coaching": "coached",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "goals": ["strength", "mobility"],
+    "equipment": [],
+    "muscles": ["quads", "glutes"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Knee", "Hip", "Lower back"],
+    "helps": ["Knee Valgus", "Reduced Squat Depth"]
+  },
+  "guide": {
+    "demo": { "scene": "squat" },
+    "steps": [
+      "Stand with your feet shoulder-width apart and your toes turned out a little.",
+      "Push your hips back and bend your knees, keeping your heels down.",
+      "Go as low as is comfortable, then stand up tall."
+    ],
+    "camera": "Phone at hip height, about 2 m away, with your whole body in view.",
+    "views": ["anterior", "lateral"],
+    "safety": "Stop if anything hurts. Only go as low as is comfortable."
+  },
+  "dose": { "sets": 2, "reps": 8, "rest_s": 60 },
+  "tracking": {
+    "start_say": "Go. Slow, controlled squats.",
+    "position": [
+      { "view": "lateral", "measure": "knee_bend", "max": 30, "say": "Stand up tall" }
+    ],
+    "reps": {
+      "anterior": { "measure": "hip_drop", "tried_at": 0.07, "up_at": 0.11, "down_at": 0.15 },
+      "lateral": { "measure": "knee_bend", "tried_at": 35, "up_at": 50, "down_at": 65 }
+    },
+    "faults": [
+      { "id": "knees-in", "name": "Knees moved inward", "cue": "Push your knees out over your toes.", "measure": "knee_cave", "over": "knee_valgus_moderate", "during": "bottom" },
+      { "id": "heels-up", "name": "Heels came up", "cue": "Keep your heels down.", "measure": "heel_rise", "over": "heel_rise_mild", "during": "bottom" },
+      { "id": "chest-down", "name": "Chest dropped forward", "cue": "Keep your chest up.", "measure": "trunk_lean", "over": "squat_trunk_lean_moderate", "during": "bottom" },
+      { "id": "shallow-front", "name": "Stopped high", "cue": "A little lower, if it's comfortable.", "measure": "hip_drop", "under": 0.23, "during": "peak" },
+      { "id": "shallow-side", "name": "Stopped high", "cue": "A little lower, if it's comfortable.", "measure": "knee_bend", "under": 80, "during": "peak" }
+    ]
+  }
+}

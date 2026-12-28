@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "hip-flexor-stretch",
+  "version": 1,
+  "name": "Kneeling hip flexor stretch",
+  "summary": "Loosens the front of your hips, with a timer for each side",
+  "coaching": "guided",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "goals": ["mobility"],
+    "equipment": ["mat"],
+    "muscles": ["hip flexors"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Knee", "Hip"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 6,
+      "poses": [
+        {
+          "head": [0, -116], "trunk": [[-4, -46], [-2, -96]],
+          "nearArm": [[-2, -96], [8, -69], [30, -52]], "farArm": [[-2, -96], [8, -69], [30, -52]],
+          "nearLeg": [[-4, -46], [-10, -4], [-52, -5], [-65, -1]], "farLeg": [[-4, -46], [38, -48], [36, -6], [51, -1]]
+        },
+        {
+          "head": [14, -114], "trunk": [[10, -44], [12, -94]],
+          "nearArm": [[12, -94], [22, -67], [44, -50]], "farArm": [[12, -94], [22, -67], [44, -50]],
+          "nearLeg": [[10, -44], [-10, -4], [-52, -5], [-65, -1]], "farLeg": [[10, -44], [52, -45], [36, -6], [51, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Kneel on one knee, with your other foot flat in front of you. Use a mat or cushion.",
+      "Squeeze the buttock of the kneeling leg and tuck your hips under.",
+      "Move your hips forward until you feel a gentle stretch at the front of the hip."
+    ],
+    "safety": "It should feel like a stretch, not pain. Ease off if it pinches."
+  },
+  "dose": { "sets": 2, "seconds": 30, "each_side": true, "rest_s": 15 },
+  "prompts": [
+    { "at_s": 0, "say": "Kneel on your {side} knee and ease your hips forward." },
+    { "at_s": 10, "say": "Squeeze your {side} buttock and keep breathing." },
+    { "at_s": 25, "say": "Five more seconds." }
+  ]
+}
