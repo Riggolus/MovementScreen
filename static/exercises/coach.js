@@ -230,6 +230,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline) {
   }
 
   return {
+    get side() { return track.side; },
     update(landmarks, t, aspect = Infinity, back = null) {
       if (t0 === null) {
         const s = track.getReady(landmarks, t, aspect);
@@ -314,6 +315,7 @@ function createHoldCoach(exercise, view, limits, wantSide) {
   }
 
   return {
+    get side() { return track.side; },
     update(landmarks, t, aspect = Infinity, back = null) {
       const passed = Math.min(STALL_MS, t - last) / 1000;
       last = t;

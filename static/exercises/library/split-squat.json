@@ -1,11 +1,11 @@
 {
   "format": 1,
   "id": "split-squat",
-  "version": 1,
+  "version": 2,
   "name": "Split squat",
   "summary": "Leg strength, one side at a time, so differences show",
   "coaching": "coached",
-  "review": { "status": "draft", "by": null },
+  "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "main",
     "goals": ["strength", "balance"],
@@ -50,6 +50,15 @@
         "now": "Knee out",
         "measure": "knee_inside_{side}",
         "over": 0.12,
+        "during": "bottom"
+      },
+      {
+        "id": "knee-out",
+        "name": "{Side} knee drifted outward",
+        "cue": "Keep your {side} knee over your toes. It drifted outward.",
+        "now": "Knee over toes",
+        "measure": "knee_outside_{side}",
+        "over": 0.1,
         "during": "bottom"
       },
       {

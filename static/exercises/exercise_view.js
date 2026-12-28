@@ -11,7 +11,7 @@ import { backShapeHtml } from '../spine/back_shape.js';
 import { createSpineTracker } from '../spine/spine_tracker.js';
 import { addWorkouts, getWorkouts } from '../db/local_db.js';
 import { listExercises, getExercise } from './library.js';
-import { movementScene, poseScene } from '../demos/scenes.js';
+import { exerciseScene } from '../demos/scenes.js';
 import { playDemo } from '../demos/player.js';
 import { drawPose, getPoseModel, loadLandmarker } from '../pose/models.js';
 import { openCamera } from '../pose/camera.js';
@@ -137,10 +137,8 @@ export function createExerciseView(root, app) {
     ? `<p class="guided-note">Draft: ${items.length > 1 ? 'some of these exercises have' : 'this exercise has'} not been checked by a coach yet.</p>` : '');
 
   function demo(el, exercise, view, side = null) {
-    const { demo: d } = exercise.guide;
-    // Someone facing you and lying on their left side has their head on your right
-    const facingYou = view === 'anterior', near = !side || !facingYou ? side : side === 'left' ? 'right' : 'left';
-    playDemo(el, d.poses ? poseScene(d, near ?? 'right') : movementScene(d.scene, { view, nearSide: side ?? 'left', leadSide: side ?? 'left' }), `Animated demo of ${escape(exercise.name)}`);
+    // The front camera's picture is mirrored, so the demo has to be too, or copying it means facing the wrong way
+    playDemo(el, exerciseScene(exercise.guide.demo, { view, side, mirror: facing === 'user' }), `Animated demo of ${escape(exercise.name)}`);
   }
 
   function showIntro(exercise, view = exercise.guide.views?.[0] ?? null, note = '') {
@@ -261,9 +259,9 @@ export function createExerciseView(root, app) {
         const panel = $('.workout-rest');
         panel.hidden = $('#ex-skip').hidden = !resting;
         panel.innerHTML = resting ? restHtml(resting) : '';
-        if (resting) demo(panel.querySelector('.movement-demo'), resting.next.exercise, resting.next.view, resting.next.side);
+        if (resting) demo(panel.querySelector('.movement-demo'), resting.next.exercise, resting.next.view, resting.next.side ?? workout.side);
       }
-      const { exercise, view, side } = workout.step, key = `${exercise.id} ${side}`;
+      const { exercise, view } = workout.step, side = workout.step.side ?? workout.side, key = `${exercise.id} ${view} ${side}`;
       if (key !== shown) { shown = key; demo($('.workout-pip .movement-demo'), exercise, view, side); }
       // Now and then body tracking settles on the wrong shape and stays there. Changing an option restarts it
       if (s.retrack && now - retrackedAt > RETRACK_EVERY_MS) { retrackedAt = now; (tracker ? tracker.restart() : landmarker.setOptions({ numPoses: 1 })).catch(() => {}); }

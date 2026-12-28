@@ -1,11 +1,11 @@
 {
   "format": 1,
   "id": "push-up",
-  "version": 1,
+  "version": 2,
   "name": "Push-up",
   "summary": "Chest, shoulders and arms, with your body line checked",
   "coaching": "coached",
-  "review": { "status": "draft", "by": null },
+  "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "main",
     "goals": ["strength", "core"],

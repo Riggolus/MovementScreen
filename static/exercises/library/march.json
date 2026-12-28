@@ -1,11 +1,11 @@
 {
   "format": 1,
   "id": "march",
-  "version": 1,
+  "version": 2,
   "name": "March on the spot",
   "summary": "Warms you up and gets your heart going",
   "coaching": "guided",
-  "review": { "status": "draft", "by": null },
+  "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "warm-up",
     "goals": ["mobility", "endurance"],

@@ -8,7 +8,7 @@ import { LM } from '../../static/analysis/joint_angles.js';
 import { createWorkout, stepsOf, reportOf, minutesOf, STARTER } from '../../static/exercises/workout.js';
 import { recordOf, readWorkout, totalsOf, comparison, workoutsHtml } from '../../static/exercises/history.js';
 import { backLine } from '../../static/exercises/back_log.js';
-import { poseScene } from '../../static/demos/scenes.js';
+import { poseScene, exerciseScene } from '../../static/demos/scenes.js';
 
 const DIR = new URL('../../static/exercises/library/', import.meta.url);
 const load = id => JSON.parse(fs.readFileSync(new URL(`${id}.json`, DIR), 'utf8'));
@@ -320,7 +320,7 @@ test('a whole workout runs without touching the phone', () => {
   assert.deepEqual([first.faults[0].name, first.faults[0].count, second.better], ['Left knee moved inward', 8, ['Left knee moved inward']]);
   assert.ok(said.includes('eight. Set done. Rest for 60 seconds. Next set: Push your left knee out over your toes.'));
   assert.ok(said.some(x => /Bodyweight squat done\. Rest for 40 seconds\. Next: Forearm plank\.$/.test(x)));
-  assert.ok(said.some(x => /^Turn side-on to the phone\. Lie roughly side-on/.test(x)), 'explains the next exercise');
+  assert.ok(said.some(x => /^Turn side-on to the phone\. Either side is fine\. Lie roughly side-on/.test(x)), 'explains the next exercise');
   assert.ok(said.some(x => /Switch to your right side\. Turn around/.test(x)));
   // The back is followed whenever they are side-on
   assert.ok(said.some(x => /For the next set, turn side-on to the phone\. Keep your arms/.test(x)));
@@ -444,7 +444,7 @@ test('every new rep exercise counts, and corrects what it says it does', () => {
     [bridge, 'lateral', null, bridgePose, [[{ top: 0.72 }, 'hips-short'], [{ far: 24 }, 'feet-far']]],
     [pushUp, 'lateral', null, pushUpPose, [[{ sag: 14 }, 'hips-low'], [{ sag: -24 }, 'hips-high'], [{ depth: 0.8 }, 'shallow']]],
     ...['left', 'right'].map(side => [row, 'lateral', side, rowPose(side), [[{ rise: 28 }, 'swinging'], [{ pull: 0.58 }, 'short-pull']]]),
-    ...['left', 'right'].map(side => [split, 'anterior', side, (k, o) => splitFront(side, k, o), [[{ cave: 8 }, 'knee-in']]]),
+    ...['left', 'right'].map(side => [split, 'anterior', side, (k, o) => splitFront(side, k, o), [[{ cave: 8 }, 'knee-in'], [{ cave: -11 }, 'knee-out']]]),
     ...['left', 'right'].map(side => [split, 'lateral', side, k => splitSide(side, k), []]),
     [hinge, 'lateral', null, (k, o) => squatSide(k, { knee: 165, lean: 65, ...o }), [[{ knee: 115 }, 'squatting'], [{ lean: 45 }, 'shallow']]],
   ];
@@ -493,4 +493,40 @@ test('the hands-free workout warms up first and ends with the stretch', () => {
   assert.deepEqual(steps.slice(1, 5).map(s => s.rest_s), [20, 20, 20, 40]);
   assert.ok(minutesOf(items) >= 20 && minutesOf(items) <= 30, `${minutesOf(items)} minutes`);
   for (const { exercise, views = [] } of items) for (const v of views) assert.ok(exercise.guide.views.includes(v));
+});
+
+test('demos face the way people look on screen', () => {
+  // Drawn facing right, and each flip turns that round. Facing right means the right side is nearest, until it's mirrored
+  const facesRight = (ex, how) => (exerciseScene(ex.guide.demo, how).draw(1).match(/scale\(-1 1\)/g) ?? []).length % 2 === 0;
+  for (const ex of [plank, pushUp, bridge, row, hinge, squat, split]) {
+    for (const mirror of [false, true]) {
+      assert.equal(facesRight(ex, { view: 'lateral', side: 'right', mirror }), !mirror, `${ex.id} right ${mirror}`);
+      assert.equal(facesRight(ex, { view: 'lateral', side: 'left', mirror }), mirror, `${ex.id} left ${mirror}`);
+    }
+  }
+  // Facing you and lying on their left, their head is on your right, or on the left in a mirror
+  const shoulder = side => sidePlankPose(side)[LM[`${side.toUpperCase()}_SHOULDER`]].x > sidePlankPose(side)[LM[`${side.toUpperCase()}_ANKLE`]].x;
+  for (const side of ['left', 'right']) assert.equal(facesRight(sidePlank, { view: 'anterior', side }), shoulder(side));
+  assert.equal(facesRight(sidePlank, { view: 'anterior', side: 'left', mirror: true }), false);
+});
+
+test('the voice names the side to turn, and demos follow the side they chose', () => {
+  const words = items => { const w = createWorkout(items, limits); return w.opening; };
+  assert.match(words([{ exercise: row }, { exercise: plank }]), /Turn side-on, with your left side nearest the phone/);
+  for (const side of ['left', 'right']) {
+    const w = createWorkout([{ exercise: pushUp }], limits);
+    const flip = l => (side === 'left' ? l : l.map((_, i) => { const from = l[i < 11 ? i : i % 2 ? i + 1 : i - 1]; return { ...from, x: 3 / 4 - from.x }; }));
+    assert.equal(w.side, null);
+    for (let t = 0; t < 1600; t += 33) w.tick(flip(pushUpPose(0)), t, 3 / 4);
+    assert.equal(w.side, side);
+  }
+});
+
+test('squats are corrected when knees drift outside the toes, but not for sitting between turned-out feet', () => {
+  const faults = change => train(squat, 'anterior', null, squatFront, [{}, change, {}]);
+  assert.deepEqual(faults({ cave: -11 }).faults, { 'knees-out': 1 });
+  assert.deepEqual(faults({ cave: -11, only: 'left' }).faults, { 'left-knee-out': 1 });
+  assert.deepEqual(faults({ cave: -11, only: 'right' }).faults, { 'right-knee-out': 1 });
+  assert.ok(faults({ cave: -11 }).said.includes('Knees over toes'));
+  assert.deepEqual(faults({ cave: -4 }).faults, {});
 });

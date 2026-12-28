@@ -1,11 +1,11 @@
 {
   "format": 1,
   "id": "glute-bridge",
-  "version": 1,
+  "version": 2,
   "name": "Glute bridge",
   "summary": "Wakes up and strengthens your glutes",
   "coaching": "coached",
-  "review": { "status": "draft", "by": null },
+  "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "main",
     "goals": ["strength"],

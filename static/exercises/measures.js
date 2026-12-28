@@ -86,6 +86,13 @@ const kneeInside = s => simple(FRONT, ({ landmarks: l }) => {
   const [[sx, sy], [hx, hy]] = [middle(l, 'SHOULDER'), middle(l, 'HIP')], outward = Math.sign(l[LM[`${S}_HIP`]].x - hx);
   return ((ankle.x - knee.x) * outward) / Math.hypot(sx - hx, sy - hy);
 });
+/** How far a knee is outside its own toes, in torso lengths. Toes, as a foot turned out takes the knee with it. */
+const kneeOutside = s => simple(FRONT, ({ landmarks: l }) => {
+  const S = s.toUpperCase(), [knee, ankle, toes] = ['KNEE', 'ANKLE', 'FOOT_INDEX'].map(j => l[LM[`${S}_${j}`]]);
+  if ([knee, ankle, toes].some(p => p.visibility < LOOSE)) return null;
+  const [[sx, sy], [hx, hy]] = [middle(l, 'SHOULDER'), middle(l, 'HIP')], outward = Math.sign(l[LM[`${S}_HIP`]].x - hx);
+  return (knee.x * outward - Math.max(ankle.x * outward, toes.x * outward)) / Math.hypot(sx - hx, sy - hy);
+});
 /** From the front the nearer foot is lower in the picture, in hip widths. */
 const footAheadFront = s => simple(FRONT, ({ landmarks: l }) => {
   const y = n => l[LM[n]].y, wide = Math.abs(l[LM.LEFT_HIP].x - l[LM.RIGHT_HIP].x);
@@ -123,6 +130,12 @@ export const MEASURES = {
   knee_cave_right: simple(FRONT, f => f.angles.rightKneeFrontalAngle),
   knee_inside_left:  kneeInside('left'),
   knee_inside_right: kneeInside('right'),
+  knee_outside_left:  kneeOutside('left'),
+  knee_outside_right: kneeOutside('right'),
+  knee_outside_both:  simple(FRONT, f => {
+    const [l, r] = ['left', 'right'].map(s => kneeOutside(s).create()(f));
+    return l === null || r === null ? null : Math.min(l, r);
+  }),
   knee_cave_both:  simple(FRONT, ({ angles: a }) => (a.leftKneeFrontalAngle == null || a.rightKneeFrontalAngle == null ? null : Math.min(a.leftKneeFrontalAngle, a.rightKneeFrontalAngle))),
   /** Hips moved to the person's left (+) or right (-) over their feet, in hip widths */
   hip_shift:  sinceStanding(f => f.angles.hipLateralShift),

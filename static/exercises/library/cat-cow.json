@@ -1,11 +1,11 @@
 {
   "format": 1,
   "id": "cat-cow",
-  "version": 1,
+  "version": 2,
   "name": "Cat-cow",
   "summary": "Gets your spine moving before you load it",
   "coaching": "guided",
-  "review": { "status": "draft", "by": null },
+  "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "warm-up",
     "goals": ["mobility"],

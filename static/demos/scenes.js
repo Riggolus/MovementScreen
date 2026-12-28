@@ -268,6 +268,24 @@ export function poseScene({ poses, seconds }, nearSide = 'right') {
   return { duration: seconds, still: REP_BOTTOM * slow, label: () => '', draw: t => floor() + facing(nearSide, drawPose(between(poses[0], poses[1], rep(t / slow)))) };
 }
 
+/** The same scene in a mirror, to match the picture from a front camera. Words stay readable. */
+export const mirrored = scene => ({ ...scene, draw: t => group('scale(-1 1)', scene.draw(t)) });
+
+/**
+ * The demo of an exercise file, turned the way the person will look on screen.
+ * side: the side nearest the camera, or the working side when they face it. mirror: true for a front camera
+ */
+export function exerciseScene(demo, { view = null, side = null, mirror = false } = {}) {
+  const near = side ?? 'left';
+  let scene;
+  // Someone facing you and lying on their left side has their head on your right
+  if (demo.poses) scene = poseScene(demo, view === 'anterior' ? opposite(near) : near);
+  // The scenes on the floor are only drawn with the right side nearest
+  else if (FLOOR_SCENES[demo.scene]) scene = near === 'left' ? mirrored(FLOOR_SCENES[demo.scene]) : FLOOR_SCENES[demo.scene];
+  else scene = movementScene(demo.scene, { view: view ?? undefined, nearSide: near, leadSide: near });
+  return mirror ? mirrored(scene) : scene;
+}
+
 export const describe = screen => `Animated demo of a ${NAME[screen]}`;
 
 // ── Tutorial scenes ───────────────────────────────────────

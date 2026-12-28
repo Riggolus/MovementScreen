@@ -28,7 +28,12 @@ const REP_S = 3.5, SET_UP_S = 6;               // only for estimating how long i
 const EXPLAIN_AFTER_MS = 7000; // lets the end-of-set message finish first
 const HAND_AFTER_MS = 3000, HAND_MS = 1200;
 const CUE_MS = 3000;
-const FACING = { anterior: 'Face the phone.', lateral: 'Turn side-on to the phone.' };
+/** How to stand for a step, or '' when it doesn't matter. */
+function facingWords({ view, side }) {
+  if (view === 'lateral') return side ? `Turn side-on, with your ${side} side nearest the phone.` : 'Turn side-on to the phone.';
+  return view === 'anterior' ? 'Face the phone.' : '';
+}
+const lowerFirst = words => words.charAt(0).toLowerCase() + words.slice(1);
 
 /** The sets to do of one item, which can differ from what the exercise suggests. */
 export const doseOf = ({ exercise, views, sets }) => ({ ...exercise.dose, sets: views?.length ?? sets ?? exercise.dose.sets });
@@ -77,7 +82,7 @@ function handIsUp(l) {
 export function createWorkout(items, limits, baseline = null) {
   const steps = stepsOf(items), done = [];
   let index = 0, coach = null, rest = null, over = false;
-  let spoken = null, cue = null;
+  let spoken = null, cue = null, side = null;
   const guide = createGuide(text => { spoken = text; });
 
   function finishSet() {
@@ -94,7 +99,7 @@ export function createWorkout(items, limits, baseline = null) {
     rest = { from: now, until: now + next.rest_s * 1000, next, changes, report: last.report, explained: !changes, counted: null, handSince: null };
     if (changes) return `${last.step.exercise.name} done. Rest for ${next.rest_s} seconds. Next: ${next.exercise.name}.`;
     if (next.side && next.side !== last.step.side && next.rest_s <= 8) return `Switch to your ${next.side} side.${next.view === 'lateral' ? ' Turn around, so it is nearest the phone.' : ''}`;
-    if (next.view !== last.step.view) return `Set done. Rest for ${next.rest_s} seconds. For the next set, ${FACING[next.view].replace('T', 't').replace('F', 'f')}${next.view === 'lateral' ? ' Keep your arms out in front, clear of your back.' : ''}`;
+    if (next.view !== last.step.view) return `Set done. Rest for ${next.rest_s} seconds. For the next set, ${lowerFirst(facingWords(next))}${next.view === 'lateral' ? ' Keep your arms out in front, clear of your back.' : ''}`;
     const focus = next.exercise.tracking?.faults?.find(f => f.id === last.result.focus);
     return `Set done. Rest for ${next.rest_s} seconds.${focus ? ` Next set: ${focus.cue}` : ''}`;
   }
@@ -109,7 +114,7 @@ export function createWorkout(items, limits, baseline = null) {
     } else rest.handSince = null;
     if (!rest.explained && now - rest.from > EXPLAIN_AFTER_MS) {
       rest.explained = true;
-      say = [FACING[next.view], ...next.exercise.guide.steps].filter(Boolean).join(' ');
+      say = [facingWords(next), next.view === 'lateral' && !next.side && 'Either side is fine.', ...next.exercise.guide.steps].filter(Boolean).join(' ');
     }
     if (left <= 3 && left > 0 && left !== rest.counted) { rest.counted = left; say = `${left}`; }
     if (now >= rest.until) { rest = null; return null; }
@@ -122,10 +127,11 @@ export function createWorkout(items, limits, baseline = null) {
     /** True while the shape of the back is worth reading. */
     get wantsBack() { return !over && !rest && steps[index].view === 'lateral' && backModeOf(steps[index].exercise) !== 'none'; },
     get step() { return steps[Math.min(index, steps.length - 1)]; },
+    /** The side they last had nearest the phone, so demos can match it when either will do. */
+    get side() { return side; },
     /** What to say when the first set begins. */
     get opening() {
-      const { exercise, view } = steps[0];
-      return items.length > 1 ? `First: ${exercise.name}. ${FACING[view] ?? ''}` : null;
+      return items.length > 1 ? `First: ${steps[0].exercise.name}. ${facingWords(steps[0])}` : null;
     },
     skipRest(now) { if (rest) rest.until = now; },
     /** Stop here, keeping what was done. */
@@ -147,6 +153,7 @@ export function createWorkout(items, limits, baseline = null) {
       const step = steps[index];
       coach ??= createCoach(step.exercise, { view: step.view, side: step.side, limits, baseline });
       const s = coach.update(landmarks, now, aspect, back);
+      if (step.view === 'lateral' && s.ok) side = coach.side ?? side;
       spoken = s.say ?? null;
       // The coach's own words come first; getting into position is repeated until it's right
       if (!s.say) guide.update(s.ok ? null : s.message, now);

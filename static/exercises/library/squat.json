@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "squat",
-  "version": 5,
+  "version": 6,
   "name": "Bodyweight squat",
   "summary": "Leg strength, with your form checked on every rep",
   "coaching": "coached",
@@ -42,6 +42,9 @@
       { "id": "knees-in", "name": "Both knees moved inward", "cue": "Push your knees out over your toes.", "now": "Knees out", "measure": "knee_cave_both", "over": "knee_valgus_moderate", "during": "bottom" },
       { "id": "left-knee-in", "name": "Left knee moved inward", "cue": "Push your left knee out over your toes.", "now": "Left knee out", "measure": "knee_cave_left", "over": "knee_valgus_moderate", "during": "bottom", "unless": "knees-in" },
       { "id": "right-knee-in", "name": "Right knee moved inward", "cue": "Push your right knee out over your toes.", "now": "Right knee out", "measure": "knee_cave_right", "over": "knee_valgus_moderate", "during": "bottom", "unless": "knees-in" },
+      { "id": "knees-out", "name": "Both knees drifted outward", "cue": "Keep your knees over your toes. They drifted outward.", "now": "Knees over toes", "measure": "knee_outside_both", "over": 0.1, "during": "bottom" },
+      { "id": "left-knee-out", "name": "Left knee drifted outward", "cue": "Keep your left knee over your toes. It drifted outward.", "now": "Left knee over toes", "measure": "knee_outside_left", "over": 0.1, "during": "bottom", "unless": "knees-out" },
+      { "id": "right-knee-out", "name": "Right knee drifted outward", "cue": "Keep your right knee over your toes. It drifted outward.", "now": "Right knee over toes", "measure": "knee_outside_right", "over": 0.1, "during": "bottom", "unless": "knees-out" },
       { "id": "shift-left", "name": "Weight shifted to your left", "cue": "Keep your weight even on both feet. You moved to your left.", "now": "Shift right", "measure": "hip_shift", "over": "hip_shift_moderate", "during": "bottom" },
       { "id": "shift-right", "name": "Weight shifted to your right", "cue": "Keep your weight even on both feet. You moved to your right.", "now": "Shift left", "measure": "hip_shift", "under": "-hip_shift_moderate", "during": "bottom" },
       { "id": "lean-left", "name": "Leaned to your left", "cue": "Keep your shoulders level. You leaned to your left.", "now": "Shoulders level", "measure": "side_lean", "over": "lateral_flexion_moderate", "during": "bottom" },

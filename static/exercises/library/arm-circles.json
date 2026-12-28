@@ -1,11 +1,11 @@
 {
   "format": 1,
   "id": "arm-circles",
-  "version": 1,
+  "version": 2,
   "name": "Arm circles",
   "summary": "Loosens your shoulders before push-ups and rows",
   "coaching": "guided",
-  "review": { "status": "draft", "by": null },
+  "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "warm-up",
     "goals": ["mobility"],

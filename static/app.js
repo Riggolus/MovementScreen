@@ -7,7 +7,7 @@ import {
 
 import { LM } from './analysis/joint_angles.js';
 import { icon, mountIcons } from './icons.js';
-import { movementScene, describe, TUTORIAL_SCENES } from './demos/scenes.js';
+import { movementScene, mirrored, describe, TUTORIAL_SCENES } from './demos/scenes.js';
 import { playDemo } from './demos/player.js';
 import { ANGLE_LABEL, createPart, rateRecording } from './analysis/session.js';
 import { createTrace } from './calibration/trace.js';
@@ -331,7 +331,9 @@ function fillInstructions(card, screen, { view, nearSide, leadSide }) {
     <ul class="instructions-cues">${cues.map(c => `<li>${c}</li>`).join('')}</ul>
     <p class="instructions-camera">${icon('camera', 16)} <span>${instr.camera}</span></p>
   `;
-  playDemo(card.querySelector('.movement-demo'), movementScene(screen, { view, nearSide, leadSide }), describe(screen));
+  // The front camera's picture is mirrored, so the demo is too, or copying it means facing the wrong way
+  const scene = movementScene(screen, { view, nearSide, leadSide });
+  playDemo(card.querySelector('.movement-demo'), facingMode === 'user' ? mirrored(scene) : scene, describe(screen));
 }
 
 const renderInstructions = () => fillInstructions(document.getElementById('instructions-card'), currentScreen,
@@ -1113,6 +1115,7 @@ document.getElementById('cancel-btn').addEventListener('click', () => {
 
 document.getElementById('flip-btn').addEventListener('click', async () => {
   facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  renderInstructions();
   bodyScale?.reset();
   stopSkeletonLoop();
   mediaStream?.getTracks().forEach(t => t.stop());
