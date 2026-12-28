@@ -3,7 +3,9 @@
  * Runs one set of any exercise from its file. It knows about reps, holds and
  * timed stretches, but nothing about particular exercises.
  *
- * update() returns { phase: 'ready' | 'work' | 'done', message, progress, ok, say? }.
+ * update() returns { phase: 'ready' | 'work' | 'done', message, progress, ok, say?, cue?, good? }.
+ * cue is for the screen; good means it's praise. A fault with `now` is mentioned
+ * while it's happening, and any other once the rep is done.
  */
 import { LM } from '../analysis/joint_angles.js';
 import { createRepTracker } from '../analysis/reps.js';
@@ -14,7 +16,10 @@ const READY_MS = 1000, STALL_MS = 500, LOST_MS = 1500, TWITCH_MS = 400;
 const RISEN = 0.7;             // back up, as a share of the smallest dip that counts as trying
 const BOTTOM = 0.8;            // the lowest part of a rep, where form is judged
 const HOLD_BROKEN_MS = 1200, HOLD_LOST_MS = 4000, MIN_HOLD_MS = 3000;
-const HOLD_FAULT_MS = 1500, HOLD_CUE_AGAIN_MS = 8000;
+const HOLD_FAULT_MS = 1500, HOLD_CUE_AGAIN_MS = 8000, HOLD_FIXED_MS = 700;
+// Speaking up during a rep: the fault must last, so one shaky frame isn't corrected
+const LIVE_MS = 300, LIVE_SPAN_MS = 200, LIVE_FRAMES = 3;
+const FOCUS_SHARE = 1 / 3;      // a fault on this many reps is worth a reminder before the next set
 
 const median = values => {
   const s = [...values].sort((a, b) => a - b), m = s.length >> 1;
@@ -112,19 +117,50 @@ const waiting = ({ message, progress, ok }) => ({ phase: 'ready', message, progr
 function createRepCoach(exercise, view, limits) {
   const track = createTracking(exercise, view, limits), rule = exercise.tracking.reps[view], target = exercise.dose.reps;
   const counter = createRepTracker(), reps = [], faults = {};
-  let t0 = null, frames = [], down = false, reached = 0, lastSeen = 0, lastDown = 0, lastCue = null;
+  const live = track.watched.filter(f => f.now);
+  let t0 = null, frames = [], down = false, reached = 0, lastSeen = 0, lastDown = 0;
+  let cued = null;     // said during this rep
+  let lastCue = null;  // said during or after the rep before
 
   function judge() {
-    const values = (f, set) => set.map(x => x[f.measure]).filter(v => v != null);
-    const depth = Math.max(...frames.map(f => f[rule.measure] ?? 0));
-    const bottom = frames.filter(f => (f[rule.measure] ?? 0) >= depth * BOTTOM);
+    const values = (f, set) => set.map(x => x.values[f.measure]).filter(v => v != null);
+    const depthOf = f => f.values[rule.measure] ?? 0, depth = Math.max(...frames.map(depthOf));
+    const bottom = frames.filter(f => depthOf(f) >= depth * BOTTOM);
     return {
       depth,
-      faults: track.watched.filter(f => {
+      found: track.watched.filter(f => {
         const seen = values(f, f.during === 'peak' ? frames : bottom);
         return seen.length > 0 && f.isBad(f.during === 'peak' ? Math.max(...seen) : median(seen));
       }),
     };
+  }
+
+  /** The fault to mention right now, if any: the most important one, once it has lasted. */
+  function faultNow(t) {
+    if (cued) return null;
+    const recent = frames.filter(f => f.t > t - LIVE_MS);
+    for (const f of live) {
+      const seen = recent.filter(x => x.values[f.measure] != null);
+      if (seen.length === 0 || !f.isBad(seen.at(-1).values[f.measure])) continue;
+      const lasted = seen.length >= LIVE_FRAMES && seen.at(-1).t - seen[0].t >= LIVE_SPAN_MS && f.isBad(median(seen.map(x => x.values[f.measure])));
+      // A more important fault that is just starting goes first. The same words two reps running would nag
+      return lasted && f.id !== lastCue ? f : null;
+    }
+    return null;
+  }
+
+  function finishRep() {
+    const { depth, found } = judge(), fixedNow = cued && !found.some(f => f.id === cued) ? cued : null;
+    const better = fixedNow || (lastCue && !cued && !found.some(f => f.id === lastCue));
+    reps.push({ depth: Math.round(depth * 100) / 100, faults: found.map(f => f.id), ...(fixedNow && { fixed: fixedNow }) });
+    for (const f of found) faults[f.id] = (faults[f.id] ?? 0) + 1;
+    // Anything already said during the rep, or in the one before, isn't said again now
+    const after = !cued && found[0] && found[0].id !== lastCue && reps.length < target ? found[0] : null;
+    lastCue = after?.id ?? cued;
+    cued = null; frames = []; reached = 0;
+    if (after) return { say: `${reps.length}. ${after.cue}`, cue: after.cue };
+    const count = repCall(reps.length, target);
+    return better && found.length === 0 ? { say: `${count.replace(/\.$/, '')}. Better.`, cue: 'Better', good: true } : { say: count };
   }
 
   return {
@@ -142,27 +178,25 @@ function createRepCoach(exercise, view, limits) {
       if (value !== null) {
         down = value >= (down ? rule.up_at : rule.down_at);
         reached = Math.max(reached, value);
-        if (down) { frames.push(values); lastDown = t; }
+        if (down) { frames.push({ t, values }); lastDown = t; }
       }
-      if (counter.update(t - t0, value !== null && down)) {
-        const { depth, faults: found } = judge();
-        reps.push({ depth: Math.round(depth * 100) / 100, faults: found.map(f => f.id) });
-        for (const f of found) faults[f.id] = (faults[f.id] ?? 0) + 1;
-        frames = []; reached = 0;
-        // One thing at a time, and not the same words two reps running
-        const cue = found[0] && found[0].id !== lastCue && reps.length < target ? found[0].cue : null;
-        lastCue = cue ? found[0].id : null;
-        return status({ say: cue ? `${reps.length}. ${cue}` : repCall(reps.length, target), ...(cue && { cue }) });
+      if (counter.update(t - t0, value !== null && down)) { const said = finishRep(); return status(said); }
+      if (value !== null && down) {
+        const f = faultNow(t);
+        if (f) { cued = f.id; return status({ say: f.now, cue: f.now }); }
       }
       if (value !== null && !down && value < rule.tried_at * RISEN) {
         const missed = reached >= rule.tried_at && reached < rule.down_at;
         // A finished rep is counted a moment after rising. Anything still here later was a twitch
-        if (reached < rule.down_at || t - lastDown > TWITCH_MS) { reached = 0; frames = []; }
+        if (reached < rule.down_at || t - lastDown > TWITCH_MS) { reached = 0; frames = []; cued = null; }
         if (missed) return status({ say: "Not low enough to count. Go lower only if it's comfortable.", cue: 'Not low enough to count' });
       }
       return status();
     },
-    finish: () => resultOf(exercise, { view, side: track.side, target, reps, faults }),
+    finish() {
+      const focus = track.watched.find(f => (faults[f.id] ?? 0) >= Math.max(2, reps.length * FOCUS_SHARE));
+      return resultOf(exercise, { view, side: track.side, target, reps, faults, ...(focus && { focus: focus.id }) });
+    },
   };
 }
 
@@ -170,11 +204,11 @@ function createRepCoach(exercise, view, limits) {
 function createHoldCoach(exercise, view, limits) {
   const track = createTracking(exercise, view, limits), target = exercise.dose.seconds, faults = {};
   let t0 = null, lastIn = 0, lastSeen = 0, called = 0;
-  let badSince = {}, badTold = {}, cuedAt = -Infinity;
+  let badSince = {}, badTold = {}, cuedAt = -Infinity, cued = null, goodSince = null;
   const held = () => (t0 === null ? 0 : (lastIn - t0) / 1000);
 
   function restart() {
-    t0 = null; called = 0; badSince = {}; badTold = {}; cuedAt = -Infinity;
+    t0 = null; called = 0; badSince = {}; badTold = {}; cuedAt = -Infinity; cued = null; goodSince = null;
     for (const id in faults) delete faults[id];
   }
 
@@ -194,7 +228,7 @@ function createHoldCoach(exercise, view, limits) {
       const broken = seen ? t - lastIn > HOLD_BROKEN_MS : t - lastSeen > HOLD_LOST_MS;
       if (broken && held() * 1000 < MIN_HOLD_MS) { restart(); return { phase: 'ready', message: track.positionProblem(values) ?? 'Step fully into frame', progress: 0, ok: false }; }
 
-      let say = null, cue = null;
+      let say = null, cue = null, good = false;
       if (inPosition) for (const f of track.watched) {
         const v = values[f.measure];
         if (v == null) continue;
@@ -202,11 +236,16 @@ function createHoldCoach(exercise, view, limits) {
         badSince[f.id] ??= t;
         if (t - badSince[f.id] < HOLD_FAULT_MS) continue;
         if (!badTold[f.id]) { badTold[f.id] = true; faults[f.id] = (faults[f.id] ?? 0) + 1; }
-        if (!cue && t - cuedAt >= HOLD_CUE_AGAIN_MS) { cuedAt = t; say = cue = f.cue; }
+        if (!cue && t - cuedAt >= HOLD_CUE_AGAIN_MS) { cuedAt = t; cued = f; goodSince = null; say = cue = f.cue; }
+      }
+      if (cued && inPosition) {
+        const v = values[cued.measure];
+        goodSince = v != null && !cued.isBad(v) ? goodSince ?? t : null;
+        if (goodSince !== null && t - goodSince >= HOLD_FIXED_MS) { cued = null; good = true; say ??= 'Better.'; cue ??= 'Better'; }
       }
       const left = target - held(), done = left <= 0;
       if (!say && !done && target > 15 && left <= 10 && called !== 10) { called = 10; say = 'Ten seconds left.'; }
-      return { phase: done || broken ? 'done' : 'work', message: inPosition || done ? clock(Math.ceil(Math.max(0, left))) : seen ? track.positionProblem(values) : "I can't see you", progress: Math.min(1, held() / target), ok: inPosition, ...(say && { say }), ...(cue && { cue }) };
+      return { phase: done || broken ? 'done' : 'work', message: inPosition || done ? clock(Math.ceil(Math.max(0, left))) : seen ? track.positionProblem(values) : "I can't see you", progress: Math.min(1, held() / target), ok: inPosition, ...(say && { say }), ...(cue && { cue }), ...(good && { good }) };
     },
     finish: () => resultOf(exercise, { view, side: track.side, target, held: Math.floor(Math.min(target, held())), faults }),
   };

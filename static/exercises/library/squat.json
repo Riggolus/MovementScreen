@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "squat",
-  "version": 1,
+  "version": 2,
   "name": "Bodyweight squat",
   "summary": "Leg strength, with your form checked on every rep",
   "coaching": "coached",
@@ -38,9 +38,9 @@
       "lateral": { "measure": "knee_bend", "tried_at": 35, "up_at": 50, "down_at": 65 }
     },
     "faults": [
-      { "id": "knees-in", "name": "Knees moved inward", "cue": "Push your knees out over your toes.", "measure": "knee_cave", "over": "knee_valgus_moderate", "during": "bottom" },
-      { "id": "heels-up", "name": "Heels came up", "cue": "Keep your heels down.", "measure": "heel_rise", "over": "heel_rise_mild", "during": "bottom" },
-      { "id": "chest-down", "name": "Chest dropped forward", "cue": "Keep your chest up.", "measure": "trunk_lean", "over": "squat_trunk_lean_moderate", "during": "bottom" },
+      { "id": "knees-in", "name": "Knees moved inward", "cue": "Push your knees out over your toes.", "now": "Knees out", "measure": "knee_cave", "over": "knee_valgus_moderate", "during": "bottom" },
+      { "id": "heels-up", "name": "Heels came up", "cue": "Keep your heels down.", "now": "Heels down", "measure": "heel_rise", "over": "heel_rise_mild", "during": "bottom" },
+      { "id": "chest-down", "name": "Chest dropped forward", "cue": "Keep your chest up.", "now": "Chest up", "measure": "trunk_lean", "over": "squat_trunk_lean_moderate", "during": "bottom" },
       { "id": "shallow-front", "name": "Stopped high", "cue": "A little lower, if it's comfortable.", "measure": "hip_drop", "under": 0.23, "during": "peak" },
       { "id": "shallow-side", "name": "Stopped high", "cue": "A little lower, if it's comfortable.", "measure": "knee_bend", "under": 80, "during": "peak" }
     ]

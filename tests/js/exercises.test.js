@@ -34,7 +34,7 @@ test('bad exercise files are refused', () => {
     [squat, e => { e.tracking.faults[0].over = 'constructor'; }], [squat, e => { e.tracking.faults[0].measure = 'toString'; }],
     [squat, e => { e.tracking.reps.lateral.measure = 'hip_drop'; }], [squat, e => { delete e.tracking.reps.anterior; }],
     [squat, e => { e.tracking.reps.anterior.up_at = 0.5; }], [squat, e => { e.tracking.faults[1].id = 'knees-in'; }],
-    [squat, e => { e.tracking.faults = null; }], [squat, e => { e.tracking.faults = [null]; }], [squat, e => { e.tracking = 'x'; }],
+    [squat, e => { e.tracking.faults[0].now = 'far too many words to say during a rep'; }], [squat, e => { e.tracking.faults[3].now = 'Lower'; }], [squat, e => { e.tracking.faults = null; }], [squat, e => { e.tracking.faults = [null]; }], [squat, e => { e.tracking = 'x'; }],
     [plank, e => { e.tracking.position = []; }], [plank, e => { e.tracking.faults[0].during = 'bottom'; }],
     [stretch, e => { e.prompts[0].at_s = 99; }], [stretch, e => { e.guide.demo.poses[0].head = ['0"/><script>', 0]; }], [stretch, e => { e.guide.demo.poses[1].trunk.pop(); }],
   ]) assert.ok(broken(from, change).length > 0, change.toString());
@@ -71,15 +71,15 @@ function plankPose(sag = 0, up = true) {
 
 /** Stand still for 1.5 s, then one entry of `reps` every 2.6 s. */
 function doReps(view, pose, reps, exercise = squat) {
-  const coach = createCoach(exercise, { view, limits }), said = [];
+  const coach = createCoach(exercise, { view, limits }), said = [], saidAt = [];
   let last;
   for (let t = 0; t < 1500 + reps.length * 2600 + 500; t += 33) {
     const i = Math.min(reps.length - 1, Math.floor((t - 1500) / 2600)), moving = t >= 1500 && t < 1500 + reps.length * 2600;
     last = coach.update(pose(moving ? (1 - Math.cos((((t - 1500) % 2600) / 2600) * 2 * Math.PI)) / 2 : 0, reps[Math.max(0, i)]), t);
-    if (last.say) said.push(last.say);
+    if (last.say) { said.push(last.say); saidAt.push([t, last.say]); }
     if (last.phase === 'done') break;
   }
-  return { ...coach.finish(), said, phase: last.phase };
+  return { ...coach.finish(), said, saidAt, phase: last.phase };
 }
 
 test('counts good squats from both views without inventing faults', () => {
@@ -89,21 +89,58 @@ test('counts good squats from both views without inventing faults', () => {
     assert.equal(r.phase, 'done');
     assert.deepEqual(r.faults, {}, view);
     assert.deepEqual(r.said, ['Go. Slow, controlled squats.', 'one', 'two', 'three', 'four', 'five', 'six', 'seven. One more.', 'eight']);
-    assert.deepEqual(r.exercise, { id: 'squat', version: 1 });
+    assert.deepEqual(r.exercise, { id: 'squat', version: squat.version });
   }
 });
 
-test('each fault is found on the reps that had it, one cue at a time', () => {
-  const cave = doReps('anterior', squatFront, [{}, { cave: 8 }, { cave: 8 }, { cave: 8 }, {}]);
-  assert.deepEqual(cave.reps.map(r => r.faults.length), [0, 1, 1, 1, 0]);
-  assert.deepEqual(cave.said.slice(1), ['one', '2. Push your knees out over your toes.', 'three', '4. Push your knees out over your toes.', 'five']);
-  assert.deepEqual(doReps('anterior', squatFront, [{ depth: 16 }, {}]).faults, { 'shallow-front': 1 });
-  assert.deepEqual(doReps('lateral', squatSide, [{ knee: 107 }, {}]).faults, { 'shallow-side': 1 });
-  assert.deepEqual(doReps('lateral', squatSide, [{ lean: 65 }, {}]).faults, { 'chest-down': 1 });
-  assert.deepEqual(doReps('lateral', squatSide, [{ heel: 32 }, {}]).faults, { 'heels-up': 1 });
-  const two = doReps('lateral', squatSide, [{ lean: 65, heel: 32 }]);
-  assert.equal(two.said.at(-1), '1. Keep your heels down.', 'the more important one is said');
+test('a fault is mentioned while it is happening, then praised once fixed', () => {
+  const cave = doReps('anterior', squatFront, [{}, { cave: 8 }, { cave: 8 }, { cave: 8 }, {}, {}]);
+  assert.deepEqual(cave.reps.map(r => r.faults.length), [0, 1, 1, 1, 0, 0]);
+  assert.deepEqual(cave.said.slice(1), ['one', 'Knees out', 'two', 'three', 'Knees out', 'four', 'five. Better.', 'six']);
+  assert.equal(cave.focus, 'knees-in');
+  const [start, bottom] = [1500 + 2600, 1500 + 2600 * 1.5], at = cave.saidAt.find(([, s]) => s === 'Knees out')[0];
+  assert.ok(at > start && at < bottom + 300, `said ${at - bottom} ms from the bottom`);
+
+  for (const [change, words, id] of [[{ lean: 70 }, 'Chest up', 'chest-down'], [{ heel: 32 }, 'Heels down', 'heels-up']]) {
+    const r = doReps('lateral', squatSide, [change, {}]);
+    assert.deepEqual([r.faults, r.said.slice(1), r.focus], [{ [id]: 1 }, [words, 'one', 'two. Better.'], undefined]);
+  }
+  const two = doReps('lateral', squatSide, [{ lean: 70, heel: 32 }]);
+  assert.equal(two.said.length, 3, 'one correction per rep');
   assert.equal(two.reps[0].faults.length, 2, 'both are recorded');
+});
+
+test('fixing it straight away counts as fixed', () => {
+  let told = false;
+  const listening = (k, o) => squatFront(k, { cave: o.cave && !told ? 8 : 0, depth: 45 });
+  const coach = createCoach(squat, { view: 'anterior', limits }), said = [];
+  for (let t = 0, fixAt = Infinity; t < 1500 + 3600; t += 33) {
+    const s = coach.update(listening(t < 1500 ? 0 : Math.max(0, Math.sin(((t - 1500) / 3000) * Math.PI)), { cave: true }), t);
+    if (s.say) said.push(s.say);
+    if (s.say === 'Knees out') fixAt = t + 300;
+    if (t > fixAt) told = true;
+  }
+  assert.deepEqual(said.slice(1), ['Knees out', 'one. Better.']);
+  assert.deepEqual([coach.finish().faults, coach.finish().reps[0].fixed], [{}, 'knees-in']);
+});
+
+test('depth is judged after the rep', () => {
+  for (const [view, pose, change, id] of [['anterior', squatFront, { depth: 16 }, 'shallow-front'], ['lateral', squatSide, { knee: 107 }, 'shallow-side']]) {
+    const r = doReps(view, pose, [change, {}]);
+    assert.deepEqual([r.faults, r.said.slice(1)], [{ [id]: 1 }, ["1. A little lower, if it's comfortable.", 'two. Better.']]);
+  }
+});
+
+test('camera jitter does not cause corrections', () => {
+  let seed = 7;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const noise = () => Math.sqrt(-2 * Math.log(random())) * Math.cos(2 * Math.PI * random()) * 0.0045; // 1 cm
+  const shaky = pose => (k, o) => pose(k, o).map(l => ({ ...l, x: l.x + noise(), y: l.y + noise() }));
+  for (const [view, pose] of [['anterior', squatFront], ['lateral', squatSide]]) for (let i = 0; i < 6; i++) {
+    const r = doReps(view, shaky(pose), Array(8).fill({}));
+    assert.equal(r.reps.length, 8);
+    assert.ok(!r.said.some(s => /out|down|Chest|lower/.test(s)), `${view}: ${r.said}`);
+  }
 });
 
 test('a dip that is too small is mentioned but not counted', () => {
@@ -135,6 +172,7 @@ test('a hold is timed, corrected and ended', () => {
   const sagging = hold(t => plankPose(t > 5000 && t < 9000 ? 18 : 0));
   assert.deepEqual(sagging.faults, { 'hips-low': 1 });
   assert.equal(sagging.said.filter(s => s === 'Lift your hips a little.').length, 1);
+  assert.equal(sagging.said.filter(s => s === 'Better.').length, 1);
   assert.deepEqual(hold(t => plankPose(t > 5000 && t < 9000 ? -18 : 0)).faults, { 'hips-high': 1 });
 
   const early = hold(t => plankPose(0, t < 9000));

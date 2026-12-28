@@ -18,6 +18,7 @@
  * tracking.position  what must be true to start (and to stay in a hold): [{ measure, min?, max?, say, view? }]
  * tracking.reps      per view: { measure, down_at, up_at, tried_at }, where a bigger value is deeper
  * tracking.faults    most important first: { id, name, cue, measure, over | under, during }
+ *                    `now` is an optional cue of a few words, said during the rep
  *                    during: 'bottom' of the rep, its 'peak', or 'hold'. A limit is a number
  *                    or the name of a screening limit, so both always agree.
  */
@@ -110,6 +111,7 @@ export function problemsIn(ex) {
     const limit = own(f, 'over') ? f.over : f.under;
     return isId(f.id) && isText(f.name) && isText(f.cue) && own(MEASURES, f.measure) && views.some(v => measureIn(f.measure, v))
       && own(f, 'over') !== own(f, 'under') && (isNumber(limit) || own(DEFAULT_THRESHOLDS, limit))
+      && (f.now === undefined || (isText(f.now) && f.now.length <= 24 && f.during === 'bottom'))
       && DURING.includes(f.during) && (f.during === 'hold') === own(dose, 'seconds');
   }, 'tracking.faults has a fault this app cannot check');
   if (Array.isArray(faults)) need(new Set(faults.map(f => f?.id)).size === faults.length, 'fault ids must be different');
