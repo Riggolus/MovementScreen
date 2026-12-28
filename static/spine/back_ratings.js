@@ -33,7 +33,7 @@ const HINGE_BEND = 50;
  * quoted (Williams 2025, a commentary), so rating starts above that. The top
  * band is this app's own choice.
  */
-const HINGE_ROUNDING = [40, 60, 80];
+export const HINGE_ROUNDING = [40, 60, 80];
 
 /**
  * Nobody has published norms for cat-cow. Standing, the low back alone moves

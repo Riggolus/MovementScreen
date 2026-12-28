@@ -1,0 +1,122 @@
+/**
+ * rules.js
+ * What docs/plan-rules.md says, as data. Only plan.js reads it, so these tables
+ * can move into a database without touching how a plan is chosen.
+ */
+export const RULES_VERSION = 'draft-4';
+
+export const SEVERITY_POINTS = { mild: 1, moderate: 2, severe: 3 };
+export const FOCUS = { most: 2, low_confidence: 0.5, seen_twice: 1, max_age_days: 56 };
+
+const HINGES = ['single-arm-row', 'romanian-deadlift', 'single-leg-deadlift', 'kettlebell-swing'];
+/**
+ * code:   what the finding is called in a request
+ * name:   matches the name the app gives it
+ * seen:   what the person is told. {side} becomes "left ", "right " or nothing
+ * train:  [exercise, why], best first
+ * blocks: exercises to hold back while it's moderate or severe. Posture only
+ */
+export const FINDINGS = [
+  { code: 'knee_valgus', name: /Knee Valgus/, seen: 'Your {side}knee moved inward', train: [
+    ['glute-bridge', 'this strengthens the glutes that help control it'], ['band-walk', 'this works the hip muscles that keep it in line'],
+    ['split-squat', 'this trains each leg on its own'], ['single-leg-deadlift', 'this builds control on one leg'], ['squat', 'this practises keeping your knees over your toes']] },
+  { code: 'reduced_squat_depth', name: /Reduced Squat Depth/, seen: 'Your squat stopped high', train: [
+    ['ankle-rock', 'this helps your ankles bend'], ['goblet-squat', 'the weight in front helps you sit lower'], ['squat', 'this practises going as low as is comfortable'],
+    ['side-lunge', 'this opens your hips under control'], ['figure-four-stretch', 'this loosens your hips']] },
+  { code: 'forward_trunk_lean', name: /Excessive Forward Trunk Lean$/, seen: 'You leaned far forward', train: [
+    ['goblet-squat', 'the weight in front helps you stay upright'], ['plank', 'this strengthens your trunk'], ['dead-bug', 'this strengthens your trunk'],
+    ['romanian-deadlift', 'this strengthens your back and hips'], ['ankle-rock', 'this helps your ankles bend']] },
+  { code: 'heel_rise', name: /Heel Rise/, seen: 'Your {side}heel came up', train: [
+    ['ankle-rock', 'this helps your ankles bend'], ['calf-stretch', 'this loosens your calves'], ['calf-raise', 'this strengthens your calves']] },
+  { code: 'restricted_dorsiflexion', name: /Restricted Dorsiflexion/, seen: 'Your {side}ankle bent less than usual', train: [
+    ['ankle-rock', 'this helps it bend'], ['calf-stretch', 'this loosens your calves'], ['calf-raise', 'this strengthens your calves']] },
+  { code: 'hip_shift', name: /Hip Lateral Shift/, seen: 'Your hips shifted to one side', train: [
+    ['side-plank', 'this strengthens the sides of your hips and trunk'], ['band-walk', 'this strengthens the sides of your hips'],
+    ['single-leg-deadlift', 'this trains each hip on its own'], ['split-squat', 'this trains each leg on its own']] },
+  { code: 'pelvic_drop', name: /Pelvic Tilt/, seen: 'Your hips dropped on one side', train: [
+    ['side-plank', 'this strengthens the sides of your hips and trunk'], ['band-walk', 'this strengthens the sides of your hips'],
+    ['single-leg-deadlift', 'this trains each hip on its own'], ['split-squat', 'this trains each leg on its own']] },
+  { code: 'side_bend', name: /Lateral Trunk Flexion/, seen: 'Your body bent to one side', train: [
+    ['side-plank', 'this strengthens the sides of your trunk'], ['split-squat', 'this practises staying upright on each leg']] },
+  { code: 'asymmetry', name: /^Bilateral .*Asymmetry/, seen: 'Your two sides moved differently', train: [
+    ['split-squat', 'this trains each leg on its own'], ['single-leg-deadlift', 'this trains each leg on its own']] },
+  { code: 'back_rounding_hinge', name: /Back Rounding in Hinge/, seen: 'Your back rounded as you bent', blocks: HINGES, until: 'you can bend forward with a flat back', train: [
+    ['hip-hinge', 'this practises bending from your hips'], ['bird-dog', 'this teaches your back to stay still'], ['glute-bridge', 'this strengthens your hips without loading your back']] },
+  { code: 'shallow_hinge', name: /Shallow Hip Hinge/, seen: 'You bent forward less than usual', train: [
+    ['hip-hinge', 'this practises bending from your hips'], ['hamstring-stretch', 'this loosens the backs of your legs'], ['romanian-deadlift', 'this strengthens the full movement']] },
+  { code: 'short_plank_hold', name: /Short Plank Hold/, seen: 'Your plank was shorter than most', train: [
+    ['dead-bug', 'this builds the strength for it'], ['plank', 'this builds it up in short sets']] },
+  { code: 'hips_low_plank', name: /Hips Low in Plank/, seen: 'Your hips dropped in the plank', blocks: ['push-up'], until: 'you can hold a plank without your hips dropping', train: [
+    ['dead-bug', 'this teaches your trunk to stay still'], ['bird-dog', 'this teaches your trunk to stay still'], ['plank', 'this practises it in short holds']] },
+  { code: 'hips_high_plank', name: /Hips High in Plank/, seen: 'Your hips were high in the plank', train: [['plank', 'this practises a straight line']] },
+  { code: 'limited_back_movement', name: /Limited Back Movement/, seen: 'Your back moved less than usual', train: [
+    ['cat-cow', 'this moves it gently both ways'], ['childs-pose', 'this loosens it']] },
+  { code: 'shoulder_reach', name: /Shoulder Reach (Limited|Uneven)/, seen: 'Your {side}arm stopped short overhead', blocks: ['overhead-press'], until: 'you can reach overhead more easily', train: [
+    ['wall-slide', 'this practises reaching up'], ['thread-rotation', 'this helps your upper back turn and extend'], ['childs-pose', 'this stretches the sides of your chest'], ['lunge-rotation', 'this opens your upper back']] },
+  { code: 'back_arch_overhead', name: /Back Arching Overhead/, seen: 'You leaned back to reach up', blocks: ['overhead-press'], until: 'you can reach overhead without leaning back', train: [
+    ['dead-bug', 'this teaches your back to stay still'], ['wall-slide', 'this practises reaching up without arching'], ['plank', 'this strengthens your trunk']] },
+];
+/** Shown to the person, but no exercise is chosen for them. */
+export const NOT_TARGETED = [
+  ['foot_pronation', /Foot Pronation/], ['foot_supination', /Foot Supination/], ['shoulder_tilt', /Shoulder Tilt/], ['head_forward', /Head Forward/],
+  ['upper_trunk_flexion', /Upper Trunk Flexion/], ['spinal_curvature', /Spinal Segmental/], ['bent_elbows', /Bent Elbows/], ['walking', /\(Gait\)|Swing Phase/],
+];
+
+/** Form faults, by their id in an exercise file. */
+export const POSTURE_FAULTS = ['back-rounding', 'back-sinking', 'hips-low'];
+export const KNEE_FAULTS = ['knees-in', 'left-knee-in', 'right-knee-in', 'knee-in'];
+
+/** When to move on. `good` is a starting value: no research was found for it. */
+export const PROGRESS = { sessions: 2, good: 0.8, poor: 0.5, posture_faults: 1, spare: 1, more_reps: 2, more_seconds: 5 };
+
+/** Power needs proof first: a set of any one of these with good form, and none of these findings. */
+export const UNLOCK = {
+  'squat-jump':       { after: ['squat', 'goblet-squat'], without: ['knee_valgus'], say: 'Jumps open after a camera-checked squat with good form, and knees that stay in line.' },
+  'skater-hop':       { after: ['squat', 'goblet-squat'], without: ['knee_valgus'], say: 'Jumps open after a camera-checked squat with good form, and knees that stay in line.' },
+  'kettlebell-swing': { after: ['romanian-deadlift'], without: [], say: 'Swings open after a camera-checked Romanian deadlift with good form.' },
+};
+/** Never two of these in one session. */
+export const JUMPS = ['pogo-hop', 'squat-jump', 'skater-hop'];
+/** Everything else works for power only, or not at all. */
+export const CONDITIONING = ['kettlebell-swing'];
+
+/** What each way of using an exercise asks for: [least, most]. */
+export const DOSE = {
+  learn:        { sets: [2, 3], reps: [8, 12],  rest_s: [45, 60] },
+  strength:     { sets: [2, 3], reps: [6, 12],  rest_s: [60, 120] },
+  endurance:    { sets: [2, 3], reps: [12, 20], rest_s: [30, 45] },
+  core:         { sets: [2, 3], reps: [8, 12],  seconds: [15, 45], rest_s: [30, 45] },
+  power:        { sets: [2, 3], reps: [3, 6],   rest_s: [60, 120] },
+  conditioning: { sets: [3, 6], rest_s: [20, 40] },
+  mobility:     { sets: [1, 2], rest_s: [15, 20] },
+};
+/** One exercise used two ways. */
+export const DOSE_BY_USE = {
+  'kettlebell-swing': { power: { seconds: 15, rest_s: 90, effort: 'Heavy but fast. Stop while every swing is still sharp.' }, conditioning: { seconds: 20, rest_s: 30, effort: 'Light to moderate. You should be breathing hard.' } },
+};
+
+/** How many of each fit. The largest that isn't longer than the time asked for is used. */
+export const SESSIONS = [
+  { minutes: 10, warm_up: 2, main: 2, core: 1, stretch: 0, core_sets: 1 },
+  { minutes: 15, warm_up: 2, main: 2, core: 1, stretch: 1 },
+  { minutes: 25, warm_up: 4, main: 4, core: 1, stretch: 1 },
+  { minutes: 40, warm_up: 4, main: 5, core: 2, stretch: 2 },
+];
+export const TIME = { least: 10, most: 60, over: 2 };
+
+/** Main slots, in the order they fill. The second session of a pair starts with the upper body. */
+export const MAIN = {
+  legs:  { patterns: ['squat', 'single-leg'], name: 'Legs', why: 'Strengthens your legs.' },
+  hinge: { patterns: ['hinge', 'accessory'], muscles: ['glutes', 'hamstrings'], name: 'Hips and glutes', why: 'Strengthens your glutes and the backs of your legs.' },
+  push:  { patterns: ['push'], name: 'Push', why: 'Strengthens your chest, shoulders and arms.' },
+  pull:  { patterns: ['pull'], name: 'Pull', why: 'Strengthens your upper back.' },
+  more:  { patterns: ['single-leg', 'squat', 'accessory'], name: 'More legs', why: 'Gives your legs a second exercise.' },
+};
+export const FILL = { 1: ['legs', 'hinge', 'push', 'pull', 'more'], 2: ['push', 'pull', 'legs', 'hinge', 'more'] };
+/** The order they're done in, so legs and upper body take turns. */
+export const DO = ['legs', 'push', 'hinge', 'pull', 'more'];
+
+export const WHY = {
+  raise: 'Gets you warm.', practise: 'Practises the movement before you load it.', mobilise: 'Gets your joints moving.',
+  core: 'Strengthens your core.', power: 'Trains speed and power while you are fresh.', conditioning: 'Finishes with something that gets you breathing.', stretch: 'Loosens muscles you just worked.',
+};

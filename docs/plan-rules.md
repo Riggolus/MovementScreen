@@ -1,7 +1,7 @@
-# Plan rules and plan format (draft 3, coach decisions included)
+# Plan rules and plan format (draft 4, now built)
 
 How the app turns screening results, goals, time, equipment and skill level into a workout plan.
-The exercises below are in the app. **The rules that choose between them are not built yet.** Change anything you disagree with; the **Decide** notes are where your judgement matters most.
+The rules are built and tested in `static/plans/`, but **the app doesn't show plans yet**. See sample-plans.md for ten examples. Change anything you disagree with; the **Decide** notes are where your judgement matters most.
 
 **Where each rule comes from**
 
@@ -300,60 +300,77 @@ The app counts good reps itself, so progress can depend on form as well as reps.
 
 ## 7. Plan format
 
-The phone sends only this. No name, no account, no video. Findings are named by code and side.
+The phone sends only this. No name, no account, no dates, no video. `history` holds up to three recent sessions of each camera-coached exercise, newest first. `spare` is the answer to "How many more could you have done?", or null until the app asks.
 
 ```json
 {
   "format": 1,
   "findings": [
-    { "code": "knee_valgus", "side": "right", "severity": "moderate", "confidence": "high", "seen_in": ["squat"], "age_days": 2 },
-    { "code": "short_plank_hold", "side": null, "severity": "mild", "confidence": "high", "seen_in": ["plank"], "age_days": 2 }
+    {"code": "knee_valgus", "side": "right", "severity": "moderate", "confidence": "high", "seen_in": ["squat"], "age_days": 2},
+    {"code": "short_plank_hold", "side": null, "severity": "mild", "confidence": "high", "seen_in": ["plank"], "age_days": 2}
   ],
   "pain": [],
   "health_ok": true,
   "goals": ["strength"],
   "minutes": 15,
   "days_per_week": 3,
+  "session": 1,
   "equipment": ["mat"],
   "level": 1,
   "core_first": true,
   "core_first_sets": 2,
-  "history": [{ "exercise": "squat", "sessions": 3, "good_share": 0.9, "top_of_range": true }]
+  "history": [
+    {"exercise": "squat", "recent": [{"sets": 2, "target": 12, "done": 12, "good_share": 0.9, "faults": {}, "spare": null}, {"sets": 2, "target": 12, "done": 12, "good_share": 0.9, "faults": {}, "spare": null}]}
+  ]
 }
 ```
 
-It gets back a plan the hands-free workout can already almost play:
+It gets back:
 
 ```json
 {
   "format": 1,
-  "rules_version": "draft-3",
+  "rules_version": "draft-4",
   "status": "ok",
-  "focus": [{ "code": "knee_valgus", "side": "right" }, { "code": "short_plank_hold", "side": null }],
-  "minutes": 16,
+  "session": 1,
+  "focus": [
+    {"code": "knee_valgus", "side": "right"},
+    {"code": "short_plank_hold", "side": null}
+  ],
+  "minutes": 15,
   "days_per_week": 3,
   "rescreen_after_days": 28,
   "items": [
-    { "exercise": "march", "sets": 1, "seconds": 40, "role": "warm-up", "reason": "Gets you warm." },
-    { "exercise": "hip-hinge", "sets": 1, "reps": 8, "role": "warm-up", "reason": "Practises using your hips before the squats." },
-    { "exercise": "plank", "sets": 2, "seconds": 20, "rest_s": 45, "role": "core", "reason": "Your plank was shorter than most, so this builds it up." },
-    { "exercise": "squat", "views": ["anterior", "lateral"], "reps": 8, "rest_s": 60, "role": "main", "reason": "Practises keeping your right knee over your toes." },
-    { "exercise": "split-squat", "views": ["anterior", "lateral"], "reps": 8, "first_side": "right", "rest_s": 45, "role": "main", "reason": "Your right knee moved inward, so this trains each leg on its own." },
-    { "exercise": "glute-bridge", "sets": 2, "reps": 12, "rest_s": 45, "role": "main", "reason": "Strengthens your glutes, which help control your knee." },
-    { "exercise": "hip-flexor-stretch", "sets": 1, "seconds": 30, "role": "stretch", "reason": "Finishes with a stretch for your hips." }
+    {"exercise": "march", "version": 3, "role": "warm-up", "use": "mobility", "sets": 1, "rest_s": 20, "seconds": 40, "reason": "Gets you warm."},
+    {"exercise": "hip-hinge", "version": 3, "role": "warm-up", "use": "mobility", "sets": 1, "rest_s": 20, "reps": 8, "reason": "Practises the movement before you load it."},
+    {"exercise": "dead-bug", "version": 1, "role": "core", "use": "core", "sets": 2, "rest_s": 30, "seconds": 30, "effort": "Stop while you still have some left. Your main exercises come next.", "reason": "Your plank was shorter than most, so this builds the strength for it."},
+    {"exercise": "split-squat", "version": 3, "role": "main", "use": "learn", "sets": 3, "rest_s": 45, "reps": 8, "views": ["anterior", "lateral", "anterior"], "first_side": "right", "reason": "Your right knee moved inward, so this trains each leg on its own."},
+    {"exercise": "glute-bridge", "version": 3, "role": "main", "use": "learn", "sets": 2, "rest_s": 45, "reps": 12, "reason": "Your right knee moved inward, so this strengthens the glutes that help control it."},
+    {"exercise": "hip-flexor-stretch", "version": 4, "role": "stretch", "use": "mobility", "sets": 1, "rest_s": 15, "seconds": 30, "reason": "Loosens muscles you just worked."}
   ],
   "left_out": [
-    { "slot": "push", "reason": "Push-ups open once your plank is steady." },
-    { "slot": "pull", "reason": "Rows need a dumbbell or kettlebell." }
+    {"slot": "push", "name": "Push", "reason": "There is no time for this today. It is in your other session."},
+    {"slot": "pull", "name": "Pull", "reason": "There is no time for this today. It is in your other session."}
   ],
+  "advice": [],
   "not_targeted": []
 }
 ```
 
-- This person is a beginner, but the split squat is open because their squat history passes the step-up test.
-- `status` can also be `see_professional` (S1, S3) or `nothing_fits`, each with a message instead of items.
-- The app already has sets, reps, seconds, views and rests. New to it: which side goes first, a dose set by the plan, the reasons, and the list of what was left out.
+- `status` can also be `see_professional` (S1, S3), `nothing_fits` or `invalid`, each with a message or a list of problems instead of items.
+- New for the app to learn: which side goes first, a dose set by the plan, the reasons, and what was left out.
 - Saving the plan with its `rules_version` means we can always tell which rules produced it.
+
+### Choices made while building (C)
+
+- **Two sessions take turns.** Short sessions can't cover the whole body, so session 1 starts with legs and hips, and session 2 with push and pull. `session` says which one to make.
+- **Goals swap work, not add time.** Under 25 minutes, power or conditioning takes the place of one main exercise. A core or mobility goal swaps one main exercise for extra core or stretching.
+- **Shorter to fit:** first fewer sets, then spare warm-up drills and stretches, then single sets, then whole exercises.
+- **Each step up is earned at the current target**, over two sessions, so nobody jumps twice after one good day.
+- **Timed exercises keep their length.** Their voice prompts depend on it, so a plan changes only their sets and rest.
+- **A blocked exercise stays blocked** until a newer screen is mild or better, however old the first one is.
+
+**Not built yet:** matching the weaker side's reps, and grouping floor exercises together.
 
 ## 8. What the library covers now
 
