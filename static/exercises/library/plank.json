@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "plank",
-  "version": 1,
+  "version": 2,
   "name": "Forearm plank",
   "summary": "Core endurance, with your hip position checked as you hold",
   "coaching": "coached",
@@ -23,7 +23,7 @@
       "Lift up onto your forearms and toes, in one straight line.",
       "Breathe normally. The time starts and stops by itself."
     ],
-    "camera": "Phone low, near floor height, about 2 m away. Turning it sideways makes you larger in the picture.",
+    "camera": "Phone between floor and knee height, 2 to 3 m away, with all of you in the picture. It works upright or sideways.",
     "views": ["lateral"],
     "safety": "Come down when your form goes, or straight away if anything hurts."
   },
@@ -32,9 +32,9 @@
     "start_say": "Go. Hold it there.",
     "position": [
       { "measure": "trunk_lean", "min": 55, "max": 125, "say": "Get into your plank" },
-      { "measure": "knee_bend", "max": 35, "say": "Straighten your legs" },
-      { "measure": "arm_drop", "min": 0.3, "say": "Lift up onto your forearms" },
-      { "measure": "hip_bend", "max": 45, "say": "Lower your hips into a straight line" }
+      { "measure": "knee_bend", "max": 45, "say": "Straighten your legs" },
+      { "measure": "arm_drop", "min": 0.25, "say": "Lift up onto your forearms" },
+      { "measure": "hip_bend", "max": 50, "say": "Lower your hips into a straight line" }
     ],
     "faults": [
       { "id": "hips-low", "name": "Hips dropped", "cue": "Lift your hips a little.", "measure": "hip_sag", "over": 14, "during": "hold" },

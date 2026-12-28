@@ -257,11 +257,11 @@ export function movementScene(screen, { view = 'anterior', nearSide = 'left', le
   }));
 }
 
-/** A demo made from two poses in an exercise file, moving between them. */
-export function poseScene({ poses: [a, b], seconds }) {
+/** A demo made from two poses in an exercise file, drawn facing right, moving between them. */
+export function poseScene({ poses: [a, b], seconds }, nearSide = 'right') {
   const at = k => Object.fromEntries(['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'].map(l => [l, a[l].map((p, i) => mix2(p, b[l][i], k))]).concat([['head', mix2(a.head, b.head, k)]]));
   const slow = seconds / REP;
-  return { duration: seconds, still: REP_BOTTOM * slow, label: () => '', draw: t => floor() + drawPose(at(rep(t / slow))) };
+  return { duration: seconds, still: REP_BOTTOM * slow, label: () => '', draw: t => floor() + facing(nearSide, drawPose(at(rep(t / slow)))) };
 }
 
 export const describe = screen => `Animated demo of a ${NAME[screen]}`;

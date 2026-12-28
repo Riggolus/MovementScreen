@@ -5,12 +5,17 @@ import { problemsIn } from '../../static/exercises/schema.js';
 import { createCoach, roundsOf } from '../../static/exercises/coach.js';
 import { DEFAULT_THRESHOLDS as limits } from '../../static/analysis/thresholds.js';
 import { LM } from '../../static/analysis/joint_angles.js';
+import { createWorkout, stepsOf, reportOf, STARTER } from '../../static/exercises/workout.js';
 import { poseScene } from '../../static/demos/scenes.js';
 
 const DIR = new URL('../../static/exercises/library/', import.meta.url);
 const load = id => JSON.parse(fs.readFileSync(new URL(`${id}.json`, DIR), 'utf8'));
 const { exercises: index } = load('index');
 const [squat, plank, stretch] = ['squat', 'plank', 'hip-flexor-stretch'].map(load);
+/** No exercise in the library is timer-only at the moment, but the format allows it. */
+const timerOnly = structuredClone(stretch);
+delete timerOnly.tracking;
+Object.assign(timerOnly, { coaching: 'guided', prompts: [{ at_s: 0, say: 'Kneel on your {side} knee, {other_side} foot in front.' }, ...stretch.prompts] });
 
 test('every exercise file is valid, and the list matches the files', () => {
   assert.deepEqual(fs.readdirSync(DIR).filter(f => f !== 'index.json').sort(), index.map(e => `${e.id}.json`).sort());
@@ -34,10 +39,11 @@ test('bad exercise files are refused', () => {
     [squat, e => { e.tracking.faults[0].over = 'constructor'; }], [squat, e => { e.tracking.faults[0].measure = 'toString'; }],
     [squat, e => { e.tracking.reps.lateral.measure = 'hip_drop'; }], [squat, e => { delete e.tracking.reps.anterior; }],
     [squat, e => { e.tracking.reps.anterior.up_at = 0.5; }], [squat, e => { e.tracking.faults[1].id = 'knees-in'; }],
-    [squat, e => { e.tracking.faults[0].now = 'far too many words to say during a rep'; }], [squat, e => { e.tracking.faults[3].now = 'Lower'; }], [squat, e => { e.tracking.faults = null; }], [squat, e => { e.tracking.faults = [null]; }], [squat, e => { e.tracking = 'x'; }],
-    [plank, e => { e.tracking.position = []; }], [plank, e => { e.tracking.faults[0].during = 'bottom'; }],
+    [squat, e => { e.tracking.faults[0].now = 'far too many words to say during a rep'; }], [squat, e => { e.tracking.faults.at(-1).now = 'Lower'; }], [squat, e => { e.tracking.faults = null; }], [squat, e => { e.tracking.faults = [null]; }], [squat, e => { e.tracking = 'x'; }],
+    [squat, e => { e.tracking.faults[1].unless = 'shift-left'; }], [squat, e => { e.dose.each_side = true; }], [squat, e => { e.tracking.faults[0].over = '--knee_valgus_mild'; }], [plank, e => { e.tracking.position = []; }], [plank, e => { e.tracking.faults[0].during = 'bottom'; }],
     [stretch, e => { e.prompts[0].at_s = 99; }], [stretch, e => { e.guide.demo.poses[0].head = ['0"/><script>', 0]; }], [stretch, e => { e.guide.demo.poses[1].trunk.pop(); }],
   ]) assert.ok(broken(from, change).length > 0, change.toString());
+  assert.deepEqual(problemsIn(timerOnly), []);
   for (const junk of [null, 'x', [], {}, { format: 1 }]) assert.ok(problemsIn(junk).length > 0);
 });
 
@@ -51,10 +57,11 @@ function place(points, side) {
   return l;
 }
 /** k: 0 standing, 1 at the bottom. cave moves the knees inward by that many cm. */
-function squatFront(k, { depth = 45, cave = 0 } = {}) {
-  const hip = 89 - depth * k, both = (x, y) => [[x, y], [-x, y]];
-  return place([['ANKLE', ...both(14, 4)], ['HEEL', ...both(14, 0)], ['FOOT_INDEX', ...both(17, 0)], ['KNEE', ...both(13 + 3 * k - cave * k, 46 - 3 * k)], ['HIP', ...both(12, hip)],
-    ['SHOULDER', ...both(18, hip + 50 - 8 * k)], ['ELBOW', ...both(24, hip + 25)], ['WRIST', ...both(24, hip + 10)], ['EAR', ...both(6, hip + 70 - 8 * k)]]);
+function squatFront(k, { depth = 45, cave = 0, only = null, shift = 0, lean = 0 } = {}) {
+  const hip = 89 - depth * k, both = (x, y, dx = 0) => [[x + dx, y], [-x + dx, y]], s = shift * k, top = s + lean * k;
+  const knee = side => 13 + 3 * k + s / 2 * (side === 'left' ? 1 : -1) - (!only || only === side ? cave * k : 0);
+  return place([['ANKLE', ...both(14, 4)], ['HEEL', ...both(14, 0)], ['FOOT_INDEX', ...both(17, 0)], ['KNEE', [knee('left'), 46 - 3 * k], [-knee('right'), 46 - 3 * k]], ['HIP', ...both(12, hip, s)],
+    ['SHOULDER', ...both(18, hip + 50 - 8 * k, top)], ['ELBOW', ...both(24, hip + 25, top)], ['WRIST', ...both(24, hip + 10, top)], ['EAR', ...both(6, hip + 70 - 8 * k, top)]]);
 }
 function squatSide(k, { knee = 85, lean = 40, heel = 0 } = {}) {
   const bend = (180 - knee) * k, shin = bend * 0.35, thigh = bend - shin, same = p => [p, [p[0] + 1, p[1]]];
@@ -67,6 +74,14 @@ function plankPose(sag = 0, up = true) {
   const same = p => [p, [p[0], p[1] + 1]], h = up ? 34 : 6;
   return place([['SHOULDER', ...same([52, h])], ['ELBOW', ...same([54, 4])], ['WRIST', ...same([78, 3])], ['HIP', ...same([3, (h + 11) / 2 + 2 - sag])], ['KNEE', ...same([-40, (h + 11) / 2 - 5 - sag / 2])],
     ['ANKLE', ...same([-81, 11])], ['HEEL', ...same([-86, 6])], ['FOOT_INDEX', ...same([-77, 0])], ['EAR', ...same([66, h + 6])]], 'left');
+}
+
+/** Kneeling on the `side` knee with that side nearest. hips: how far they are in front of the knee; lean: chest forward. */
+function kneelPose(side, { hips = 22, lean = 2, front = true } = {}) {
+  const hip = [hips, 4 + Math.sqrt(43 * 43 - hips * hips)], sh = [hip[0] + 50 * Math.sin(rad(lean)), hip[1] + 50 * Math.cos(rad(lean))], same = p => [p, [p[0] + 1, p[1]]];
+  const legs = (near, far) => (side === 'left' ? [near, far] : [far, near]);
+  return place([['HIP', ...same(hip)], ['KNEE', ...legs([0, 4], front ? [50, 46] : [2, 4])], ['ANKLE', ...legs([-42, 5], front ? [44, 5] : [-40, 5])], ['HEEL', ...same([-46, 8])], ['FOOT_INDEX', ...same([-50, 0])],
+    ['SHOULDER', ...same(sh)], ['ELBOW', ...same([sh[0] + 5, sh[1] - 27])], ['WRIST', ...same([sh[0] + 25, sh[1] - 40])], ['EAR', ...same([sh[0] + 3, sh[1] + 18])]], side);
 }
 
 /** Stand still for 1.5 s, then one entry of `reps` every 2.6 s. */
@@ -108,6 +123,20 @@ test('a fault is mentioned while it is happening, then praised once fixed', () =
   const two = doReps('lateral', squatSide, [{ lean: 70, heel: 32 }]);
   assert.equal(two.said.length, 3, 'one correction per rep');
   assert.equal(two.reps[0].faults.length, 2, 'both are recorded');
+});
+
+test('one-sided squat faults say which side', () => {
+  for (const [change, id, now] of [
+    [{ cave: 8, only: 'left' }, 'left-knee-in', 'Left knee out'], [{ cave: 8, only: 'right' }, 'right-knee-in', 'Right knee out'],
+    [{ shift: 8 }, 'shift-left', 'Shift right'], [{ shift: -8 }, 'shift-right', 'Shift left'],
+    [{ lean: 9 }, 'lean-left', 'Shoulders level'], [{ lean: -9 }, 'lean-right', 'Shoulders level'],
+  ]) {
+    const r = doReps('anterior', squatFront, [{}, change, {}]);
+    assert.deepEqual([r.faults, r.said.slice(1)], [{ [id]: 1 }, ['one', now, 'two', 'three. Better.']], id);
+  }
+  // Someone who always stands a little crooked isn't corrected for it
+  const crooked = doReps('anterior', (k, o) => squatFront(k, o).map((l, i) => (i <= 22 ? { ...l, x: l.x + 0.03 } : l)), [{}, {}]);
+  assert.deepEqual(crooked.faults, {});
 });
 
 test('fixing it straight away counts as fixed', () => {
@@ -152,8 +181,8 @@ test('a dip that is too small is mentioned but not counted', () => {
 test('waits for the right position before starting', () => {
   const ask = (pose, exercise, view) => createCoach(exercise, { view, limits }).update(pose, 0).message;
   assert.equal(ask(null, squat, 'anterior'), 'Step fully into frame');
-  assert.equal(ask(squatSide(0), squat, 'anterior'), 'Turn to face the camera');
-  assert.equal(ask(squatFront(0), squat, 'lateral'), 'Turn side-on to the camera');
+  assert.equal(ask(squatSide(0), squat, 'anterior'), 'Turn to face the phone');
+  assert.equal(ask(squatFront(0), squat, 'lateral'), 'Turn side-on to the phone');
   assert.equal(ask(squatSide(1), squat, 'lateral'), 'Stand up tall');
   assert.equal(ask(squatSide(0), plank, 'lateral'), 'Get into your plank');
 });
@@ -176,19 +205,68 @@ test('a hold is timed, corrected and ended', () => {
   assert.deepEqual(hold(t => plankPose(t > 5000 && t < 9000 ? -18 : 0)).faults, { 'hips-high': 1 });
 
   const early = hold(t => plankPose(0, t < 9000));
-  assert.equal(early.phase, 'done');
-  assert.ok(early.held >= 7 && early.held <= 8, early.held);
+  assert.deepEqual([early.phase, early.held], ['done', 8]);
   assert.equal(hold(t => (t > 6000 && t < 8000 ? null : plankPose())).held, 20, 'lost for a moment');
-  assert.equal(hold(t => plankPose(0, t < 2500 || t > 6000)).held, 20, 'a false start begins again');
+  const rested = hold(t => plankPose(0, t < 6000 || t > 10000));
+  assert.ok(rested.held === 20 && rested.t > 24000, 'the clock waits while they are down');
+});
+
+test('a plank starts whatever share of the picture it fills', () => {
+  for (const aspect of [9 / 16, 3 / 4, 16 / 9]) for (const fill of [0.6, 0.8, 0.95]) {
+    const k = (fill * aspect) / (164 * 0.0045), pose = plankPose().map(l => ({ ...l, x: aspect / 2 + (l.x - 0.5 + 0.045) * k, y: 0.8 + (l.y - 0.95) * k }));
+    const coach = createCoach(plank, { view: 'lateral', limits });
+    let s;
+    for (let t = 0; t < 1500; t += 33) s = coach.update(pose, t, aspect);
+    assert.equal(s.phase, 'work', `${aspect} ${fill}: ${s.message}`);
+  }
+});
+
+test('nobody has to walk back to the phone', () => {
+  // A plank it can't make sense of is timed anyway, after asking for tracking to restart
+  const coach = createCoach(plank, { view: 'lateral', limits }), said = [];
+  let s, t = 0, retracks = 0;
+  do { s = coach.update(plankPose(0, false), t); if (s.say) said.push(s.say); if (s.retrack) retracks++; t += 33; } while (s.phase !== 'done' && t < 90000);
+  assert.ok(retracks >= 5 && /just time it/.test(said[0]));
+  assert.deepEqual([s.phase, coach.finish().held, coach.finish().timedOnly], ['done', 20, true]);
+  // Time spent out of view doesn't count towards that
+  const empty = createCoach(plank, { view: 'lateral', limits });
+  for (let t = 0; t < 90000; t += 100) assert.equal(empty.update(null, t).phase, 'ready');
+  // Stopping early ends the set
+  const tired = createCoach(squat, { view: 'anterior', limits });
+  for (t = 0; t < 60000; t += 33) { s = tired.update(squatFront(t > 1500 && t < 6700 ? (1 - Math.cos((((t - 1500) % 2600) / 2600) * 2 * Math.PI)) / 2 : 0), t); if (s.phase === 'done') break; }
+  assert.deepEqual([tired.finish().reps.length, s.phase, s.say], [2, 'done', "I'll stop there, at two."]);
+});
+
+function stretchFor(side, poseAt) {
+  const coach = createCoach(stretch, { view: 'lateral', side, limits }), said = [];
+  let s, t = 0;
+  for (; t < 45000; t += 33) { s = coach.update(poseAt(t), t); if (s.say) said.push(s.say); if (s.phase === 'done') break; }
+  return { ...coach.finish(), said, phase: s.phase, message: s.message };
+}
+test('the kneeling stretch is positioned and corrected on each side', () => {
+  for (const side of ['left', 'right']) {
+    const good = stretchFor(side, () => kneelPose(side));
+    assert.deepEqual([good.phase, good.held, good.faults, good.side], ['done', 30, {}, side]);
+    assert.deepEqual(good.said, ['Good. Ease your hips forward and hold.', `Squeeze your ${side} buttock and keep breathing.`, 'Five more seconds.']);
+    for (const [change, id] of [[{ hips: 3 }, 'hips-back'], [{ lean: 30 }, 'chest-forward'], [{ lean: -20 }, 'leaning-back']]) {
+      const r = stretchFor(side, t => kneelPose(side, t > 5000 && t < 9000 ? change : {}));
+      assert.deepEqual(r.faults, { [id]: 1 });
+      assert.ok(r.said.includes('Better.'), id);
+    }
+  }
+  const ask = (side, pose) => createCoach(stretch, { view: 'lateral', side, limits }).update(pose, 0).message;
+  assert.equal(ask('left', kneelPose('right')), 'Turn around, so your left side is nearest the phone');
+  assert.equal(ask('left', squatSide(0)), 'Kneel on your left knee');
+  assert.equal(ask('left', kneelPose('left', { front: false })), 'Put your right foot flat in front of you');
 });
 
 test('a guided stretch runs on time alone, for each side', () => {
   assert.deepEqual(roundsOf(stretch.dose).map(r => [r.set, r.side, r.rest_s]), [[1, 'left', 0], [1, 'right', 8], [2, 'left', 15], [2, 'right', 8]]);
-  const coach = createCoach(stretch, { side: 'right' }), said = [];
+  const coach = createCoach(timerOnly, { side: 'right' }), said = [];
   let s, t = 5000;
   do { s = coach.update(null, t); if (s.say) said.push([Math.round((t - 5000) / 1000), s.say]); t += 100; } while (s.phase !== 'done');
   assert.equal(t - 100 - 5000, 30000);
-  assert.deepEqual(said, [[0, 'Kneel on your right knee and ease your hips forward.'], [10, 'Squeeze your right buttock and keep breathing.'], [25, 'Five more seconds.']]);
+  assert.deepEqual(said, [[0, 'Kneel on your right knee, left foot in front.'], [10, 'Squeeze your right buttock and keep breathing.'], [25, 'Five more seconds.']]);
   assert.equal(coach.finish().held, 30);
 });
 
@@ -198,4 +276,41 @@ test('a demo made from poses keeps limbs the same length', () => {
   const scene = poseScene(stretch.guide.demo);
   assert.notEqual(scene.draw(0), scene.draw(scene.still));
   assert.ok(!/NaN|undefined/.test(scene.draw(1)));
+});
+
+test('a whole workout runs without touching the phone', () => {
+  const files = { squat, plank, 'hip-flexor-stretch': stretch }, items = STARTER.items.map(({ id, view }) => ({ exercise: files[id], view }));
+  assert.equal(stepsOf(items).length, 2 + 3 + 4);
+  const workout = createWorkout(items, limits), said = [], rests = [];
+  let s, t = 0, began = null, key = null;
+  for (; t < 900000; t += 50) {
+    const { exercise, side } = workout.step;
+    if (key !== s?.rest && s?.mode === 'rest') { rests.push(s.rest); key = s.rest; }
+    began = s?.mode === 'work' && s.look === 'good' && /of 8/.test(s.message) ? began ?? t : null;
+    const k = began === null ? 0 : (1 - Math.cos((((t - began) % 2600) / 2600) * 2 * Math.PI)) / 2;
+    const pose = exercise === squat ? squatFront(k, workout.done.length ? {} : { cave: 8, only: 'left' }) : exercise === plank ? plankPose() : kneelPose(side);
+    s = workout.tick(pose, t);
+    if (s.say) said.push(s.say);
+    if (s.mode === 'done') break;
+  }
+  assert.equal(s.mode, 'done', said.slice(-3).join(' | '));
+  assert.deepEqual(workout.done.map(d => d.report.did), ['8 of 8 reps', '8 of 8 reps', ...Array(3).fill('20 of 20 seconds'), ...Array(4).fill('30 of 30 seconds')]);
+  assert.equal(rests.length, 8);
+  const [first, second] = workout.done.map(d => d.report);
+  assert.deepEqual([first.faults[0].name, first.faults[0].count, second.better], ['Left knee moved inward', 8, ['Left knee moved inward']]);
+  assert.ok(said.includes('eight. Set done. Rest for 60 seconds. Next set: Push your left knee out over your toes.'));
+  assert.ok(said.some(x => /Bodyweight squat done\. Rest for 40 seconds\. Next: Forearm plank\.$/.test(x)));
+  assert.ok(said.some(x => /^Turn side-on to the phone\. Lie side-on/.test(x)), 'explains the next exercise');
+  assert.ok(said.some(x => /Switch to your right side\. Turn around/.test(x)));
+});
+
+test('a raised hand skips the rest, and a set can be compared with the one before', () => {
+  const workout = createWorkout([{ exercise: plank }], limits);
+  let s, t = 0;
+  while (s?.mode !== 'rest') { s = workout.tick(plankPose(), t); t += 50; }
+  const start = t, waving = squatFront(0).map((l, i) => (i === LM.LEFT_WRIST ? { ...l, y: 0.1 } : l));
+  for (; t < start + 10000; t += 50) { s = workout.tick(waving, t); if (s.mode === 'work') break; }
+  assert.ok(t - start > 3500 && t - start < 5000, `${t - start}`);
+  const step = stepsOf([{ exercise: squat }])[0], result = f => ({ reps: [{ faults: [] }], faults: f });
+  assert.equal(reportOf(step, result({ 'left-knee-in': 2 }), result({ 'left-knee-in': 5 })).faults[0].was, 5);
 });

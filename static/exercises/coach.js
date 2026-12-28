@@ -4,19 +4,24 @@
  * timed stretches, but nothing about particular exercises.
  *
  * update() returns { phase: 'ready' | 'work' | 'done', message, progress, ok, say?, cue?, good? }.
+ * retrack asks for body tracking to be restarted, because it may be stuck.
  * cue is for the screen; good means it's praise. A fault with `now` is mentioned
  * while it's happening, and any other once the rep is done.
  */
 import { LM } from '../analysis/joint_angles.js';
 import { createRepTracker } from '../analysis/reps.js';
 import { createReader, MEASURES } from './measures.js';
-import { repCall } from '../voice.js';
+import { repCall, numberWord } from '../voice.js';
 
-const READY_MS = 1000, STALL_MS = 500, LOST_MS = 1500, TWITCH_MS = 400;
+const READY_MS = 1000, STALL_MS = 500, LOST_MS = 1500, NEAR_MS = 1000, TWITCH_MS = 400;
 const RISEN = 0.7;             // back up, as a share of the smallest dip that counts as trying
 const BOTTOM = 0.8;            // the lowest part of a rep, where form is judged
-const HOLD_BROKEN_MS = 1200, HOLD_LOST_MS = 4000, MIN_HOLD_MS = 3000;
+const HOLD_OUT_MS = 6000, MIN_HOLD_S = 3;
 const HOLD_FAULT_MS = 1500, HOLD_CUE_AGAIN_MS = 8000, HOLD_FIXED_MS = 700;
+const SLACK = 0.2;             // once holding, positions may drift this much further than was needed to start
+// Nobody should have to walk over to the phone, so nothing waits for ever.
+// These count only the time someone is in view.
+const STUCK_MS = 4000, TIME_ANYWAY_MS = 30000, GIVE_UP_MS = 60000, IDLE_MS = 25000;
 // Speaking up during a rep: the fault must last, so one shaky frame isn't corrected
 const LIVE_MS = 300, LIVE_SPAN_MS = 200, LIVE_FRAMES = 3;
 const FOCUS_SHARE = 1 / 3;      // a fault on this many reps is worth a reminder before the next set
@@ -35,9 +40,17 @@ export function roundsOf({ sets, each_side, rest_s }) {
   }))).flat();
 }
 
-export function createCoach(exercise, { view = null, side = null, limits = {} } = {}) {
+/** Fills in which side a set is for. */
+function forSide(exercise, side) {
+  if (!side) return exercise;
+  const other = side === 'left' ? 'right' : 'left';
+  return JSON.parse(JSON.stringify(exercise).replaceAll('{side}', side).replaceAll('{other_side}', other));
+}
+
+export function createCoach(file, { view = null, side = null, limits = {} } = {}) {
+  const exercise = forSide(file, side);
   if (exercise.coaching === 'guided') return createTimer(exercise, side);
-  return exercise.dose.reps ? createRepCoach(exercise, view, limits) : createHoldCoach(exercise, view, limits);
+  return exercise.dose.reps ? createRepCoach(exercise, view, limits) : createHoldCoach(exercise, view, limits, side);
 }
 
 const resultOf = (exercise, extra) => ({ exercise: { id: exercise.id, version: exercise.version }, ...extra });
@@ -51,7 +64,7 @@ function createTimer(exercise, side) {
       start ??= t;
       held = Math.min(seconds, (t - start) / 1000);
       let say = null;
-      while (next < prompts.length && prompts[next].at_s <= held) say = prompts[next++].say.replaceAll('{side}', side ?? '');
+      while (next < prompts.length && prompts[next].at_s <= held) say = prompts[next++].say;
       const done = held >= seconds;
       return { phase: done ? 'done' : 'work', message: clock(Math.ceil(seconds - held)), progress: held / seconds, ok: true, ...(say && !done && { say }) };
     },
@@ -60,58 +73,85 @@ function createTimer(exercise, side) {
 }
 
 // ── What the camera-led kinds share ───────────────────────
-function framing(l, view) {
+const CANT_SEE_ALL = "I can't see all of you. Move further from the phone";
+
+/** Is all of them in the picture, big enough and turned the right way? */
+function framing(l, view, aspect, onFloor) {
   const pts = n => [l[LM[`LEFT_${n}`]], l[LM[`RIGHT_${n}`]]], [ls, rs] = pts('SHOULDER'), [lh, rh] = pts('HIP');
   const nearSide = ls.z + lh.z < rs.z + rh.z ? 'left' : 'right'; // smaller z is closer
   const sides = view === 'lateral' ? [nearSide.toUpperCase()] : ['LEFT', 'RIGHT'];
   const need = sides.flatMap(s => ['SHOULDER', 'HIP', 'KNEE', 'ANKLE'].map(j => l[LM[`${s}_${j}`]]));
   const out = message => ({ message, nearSide });
-  if (!need.every(p => p.visibility > 0.5)) return out('Step fully into frame');
-  const ys = need.map(p => p.y), xs = need.map(p => p.x), size = Math.hypot(Math.max(...ys) - Math.min(...ys), Math.max(...xs) - Math.min(...xs));
-  if (size < 0.45) return out('Move closer');
-  if (Math.max(...ys) - Math.min(...ys) > 0.88) return out('Move further away');
+  const ys = need.map(p => p.y), xs = need.map(p => p.x);
+  if (!need.every(p => p.visibility > 0.5) || Math.min(...xs, ...ys) < 0 || Math.max(...xs) > aspect || Math.max(...ys) > 1) return out(CANT_SEE_ALL);
+  // Someone lying down can only be as big as the picture is wide, which isn't much on an upright phone
+  const height = Math.max(...ys) - Math.min(...ys), size = Math.hypot(height, Math.max(...xs) - Math.min(...xs));
+  if (size < (onFloor ? 0.15 : 0.4)) return out('Move closer');
+  if (height > 0.88) return out('Move further from the phone');
   const torso = Math.hypot(lh.x + rh.x - ls.x - rs.x, lh.y + rh.y - ls.y - rs.y) / 2;
-  const sideOn = Math.hypot(ls.x - rs.x, ls.y - rs.y) < torso * 0.42;
-  if (sideOn !== (view === 'lateral')) return out(sideOn ? 'Turn to face the camera' : 'Turn side-on to the camera');
+  const sideOn = Math.hypot(ls.x - rs.x, ls.y - rs.y) < torso * (onFloor ? 0.6 : 0.42);
+  if (sideOn !== (view === 'lateral')) return out(sideOn ? 'Turn to face the phone' : 'Turn side-on to the phone');
   return out(null);
 }
 
-function createTracking(exercise, view, limits) {
-  const inView = m => MEASURES[m].views.includes(view);
+function createTracking(exercise, view, limits, wantSide = null) {
+  const measurable = m => MEASURES[m].views.includes(view);
   const { position, reps, faults = [] } = exercise.tracking;
   const checks = position.filter(c => !c.view || c.view === view);
-  const limitOf = v => (typeof v === 'string' ? limits[v] : v);
-  const watched = faults.filter(f => inView(f.measure)).map(f => ({
+  const limitOf = v => (typeof v !== 'string' ? v : v[0] === '-' ? -limits[v.slice(1)] : limits[v]);
+  const watched = faults.filter(f => measurable(f.measure)).map(f => ({
     ...f, isBad: 'over' in f ? v => v > limitOf(f.over) : v => v < limitOf(f.under),
   }));
   const read = createReader([...checks, ...watched, ...(reps ? [reps[view]] : [])].map(x => x.measure));
-  let side = null, since = null, last = -Infinity;
+  let side = null, since = null, last = null, inView = 0, stuckFor = 0;
+  const near = []; // which side looked nearer lately, as single frames can be wrong
 
-  /** What to say to get into position, or null. Something unseen isn't in position. */
-  const positionProblem = values => checks.find(c => {
+  /** What to say to get into position, or null. Something unseen isn't in position, unless it's often hidden. */
+  const positionProblem = (values, slack = 0) => checks.find(c => {
     const v = values[c.measure];
-    return v == null || (c.min !== undefined && v < c.min) || (c.max !== undefined && v > c.max);
+    if (v == null) return !c.if_seen;
+    return (c.min !== undefined && v < c.min - Math.abs(c.min) * slack) || (c.max !== undefined && v > c.max + Math.abs(c.max) * slack);
   })?.say ?? null;
+
+  function place(landmarks, t, aspect) {
+    if (!landmarks) return 'Step fully into frame';
+    const frame = framing(landmarks, view, aspect, !reps);
+    near.push({ t, side: frame.nearSide });
+    while (near[0].t < t - NEAR_MS) near.shift();
+    side = near.filter(n => n.side === 'left').length * 2 >= near.length ? 'left' : 'right';
+    const values = read(landmarks, t, side);
+    if (frame.message) return frame.message;
+    if (wantSide && side !== wantSide) return `Turn around, so your ${wantSide} side is nearest the phone`;
+    return positionProblem(values);
+  }
 
   return {
     watched, positionProblem,
     get side() { return side; },
+    /** How long they've been in view without getting started. */
+    get inView() { return inView; },
     read: (landmarks, t) => read(landmarks, t, side),
     /** Waits for them to be in frame, turned the right way and in position. */
-    getReady(landmarks, t) {
-      const frame = landmarks ? framing(landmarks, view) : { message: 'Step fully into frame' };
-      if (!frame.message) side = frame.nearSide;
-      const message = frame.message ?? positionProblem(read(landmarks, t, side));
-      if (message || t - last > STALL_MS) since = null; // slow first frames don't count as holding still
+    getReady(landmarks, t, aspect) {
+      const message = place(landmarks, t, aspect), gap = last === null ? 0 : t - last;
       last = t;
-      if (message) return { ready: false, message, progress: 0, ok: false };
+      if (message || gap > STALL_MS) since = null; // slow first frames don't count as holding still
+      if (message) {
+        if (landmarks) { inView += Math.min(gap, STALL_MS); stuckFor += Math.min(gap, STALL_MS); }
+        const retrack = stuckFor > STUCK_MS;
+        if (retrack) stuckFor = 0;
+        return { ready: false, message, progress: 0, ok: false, retrack };
+      }
       since ??= t;
+      stuckFor = 0;
       const progress = Math.min(1, (t - since) / READY_MS);
       return { ready: progress >= 1, message: 'Good. Hold still', progress, ok: true };
     },
   };
 }
-const waiting = ({ message, progress, ok }) => ({ phase: 'ready', message, progress, ok });
+const waiting = ({ message, progress, ok, retrack }) => ({ phase: 'ready', message, progress, ok, ...(retrack && { retrack }) });
+/** Leaves out a fault that only repeats another one, such as one knee when it's both. */
+const withoutRepeats = found => found.filter(f => !found.some(o => o.id === f.unless));
 
 // ── Reps ──────────────────────────────────────────────────
 function createRepCoach(exercise, view, limits) {
@@ -119,6 +159,7 @@ function createRepCoach(exercise, view, limits) {
   const counter = createRepTracker(), reps = [], faults = {};
   const live = track.watched.filter(f => f.now);
   let t0 = null, frames = [], down = false, reached = 0, lastSeen = 0, lastDown = 0;
+  let lastActive = 0;
   let cued = null;     // said during this rep
   let lastCue = null;  // said during or after the rep before
 
@@ -128,10 +169,10 @@ function createRepCoach(exercise, view, limits) {
     const bottom = frames.filter(f => depthOf(f) >= depth * BOTTOM);
     return {
       depth,
-      found: track.watched.filter(f => {
+      found: withoutRepeats(track.watched.filter(f => {
         const seen = values(f, f.during === 'peak' ? frames : bottom);
         return seen.length > 0 && f.isBad(f.during === 'peak' ? Math.max(...seen) : median(seen));
-      }),
+      })),
     };
   }
 
@@ -164,21 +205,22 @@ function createRepCoach(exercise, view, limits) {
   }
 
   return {
-    update(landmarks, t) {
+    update(landmarks, t, aspect = Infinity) {
       if (t0 === null) {
-        const s = track.getReady(landmarks, t);
+        const s = track.getReady(landmarks, t, aspect);
+        if (!s.ready && track.inView > GIVE_UP_MS) return { phase: 'done', message: s.message, progress: 0, ok: false, say: "I couldn't see you well enough to count, so let's move on." };
         if (!s.ready) return waiting(s);
-        t0 = lastSeen = t;
+        t0 = lastSeen = lastActive = t;
         return { phase: 'work', message: `0 of ${target}`, progress: 0, ok: true, say: exercise.tracking.start_say };
       }
       const status = extra => ({ phase: reps.length >= target ? 'done' : 'work', message: `${reps.length} of ${target}`, progress: reps.length / target, ok: true, ...extra });
       const values = landmarks ? track.read(landmarks, t) : {}, value = values[rule.measure] ?? null;
       if (value !== null) lastSeen = t;
-      else if (t - lastSeen > LOST_MS) return status({ message: "I can't see you", ok: false });
+      else if (t - lastSeen > LOST_MS && t - lastActive <= IDLE_MS) return status({ message: "I can't see you", ok: false });
       if (value !== null) {
         down = value >= (down ? rule.up_at : rule.down_at);
         reached = Math.max(reached, value);
-        if (down) { frames.push({ t, values }); lastDown = t; }
+        if (down) { frames.push({ t, values }); lastDown = lastActive = t; }
       }
       if (counter.update(t - t0, value !== null && down)) { const said = finishRep(); return status(said); }
       if (value !== null && down) {
@@ -191,6 +233,8 @@ function createRepCoach(exercise, view, limits) {
         if (reached < rule.down_at || t - lastDown > TWITCH_MS) { reached = 0; frames = []; cued = null; }
         if (missed) return status({ say: "Not low enough to count. Go lower only if it's comfortable.", cue: 'Not low enough to count' });
       }
+      // They've stopped early, or walked off
+      if (t - lastActive > IDLE_MS) return status({ phase: 'done', say: `I'll stop there, at ${numberWord(reps.length)}.` });
       return status();
     },
     finish() {
@@ -201,52 +245,78 @@ function createRepCoach(exercise, view, limits) {
 }
 
 // ── Holds ─────────────────────────────────────────────────
-function createHoldCoach(exercise, view, limits) {
-  const track = createTracking(exercise, view, limits), target = exercise.dose.seconds, faults = {};
-  let t0 = null, lastIn = 0, lastSeen = 0, called = 0;
+function createHoldCoach(exercise, view, limits, wantSide) {
+  const track = createTracking(exercise, view, limits, wantSide), target = exercise.dose.seconds, faults = {};
+  const prompts = [...exercise.prompts ?? []].sort((a, b) => a.at_s - b.at_s);
+  let started = false, timedOnly = false, held = 0, last = 0, lastIn = 0, next = 0, tenCalled = false;
   let badSince = {}, badTold = {}, cuedAt = -Infinity, cued = null, goodSince = null;
-  const held = () => (t0 === null ? 0 : (lastIn - t0) / 1000);
+
+  const timeLeft = () => clock(Math.ceil(Math.max(0, target - held)));
+  const status = extra => ({ phase: held >= target ? 'done' : 'work', message: timeLeft(), progress: Math.min(1, held / target), ok: true, ...extra });
 
   function restart() {
-    t0 = null; called = 0; badSince = {}; badTold = {}; cuedAt = -Infinity; cued = null; goodSince = null;
+    started = false; held = 0; next = 0; tenCalled = false; badSince = {}; badTold = {}; cuedAt = -Infinity; cued = null; goodSince = null;
     for (const id in faults) delete faults[id];
+  }
+  /** Things said at set times, when there's nothing to correct. */
+  function timedWords() {
+    let say = null;
+    while (next < prompts.length && prompts[next].at_s <= held) say = prompts[next++].say;
+    if (!prompts.length && !tenCalled && target > 15 && target - held <= 10) { tenCalled = true; say = 'Ten seconds left.'; }
+    return held < target ? say : null;
+  }
+
+  function checkForm(values, t) {
+    let cue = null, good = false;
+    const bad = track.watched.filter(f => values[f.measure] != null && f.isBad(values[f.measure])), current = withoutRepeats(bad);
+    for (const f of track.watched) {
+      if (values[f.measure] == null) continue;
+      if (!current.includes(f)) { badSince[f.id] = null; badTold[f.id] = false; continue; }
+      badSince[f.id] ??= t;
+      if (t - badSince[f.id] < HOLD_FAULT_MS) continue;
+      if (!badTold[f.id]) { badTold[f.id] = true; faults[f.id] = (faults[f.id] ?? 0) + 1; }
+      if (!cue && t - cuedAt >= HOLD_CUE_AGAIN_MS) { cuedAt = t; cued = f; goodSince = null; cue = f.cue; }
+    }
+    if (cued && !cue) {
+      const v = values[cued.measure];
+      goodSince = v != null && !cued.isBad(v) ? goodSince ?? t : null;
+      if (goodSince !== null && t - goodSince >= HOLD_FIXED_MS) { cued = null; good = true; cue = 'Better'; }
+    }
+    return cue ? { say: good ? 'Better.' : cue, cue, ...(good && { good }) } : null;
   }
 
   return {
-    update(landmarks, t) {
-      if (t0 === null) {
-        const s = track.getReady(landmarks, t);
+    update(landmarks, t, aspect = Infinity) {
+      const passed = Math.min(STALL_MS, t - last) / 1000;
+      last = t;
+      if (timedOnly) {
+        held += passed;
+        const say = timedWords();
+        return status(say ? { say } : {});
+      }
+      if (!started) {
+        const s = track.getReady(landmarks, t, aspect);
+        if (!s.ready && track.inView > TIME_ANYWAY_MS) {
+          timedOnly = true;
+          return status({ say: "I can't check your position from here, so I'll just time it. Go." });
+        }
         if (!s.ready) return waiting(s);
-        t0 = lastIn = lastSeen = t;
-        return { phase: 'work', message: clock(target), progress: 0, ok: true, say: exercise.tracking.start_say };
+        started = true; lastIn = t;
+        return status({ say: exercise.tracking.start_say });
       }
-      const values = landmarks ? track.read(landmarks, t) : {};
-      const seen = Object.values(values).some(v => v != null), inPosition = seen && !track.positionProblem(values);
-      if (seen) lastSeen = t;
-      if (inPosition) lastIn = t;
-      // Being lost for a moment is tracking trouble, not the end of the hold
-      const broken = seen ? t - lastIn > HOLD_BROKEN_MS : t - lastSeen > HOLD_LOST_MS;
-      if (broken && held() * 1000 < MIN_HOLD_MS) { restart(); return { phase: 'ready', message: track.positionProblem(values) ?? 'Step fully into frame', progress: 0, ok: false }; }
-
-      let say = null, cue = null, good = false;
-      if (inPosition) for (const f of track.watched) {
-        const v = values[f.measure];
-        if (v == null) continue;
-        if (!f.isBad(v)) { badSince[f.id] = null; badTold[f.id] = false; continue; }
-        badSince[f.id] ??= t;
-        if (t - badSince[f.id] < HOLD_FAULT_MS) continue;
-        if (!badTold[f.id]) { badTold[f.id] = true; faults[f.id] = (faults[f.id] ?? 0) + 1; }
-        if (!cue && t - cuedAt >= HOLD_CUE_AGAIN_MS) { cuedAt = t; cued = f; goodSince = null; say = cue = f.cue; }
+      const values = landmarks ? track.read(landmarks, t) : {}, seen = Object.values(values).some(v => v != null);
+      const problem = seen ? track.positionProblem(values, SLACK) : "I can't see you";
+      // The clock waits while they're out of position, so a wobble or a tracking slip doesn't end it
+      if (problem) {
+        if (t - lastIn <= HOLD_OUT_MS) return status({ message: t - lastIn > HOLD_FAULT_MS ? problem : timeLeft(), ok: t - lastIn <= HOLD_FAULT_MS });
+        if (held >= MIN_HOLD_S) return status({ phase: 'done' });
+        restart();
+        return { phase: 'ready', message: problem, progress: 0, ok: false };
       }
-      if (cued && inPosition) {
-        const v = values[cued.measure];
-        goodSince = v != null && !cued.isBad(v) ? goodSince ?? t : null;
-        if (goodSince !== null && t - goodSince >= HOLD_FIXED_MS) { cued = null; good = true; say ??= 'Better.'; cue ??= 'Better'; }
-      }
-      const left = target - held(), done = left <= 0;
-      if (!say && !done && target > 15 && left <= 10 && called !== 10) { called = 10; say = 'Ten seconds left.'; }
-      return { phase: done || broken ? 'done' : 'work', message: inPosition || done ? clock(Math.ceil(Math.max(0, left))) : seen ? track.positionProblem(values) : "I can't see you", progress: Math.min(1, held() / target), ok: inPosition, ...(say && { say }), ...(cue && { cue }), ...(good && { good }) };
+      held += passed; lastIn = t;
+      const form = checkForm(values, t), words = form ? null : timedWords();
+      return status(held >= target ? {} : form ?? (words ? { say: words } : {}));
     },
-    finish: () => resultOf(exercise, { view, side: track.side, target, held: Math.floor(Math.min(target, held())), faults }),
+    finish: () => resultOf(exercise, { view, side: wantSide ?? track.side, target, held: Math.floor(Math.min(target, held) + 0.05), faults, ...(timedOnly && { timedOnly }) }),
   };
 }

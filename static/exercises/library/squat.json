@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "squat",
-  "version": 2,
+  "version": 3,
   "name": "Bodyweight squat",
   "summary": "Leg strength, with your form checked on every rep",
   "coaching": "coached",
@@ -38,7 +38,13 @@
       "lateral": { "measure": "knee_bend", "tried_at": 35, "up_at": 50, "down_at": 65 }
     },
     "faults": [
-      { "id": "knees-in", "name": "Knees moved inward", "cue": "Push your knees out over your toes.", "now": "Knees out", "measure": "knee_cave", "over": "knee_valgus_moderate", "during": "bottom" },
+      { "id": "knees-in", "name": "Both knees moved inward", "cue": "Push your knees out over your toes.", "now": "Knees out", "measure": "knee_cave_both", "over": "knee_valgus_moderate", "during": "bottom" },
+      { "id": "left-knee-in", "name": "Left knee moved inward", "cue": "Push your left knee out over your toes.", "now": "Left knee out", "measure": "knee_cave_left", "over": "knee_valgus_moderate", "during": "bottom", "unless": "knees-in" },
+      { "id": "right-knee-in", "name": "Right knee moved inward", "cue": "Push your right knee out over your toes.", "now": "Right knee out", "measure": "knee_cave_right", "over": "knee_valgus_moderate", "during": "bottom", "unless": "knees-in" },
+      { "id": "shift-left", "name": "Weight shifted to your left", "cue": "Keep your weight even on both feet. You moved to your left.", "now": "Shift right", "measure": "hip_shift", "over": "hip_shift_moderate", "during": "bottom" },
+      { "id": "shift-right", "name": "Weight shifted to your right", "cue": "Keep your weight even on both feet. You moved to your right.", "now": "Shift left", "measure": "hip_shift", "under": "-hip_shift_moderate", "during": "bottom" },
+      { "id": "lean-left", "name": "Leaned to your left", "cue": "Keep your shoulders level. You leaned to your left.", "now": "Shoulders level", "measure": "side_lean", "over": "lateral_flexion_moderate", "during": "bottom" },
+      { "id": "lean-right", "name": "Leaned to your right", "cue": "Keep your shoulders level. You leaned to your right.", "now": "Shoulders level", "measure": "side_lean", "under": "-lateral_flexion_moderate", "during": "bottom" },
       { "id": "heels-up", "name": "Heels came up", "cue": "Keep your heels down.", "now": "Heels down", "measure": "heel_rise", "over": "heel_rise_mild", "during": "bottom" },
       { "id": "chest-down", "name": "Chest dropped forward", "cue": "Keep your chest up.", "now": "Chest up", "measure": "trunk_lean", "over": "squat_trunk_lean_moderate", "during": "bottom" },
       { "id": "shallow-front", "name": "Stopped high", "cue": "A little lower, if it's comfortable.", "measure": "hip_drop", "under": 0.23, "during": "peak" },

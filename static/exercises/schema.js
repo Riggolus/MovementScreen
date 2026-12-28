@@ -12,15 +12,19 @@
  *   guide:    { demo, steps, camera?, views?, safety },
  *   dose:     { sets, reps | seconds, each_side?, rest_s },
  *   tracking: { start_say, position, reps?, faults? }   coached and counted only
- *   prompts:  [{ at_s, say }]                           guided only; {side} becomes left or right
+ *   prompts:  [{ at_s, say }]                           timed exercises and holds
+ * Any words may use {side} and {other_side} when the dose is for each side.
  * }
  *
- * tracking.position  what must be true to start (and to stay in a hold): [{ measure, min?, max?, say, view? }]
+ * tracking.position  what must be true to start (and to stay in a hold): [{ measure, min?, max?, say, view?, if_seen? }]
+ *                    if_seen: skip the check while that part of the body is hidden
  * tracking.reps      per view: { measure, down_at, up_at, tried_at }, where a bigger value is deeper
  * tracking.faults    most important first: { id, name, cue, measure, over | under, during }
  *                    `now` is an optional cue of a few words, said during the rep
  *                    during: 'bottom' of the rep, its 'peak', or 'hold'. A limit is a number
- *                    or the name of a screening limit, so both always agree.
+ *                    or the name of a screening limit, so both always agree. A minus sign in
+ *                    front means the other direction. `unless` names an earlier fault that
+ *                    already covers this one.
  */
 import { MEASURES } from './measures.js';
 import { DEFAULT_THRESHOLDS } from '../analysis/thresholds.js';
@@ -81,9 +85,9 @@ export function problemsIn(ex) {
   need(own(dose, 'reps') !== own(dose, 'seconds'), 'dose needs either reps or seconds');
   need(own(dose, 'reps') ? count(dose.reps, 100) : count(dose.seconds, 600), 'dose.reps or dose.seconds is out of range');
 
+  if (guided || own(ex, 'prompts')) list(ex.prompts, p => isObject(p) && isNumber(p.at_s) && p.at_s >= 0 && p.at_s < dose.seconds && isText(p.say), 'prompts must each have a time within the hold and something to say', 1);
   if (guided) {
     need(own(dose, 'seconds'), 'a guided exercise is timed, so dose needs seconds');
-    list(ex.prompts, p => isObject(p) && isNumber(p.at_s) && p.at_s >= 0 && p.at_s < dose.seconds && isText(p.say), 'prompts must each have a time within the hold and something to say', 1);
     need(!own(ex, 'tracking'), "a guided exercise isn't tracked");
     return problems;
   }
@@ -91,7 +95,7 @@ export function problemsIn(ex) {
   // ── Tracked by the camera ──
   need(isText(guide.camera), 'guide.camera is missing');
   const views = list(guide.views, v => VIEWS.includes(v), 'guide.views is missing', 1) ? guide.views : [];
-  need(!dose.each_side, 'each_side is only supported for guided exercises so far');
+  need(!dose.each_side || own(dose, 'seconds'), 'each_side is only supported for timed exercises so far');
   const track = part('tracking'), measureIn = (m, view) => own(MEASURES, m) && MEASURES[m].views.includes(view);
   need(isText(track.start_say), 'tracking.start_say is missing');
   list(track.position, c => isObject(c) && own(MEASURES, c.measure) && isText(c.say) && (isNumber(c.min) || isNumber(c.max))
@@ -110,7 +114,8 @@ export function problemsIn(ex) {
     if (!isObject(f)) return false;
     const limit = own(f, 'over') ? f.over : f.under;
     return isId(f.id) && isText(f.name) && isText(f.cue) && own(MEASURES, f.measure) && views.some(v => measureIn(f.measure, v))
-      && own(f, 'over') !== own(f, 'under') && (isNumber(limit) || own(DEFAULT_THRESHOLDS, limit))
+      && own(f, 'over') !== own(f, 'under') && (isNumber(limit) || (typeof limit === 'string' && own(DEFAULT_THRESHOLDS, limit.replace(/^-/, ''))))
+      && (f.unless === undefined || faults.slice(0, faults.indexOf(f)).some(o => o.id === f.unless))
       && (f.now === undefined || (isText(f.now) && f.now.length <= 24 && f.during === 'bottom'))
       && DURING.includes(f.during) && (f.during === 'hold') === own(dose, 'seconds');
   }, 'tracking.faults has a fault this app cannot check');

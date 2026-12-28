@@ -1,0 +1,141 @@
+/**
+ * workout.js
+ * Runs one or more exercises back to back without anyone touching the phone:
+ * sets, rests, what to say, and how each set went. It draws nothing.
+ */
+import { createCoach, roundsOf, clock } from './coach.js';
+import { createGuide } from '../voice.js';
+import { LM } from '../analysis/joint_angles.js';
+
+/** A program is just this, so one can come from anywhere later. */
+export const STARTER = {
+  name: 'Hands-free workout',
+  items: [{ id: 'squat', view: 'anterior' }, { id: 'plank' }, { id: 'hip-flexor-stretch' }],
+};
+
+const BETWEEN_S = 40;       // to get from one exercise to the next
+const EXPLAIN_AFTER_MS = 7000; // lets the end-of-set message finish first
+const HAND_AFTER_MS = 3000, HAND_MS = 1200;
+const CUE_MS = 3000;
+const FACING = { anterior: 'Face the phone.', lateral: 'Turn side-on to the phone.' };
+
+/** Every set of every exercise, in order. items: [{ exercise, view? }] */
+export function stepsOf(items) {
+  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null }, item) => roundsOf(exercise.dose).map((round, i) => ({
+    ...round, item, exercise, view, first: i === 0, rest_s: i === 0 && item > 0 ? BETWEEN_S : round.rest_s,
+  })));
+}
+
+export const stepName = s => [`Set ${s.set} of ${s.exercise.dose.sets}`, s.side && `${s.side} side`].filter(Boolean).join(', ');
+
+/** How a set went, next to the one before it. */
+export function reportOf(step, result, before = null) {
+  const { reps: target, seconds } = step.exercise.dose, reps = result.reps ?? null;
+  return {
+    name: step.exercise.name, set: stepName(step),
+    did: target ? `${reps.length} of ${target} reps` : `${result.held} of ${seconds} seconds`,
+    worked: target ? reps.length > 0 : result.held > 0,
+    checked: step.exercise.coaching === 'coached' && !result.timedOnly,
+    reps: reps?.map(r => ({ ok: r.faults.length === 0, fixed: !!r.fixed })) ?? [],
+    faults: (step.exercise.tracking?.faults ?? []).filter(f => result.faults[f.id]).map(f => ({
+      name: f.name, cue: f.cue, count: result.faults[f.id], ...(before && { was: before.faults[f.id] ?? 0 }),
+    })),
+    better: before ? (step.exercise.tracking?.faults ?? []).filter(f => before.faults[f.id] && !result.faults[f.id]).map(f => f.name) : [],
+  };
+}
+
+/** A hand held above the head, while standing or kneeling. */
+function handIsUp(l) {
+  if (!l) return false;
+  const at = n => l[LM[n]], up = side => {
+    const wrist = at(`${side}_WRIST`), shoulder = at(`${side}_SHOULDER`), hip = at(`${side}_HIP`), torso = hip.y - shoulder.y;
+    return [wrist, shoulder, hip].every(p => p.visibility > 0.5) && torso > 0.08 && shoulder.y - wrist.y > torso * 0.6;
+  };
+  return up('LEFT') || up('RIGHT');
+}
+
+export function createWorkout(items, limits) {
+  const steps = stepsOf(items), done = [];
+  let index = 0, coach = null, rest = null, over = false;
+  let spoken = null, cue = null;
+  const guide = createGuide(text => { spoken = text; });
+
+  function finishSet() {
+    const step = steps[index], result = coach.finish();
+    const before = done.filter(d => d.step.item === step.item && d.step.side === step.side).at(-1)?.result;
+    done.push({ step, result, report: reportOf(step, result, before) });
+    coach = null; cue = null;
+    index++;
+  }
+
+  /** @returns {string} what to say as the rest begins */
+  function startRest(now) {
+    const next = steps[index], last = done.at(-1), changes = next.item !== last.step.item;
+    rest = { from: now, until: now + next.rest_s * 1000, next, changes, report: last.report, explained: !changes, counted: null, handSince: null };
+    if (changes) return `${last.step.exercise.name} done. Rest for ${next.rest_s} seconds. Next: ${next.exercise.name}.`;
+    if (next.side && next.side !== last.step.side && next.rest_s <= 8) return `Switch to your ${next.side} side.${next.view ? ' Turn around, so it is nearest the phone.' : ''}`;
+    const focus = next.exercise.tracking?.faults?.find(f => f.id === last.result.focus);
+    return `Set done. Rest for ${next.rest_s} seconds.${focus ? ` Next set: ${focus.cue}` : ''}`;
+  }
+
+  function whileResting(landmarks, now) {
+    const { next } = rest, left = Math.ceil((rest.until - now) / 1000);
+    let say = null, message = `Rest ${clock(Math.max(0, left))}`;
+    if (now - rest.from > HAND_AFTER_MS && handIsUp(landmarks)) {
+      rest.handSince ??= now;
+      message = 'Skipping the rest…';
+      if (now - rest.handSince >= HAND_MS) rest.until = now;
+    } else rest.handSince = null;
+    if (!rest.explained && now - rest.from > EXPLAIN_AFTER_MS) {
+      rest.explained = true;
+      say = [FACING[next.view], ...next.exercise.guide.steps].filter(Boolean).join(' ');
+    }
+    if (left <= 3 && left > 0 && left !== rest.counted) { rest.counted = left; say = `${left}`; }
+    if (now >= rest.until) { rest = null; return null; }
+    return { mode: 'rest', heading: `Next: ${rest.changes ? next.exercise.name : stepName(next)}`, message, progress: (now - rest.from) / (next.rest_s * 1000), look: 'good', cue: null, say, rest };
+  }
+
+  return {
+    get done() { return done; },
+    get step() { return steps[Math.min(index, steps.length - 1)]; },
+    /** What to say when the first set begins. */
+    get opening() {
+      const { exercise, view } = steps[0];
+      return items.length > 1 ? `First: ${exercise.name}. ${FACING[view] ?? ''}` : null;
+    },
+    skipRest(now) { if (rest) rest.until = now; },
+    /** Stop here, keeping what was done. */
+    end() {
+      if (over) return;
+      over = true;
+      if (coach) finishSet();
+    },
+    /**
+     * Once per camera frame.
+     * @returns {{ mode: 'work' | 'rest' | 'done', heading, message, progress, look: 'good' | 'wait' | 'fix', cue: {text, good}|null, say: string|null, rest?, retrack? }}
+     */
+    tick(landmarks, now, aspect) {
+      if (over) return { mode: 'done', say: null };
+      if (rest) {
+        const state = whileResting(landmarks, now);
+        if (state) return state;
+      }
+      const step = steps[index];
+      coach ??= createCoach(step.exercise, { view: step.view, side: step.side, limits });
+      const s = coach.update(landmarks, now, aspect);
+      spoken = s.say ?? null;
+      // The coach's own words come first; getting into position is repeated until it's right
+      if (!s.say) guide.update(s.ok ? null : s.message, now);
+      if (s.cue) cue = { text: s.cue, good: !!s.good, until: now + CUE_MS };
+      else if (cue && now > cue.until) cue = null;
+      const state = { mode: 'work', heading: items.length > 1 ? `${step.exercise.name}: ${stepName(step).toLowerCase()}` : stepName(step), message: s.message, progress: s.progress,
+        look: !s.ok ? 'wait' : cue && !cue.good ? 'fix' : 'good', cue, say: spoken, retrack: !!s.retrack };
+      if (s.phase !== 'done') return state;
+      finishSet();
+      if (index === steps.length) { over = true; return { ...state, mode: 'done' }; }
+      const said = startRest(now);
+      // Keep the last count or explanation, then move on
+      return { ...state, say: [s.say, said].filter(Boolean).map(w => (/[.!?]$/.test(w) ? w : `${w}.`)).join(' ') };
+    },
+  };
+}

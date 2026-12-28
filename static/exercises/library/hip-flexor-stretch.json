@@ -1,10 +1,10 @@
 {
   "format": 1,
   "id": "hip-flexor-stretch",
-  "version": 1,
+  "version": 2,
   "name": "Kneeling hip flexor stretch",
-  "summary": "Loosens the front of your hips, with a timer for each side",
-  "coaching": "guided",
+  "summary": "Loosens the front of your hips, with your position checked on each side",
+  "coaching": "coached",
   "review": { "status": "draft", "by": null },
   "planning": {
     "goals": ["mobility"],
@@ -37,11 +37,25 @@
       "Squeeze the buttock of the kneeling leg and tuck your hips under.",
       "Move your hips forward until you feel a gentle stretch at the front of the hip."
     ],
+    "camera": "Phone between floor and hip height, 2 to 3 m away. Kneel side-on, with the knee you are kneeling on nearest the phone.",
+    "views": ["lateral"],
     "safety": "It should feel like a stretch, not pain. Ease off if it pinches."
   },
   "dose": { "sets": 2, "seconds": 30, "each_side": true, "rest_s": 15 },
+  "tracking": {
+    "start_say": "Good. Ease your hips forward and hold.",
+    "position": [
+      { "measure": "knee_height", "max": 0.35, "say": "Kneel on your {side} knee" },
+      { "measure": "front_knee_height", "min": 0.35, "if_seen": true, "say": "Put your {other_side} foot flat in front of you" },
+      { "measure": "trunk_lean", "max": 45, "say": "Bring your chest up" }
+    ],
+    "faults": [
+      { "id": "chest-forward", "name": "Leaned forward", "cue": "Lift your chest.", "measure": "trunk_forward", "over": 18, "during": "hold" },
+      { "id": "leaning-back", "name": "Leaned back", "cue": "Don't lean back. Tuck your hips under.", "measure": "trunk_forward", "under": -12, "during": "hold" },
+      { "id": "hips-back", "name": "Hips stayed back", "cue": "Ease your hips forward, if it's comfortable.", "measure": "thigh_forward", "under": 12, "during": "hold" }
+    ]
+  },
   "prompts": [
-    { "at_s": 0, "say": "Kneel on your {side} knee and ease your hips forward." },
     { "at_s": 10, "say": "Squeeze your {side} buttock and keep breathing." },
     { "at_s": 25, "say": "Five more seconds." }
   ]

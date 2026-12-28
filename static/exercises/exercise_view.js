@@ -1,15 +1,16 @@
 /**
  * exercise_view.js
- * One exercise from start to finish: what it is, each set with its rests, and
- * how it went. What to do and what to look for all come from the exercise file.
+ * The screens for one exercise or a whole workout: what it is, the camera with
+ * its rests, and how it went. workout.js decides what happens when.
  */
-import { createCoach, roundsOf, clock } from './coach.js';
+import { createWorkout, stepName, STARTER } from './workout.js';
 import { listExercises, getExercise } from './library.js';
 import { movementScene, poseScene } from '../demos/scenes.js';
 import { playDemo } from '../demos/player.js';
 import { drawPose, getPoseModel, loadLandmarker } from '../pose/models.js';
+import { openCamera } from '../pose/camera.js';
 import { toSquare } from '../analysis/geometry.js';
-import { say, hush, primeVoice, createGuide } from '../voice.js';
+import { say, hush, primeVoice } from '../voice.js';
 import { icon } from '../icons.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -20,7 +21,7 @@ const LEVEL = {
 };
 const VIEW_NAME = { anterior: 'Face the camera', lateral: 'Side-on' };
 const LOOK = { good: 'rgba(16,185,129,.9)', wait: 'rgba(99,102,241,.85)', fix: 'rgba(250,204,21,.95)' };
-const CUE_MS = 3000;
+const RETRACK_EVERY_MS = 5000;
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function doseText({ sets, reps, seconds, each_side }) {
@@ -33,16 +34,22 @@ export async function mountExerciseList(root, open) {
   try { exercises = await listExercises(); } catch { return; }
   root.innerHTML = `
     <h2 class="section-title">Exercises (preview)</h2>
+    <button type="button" class="exercise-row is-workout" data-workout>
+      <span><strong>${escape(STARTER.name)}</strong><small>All ${exercises.length} in a row. Set the phone down once, and it talks you through</small></span>${icon('chevronRight', 16)}
+    </button>
     ${exercises.map((e, i) => `
       <button type="button" class="exercise-row" data-exercise="${i}">
         <span><strong>${escape(e.name)}</strong><small>${escape(e.summary)}</small></span>${icon('chevronRight', 16)}
       </button>`).join('')}`;
-  root.querySelectorAll('[data-exercise]').forEach(b => b.addEventListener('click', () => open(exercises[b.dataset.exercise])));
+  root.querySelectorAll('[data-exercise]').forEach(b => b.addEventListener('click', () => open({ name: exercises[b.dataset.exercise].name, items: [exercises[b.dataset.exercise]] })));
+  root.querySelector('[data-workout]').addEventListener('click', () => open({
+    name: STARTER.name, items: STARTER.items.map(i => ({ ...exercises.find(e => e.id === i.id), view: i.view })).filter(i => i.version),
+  }));
 }
 
 /** @param {{home: () => void, getLimits: () => Object}} app */
 export function createExerciseView(root, app) {
-  let stopRunning = null, visit = 0, facing = 'user';
+  let stopRunning = null, visit = 0, facing = 'user', ultraWide = false;
   const $ = s => root.querySelector(s);
 
   function close() {
@@ -51,34 +58,65 @@ export function createExerciseView(root, app) {
     stopRunning = null;
   }
 
-  async function open(entry) {
+  /** @param {{name: string, items: Array}} plan - items name exercises from the list, each with an optional view */
+  async function open(plan) {
     close();
     const mine = visit;
-    root.innerHTML = '<div class="guided"><p class="guided-lead" role="status">Getting the exercise…</p></div>';
+    root.innerHTML = '<div class="guided"><p class="guided-lead" role="status">Getting ready…</p></div>';
     try {
-      const exercise = await getExercise(entry);
-      if (mine === visit) showIntro(exercise);
+      const items = await Promise.all(plan.items.map(async i => ({ exercise: await getExercise(i), view: i.view })));
+      if (mine !== visit) return;
+      if (items.length === 1) showIntro(items[0].exercise); else showWorkout(plan.name, items);
     } catch (err) {
       if (mine !== visit) return;
-      root.innerHTML = `<div class="guided"><h1>${escape(entry.name)}</h1><p class="guided-lead" role="alert">${escape(err.message)}</p>
+      root.innerHTML = `<div class="guided"><h1>${escape(plan.name)}</h1><p class="guided-lead" role="alert">${escape(err.message)}</p>
         <div class="guided-actions"><button class="btn-primary" data-go="again">Try again</button><button class="guided-link" data-go="home">Home</button></div></div>`;
-      $('[data-go=again]').addEventListener('click', () => open(entry));
+      $('[data-go=again]').addEventListener('click', () => open(plan));
       $('[data-go=home]').addEventListener('click', app.home);
     }
   }
 
-  function demo(exercise, view) {
+  function showWorkout(name, items, note = '') {
+    const start = { name, items, back: message => showWorkout(name, items, message) };
+    root.innerHTML = `
+      <div class="guided">
+        <h1>${escape(name)}</h1>
+        <p class="guided-lead">Start it, set the phone down, and follow the voice. It moves on by itself, and shows how each set went while you rest.</p>
+        ${warning(note)}
+        <ul class="exercise-sets">${items.map(({ exercise: e }) => `<li><span>${escape(e.name)}</span><strong>${doseText(e.dose)}</strong></li>`).join('')}</ul>
+        <h2 class="section-title">Set up the phone</h2>
+        <ol class="exercise-steps">
+          <li>Stand it upright at about knee height, such as on a chair seat, with the screen facing you.</li>
+          <li>Go 2.5 to 3 m away. All of you should fit both standing up and lying down side-on.</li>
+          <li>Turn the volume up. To skip a rest, hold one hand above your head.</li>
+        </ol>
+        <p class="guided-note"><strong>Stop if anything hurts.</strong> ${escape(items.some(i => i.exercise.planning.equipment.includes('mat')) ? 'You need a mat or a soft floor.' : '')}</p>
+        <div class="guided-actions">
+          <button class="btn-primary" data-go="start">Start workout</button>
+          <button class="guided-link" data-go="home">Home</button>
+        </div>
+        ${draftNote(items)}
+      </div>`;
+    $('[data-go=start]').addEventListener('click', () => run(start));
+    $('[data-go=home]').addEventListener('click', app.home);
+    window.scrollTo(0, 0);
+  }
+  const warning = note => (note ? `<div class="guided-outcome is-warn" role="alert"><p>${escape(note)}</p></div>` : '');
+  const draftNote = items => (items.some(i => i.exercise.review.status === 'draft')
+    ? `<p class="guided-note">Draft: ${items.length > 1 ? 'these exercises have' : 'this exercise has'} not been checked by a physiotherapist or coach yet.</p>` : '');
+
+  function demo(el, exercise, view, side = null) {
     const { demo: d } = exercise.guide;
-    playDemo($('.movement-demo'), d.poses ? poseScene(d) : movementScene(d.scene, { view, nearSide: 'left', leadSide: 'left' }), `Animated demo of ${escape(exercise.name)}`);
+    playDemo(el, d.poses ? poseScene(d, side ?? 'right') : movementScene(d.scene, { view, nearSide: 'left', leadSide: 'left' }), `Animated demo of ${escape(exercise.name)}`);
   }
 
   function showIntro(exercise, view = exercise.guide.views?.[0] ?? null, note = '') {
-    const { guide, dose, review, coaching } = exercise;
+    const { guide, dose, coaching } = exercise;
     root.innerHTML = `
       <div class="guided">
         <h1>${escape(exercise.name)}</h1>
         <p class="guided-lead">${doseText(dose)}. ${LEVEL[coaching]}.</p>
-        ${note ? `<div class="guided-outcome is-warn" role="alert"><p>${escape(note)}</p></div>` : ''}
+        ${warning(note)}
         <div class="movement-demo"></div>
         ${guide.views?.length > 1 ? `<div class="toggle-group" role="group" aria-label="Camera view">${guide.views.map(v => `<button class="toggle-btn${v === view ? ' active' : ''}" aria-pressed="${v === view}" data-view="${v}">${VIEW_NAME[v]}</button>`).join('')}</div>` : ''}
         <ol class="exercise-steps">${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
@@ -88,102 +126,61 @@ export function createExerciseView(root, app) {
           <button class="btn-primary" data-go="start">Start</button>
           <button class="guided-link" data-go="home">Home</button>
         </div>
-        ${review.status === 'draft' ? '<p class="guided-note">Draft: this exercise has not been checked by a physiotherapist or coach yet.</p>' : ''}
+        ${draftNote([{ exercise }])}
       </div>`;
-    demo(exercise, view);
+    demo($('.movement-demo'), exercise, view);
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => showIntro(exercise, b.dataset.view)));
-    $('[data-go=start]').addEventListener('click', () => run(exercise, view));
+    $('[data-go=start]').addEventListener('click', () => run({ name: exercise.name, items: [{ exercise, view: view ?? undefined }], back: message => showIntro(exercise, view, message) }));
     $('[data-go=home]').addEventListener('click', app.home);
     window.scrollTo(0, 0);
   }
 
-  /** Works through every set, using `tick` once per camera frame or screen refresh. */
-  function createRunner(exercise, view, onEnd) {
-    const rounds = roundsOf(exercise.dose), results = [], limits = app.getLimits(), guide = createGuide();
-    let index = 0, coach = null, restUntil = null, counted = null, cueUntil = 0, fixing = false, skip = false, over = false;
-    const nameOf = r => [`Set ${r.set} of ${exercise.dose.sets}`, r.side && `${r.side} side`].filter(Boolean).join(', ');
-    const show = (step, message, progress) => {
-      $('.spine-step').textContent = step;
-      const el = $('.position-message');
-      if (el.textContent !== message) el.textContent = message;
-      $('.position-bar').style.width = `${Math.round(progress * 100)}%`;
-    };
-    const cue = (text, good = false) => { const el = $('.exercise-cue'); el.textContent = text; el.classList.toggle('is-good', good); };
-
-    function end() {
-      if (over) return;
-      over = true;
-      if (coach) results.push(coach.finish());
-      onEnd(results);
-    }
-    function next(now) {
-      const result = coach.finish(), focus = exercise.tracking?.faults?.find(f => f.id === result.focus);
-      results.push(result);
-      coach = null;
-      cue(''); fixing = false;
-      index++;
-      if (index === rounds.length) { over = true; onEnd(results); return; }
-      const { rest_s: rest, side } = rounds[index];
-      restUntil = now + rest * 1000;
-      counted = null;
-      say(side && rest <= 8 ? `Switch to your ${side} side.` : `Set done. Rest for ${rest} seconds.${focus ? ` Next set: ${focus.cue}` : ''}`);
-      if (focus) { cue(`Next set: ${focus.cue}`); cueUntil = now + rest * 1000; }
-    }
-
-    return {
-      end,
-      skipRest() { if (restUntil !== null) skip = true; },
-      /** @returns {'good' | 'wait' | 'fix'} how to draw the person */
-      tick(landmarks, now) {
-        if (over) return 'wait';
-        const round = rounds[index];
-        const left = restUntil === null || skip ? 0 : Math.ceil((restUntil - now) / 1000);
-        $('#ex-skip').hidden = left <= 0;
-        if (left > 0) {
-          show(`Next: ${nameOf(round)}`, `Rest ${clock(left)}`, 1 - left / round.rest_s);
-          if (left <= 3 && left !== counted) { counted = left; say(`${left}`); }
-          return 'good';
-        }
-        restUntil = null; skip = false;
-        coach ??= createCoach(exercise, { view, side: round.side, limits });
-        const s = coach.update(landmarks, now);
-        show(nameOf(round), s.message, s.progress);
-        if (s.cue) { cue(s.cue, s.good); cueUntil = now + CUE_MS; fixing = !s.good; } else if (now > cueUntil) { cue(''); fixing = false; }
-        if (s.say) say(s.say);
-        // The start message is said once; getting into position is repeated until it's right
-        else guide.update(s.ok ? null : s.message, now);
-        if (s.phase === 'done') next(now);
-        return !s.ok ? 'wait' : fixing ? 'fix' : 'good';
-      },
-    };
+  /** What to read from across the room while resting. */
+  function restHtml({ report: r, next, changes }) {
+    const change = f => (f.was === undefined ? '' : f.count < f.was ? `, down from ${f.was}` : f.count > f.was ? `, up from ${f.was}` : ', same as last set');
+    const times = f => (r.reps.length ? `${f.count} of ${plural(r.reps.length, 'rep')}` : plural(f.count, 'time'));
+    return `
+      <div class="rest-report">
+        <h3>${escape(r.name)}: ${r.set.toLowerCase()}</h3>
+        <p class="rest-did">${r.did}</p>
+        ${r.reps.length ? `<ol class="rest-reps" aria-label="Each rep">${r.reps.map((x, i) => `<li class="${x.ok ? 'is-ok' : 'is-off'}">${i + 1}<span>${icon(x.ok ? 'check' : 'warning', 14)}</span><span class="sr-only">${x.ok ? 'good form' : 'needs work'}</span></li>`).join('')}</ol>` : ''}
+        ${r.faults.slice(0, 2).map(f => `<p><strong>${escape(f.name)}</strong>: ${times(f)}${change(f)}</p>`).join('')}
+        ${r.better.slice(0, 1).map(n => `<p class="is-good">Fixed since last set: ${escape(n.toLowerCase())}</p>`).join('')}
+        ${r.worked && r.checked && !r.faults.length && !r.better.length ? '<p class="is-good">Good form all the way through</p>' : ''}
+        ${r.worked && !r.checked ? '<p>Timed only. Your position could not be checked.</p>' : ''}
+      </div>
+      <div class="rest-next">
+        <h3>Next: ${escape(changes ? next.exercise.name : stepName(next).toLowerCase())}</h3>
+        <div class="movement-demo"></div>
+      </div>`;
   }
 
-  const controls = extra => `
-    <div class="recording-controls">
-      ${extra}
-      <button class="btn-ghost" id="ex-skip" hidden><span>Skip rest</span></button>
-      <button class="btn-ghost" id="ex-finish"><span>Finish</span></button>
-    </div>`;
-  const panel = `
-    <p class="spine-step"></p>
-    <p class="position-message" role="status">Getting ready…</p>
-    <div class="position-progress-wrap"><div class="position-bar"></div></div>
-    <p class="exercise-cue" role="status"></p>`;
-
-  function run(exercise, view) {
+  /** One camera session for everything, so the phone can stay where it is. */
+  function run(plan) {
     close();
     primeVoice(); // must happen during the tap
-    const guided = exercise.coaching === 'guided';
-    root.innerHTML = guided
-      ? `<div class="guided"><h1>${escape(exercise.name)}</h1><div class="movement-demo"></div><div class="exercise-timer">${panel}</div>${controls('')}</div>`
-      : `<div class="body-scan"><div class="camera-wrap">
-          <video class="body-scan-media" autoplay muted playsinline></video><canvas class="body-scan-media"></canvas>
-          <div class="body-scan-guide">${panel}</div></div>
-          <p class="body-hint">${escape(exercise.guide.safety)}</p>
-          ${controls('<button class="btn-ghost" id="ex-flip"><span>Flip camera</span></button>')}</div>`;
+    const { items } = plan, needsCamera = items.some(i => i.exercise.coaching !== 'guided');
+    root.innerHTML = `
+      <div class="body-scan workout"><div class="camera-wrap">
+        <video class="body-scan-media" autoplay muted playsinline></video><canvas class="body-scan-media"></canvas>
+        <div class="workout-pip"><div class="movement-demo"></div></div>
+        <div class="workout-rest" hidden></div>
+        <div class="body-scan-guide">
+          <p class="spine-step"></p>
+          <p class="position-message" role="status">Getting ready…</p>
+          <div class="position-progress-wrap"><div class="position-bar"></div></div>
+          <p class="exercise-cue" role="status"></p>
+        </div></div>
+        <p class="body-hint">Stop if anything hurts.</p>
+        <div class="recording-controls">
+          ${needsCamera ? '<button class="btn-ghost" id="ex-flip"><span>Flip camera</span></button><button class="btn-ghost" id="ex-wide" hidden><span></span></button>' : ''}
+          <button class="btn-ghost" id="ex-skip" hidden><span>Skip rest</span></button>
+          <button class="btn-ghost" id="ex-finish"><span>Finish</span></button>
+        </div></div>`;
     window.scrollTo(0, 0);
 
-    let stopped = false, raf = 0, wakeLock = null, stream = null;
+    let stopped = false, raf = 0, wakeLock = null, stream = null, landmarker = null, retrackedAt = 0, shown = null, resting = null;
+    const workout = createWorkout(items, app.getLimits());
     const stop = stopRunning = () => {
       stopped = true;
       cancelAnimationFrame(raf);
@@ -191,39 +188,69 @@ export function createExerciseView(root, app) {
       wakeLock?.release().catch(() => {});
       hush();
     };
-    const runner = createRunner(exercise, view, results => {
+    const finish = () => {
+      if (stopped) return;
+      workout.end();
       stop();
       stopRunning = null;
       say('All done. Well done.');
-      showSummary(exercise, view, results);
-    });
-    $('#ex-finish').addEventListener('click', runner.end);
-    $('#ex-skip').addEventListener('click', runner.skipRest);
-    // Nobody touches the phone during a set, so stop it going to sleep. Not every browser can
-    navigator.wakeLock?.request('screen').then(lock => { if (stopped) lock.release(); else wakeLock = lock; }).catch(() => {});
+      showSummary(plan, workout.done);
+    };
+    $('#ex-finish').addEventListener('click', finish);
+    $('#ex-skip').addEventListener('click', () => workout.skipRest(performance.now()));
+    // Nobody touches the phone, so stop it going to sleep. Not every browser can
+    const keepAwake = () => navigator.wakeLock?.request('screen').then(lock => { if (stopped) lock.release(); else wakeLock = lock; }).catch(() => {});
+    keepAwake();
 
-    if (guided) {
-      demo(exercise, null);
-      const loop = () => { if (!stopped) { runner.tick(null, performance.now()); if (!stopped) raf = requestAnimationFrame(loop); } };
+    const setText = (selector, text) => { const el = $(selector); if (el.textContent !== text) el.textContent = text; };
+    /** @returns {string} how to draw the person */
+    function step(landmarks, now, aspect) {
+      const s = workout.tick(landmarks, now, aspect);
+      if (s.say && s.mode !== 'done') say(s.say);
+      if (s.mode === 'done') { finish(); return 'good'; }
+      setText('.spine-step', s.heading);
+      setText('.position-message', s.message);
+      setText('.exercise-cue', s.cue?.text ?? '');
+      $('.exercise-cue').classList.toggle('is-good', !!s.cue?.good);
+      $('.position-bar').style.width = `${Math.round(s.progress * 100)}%`;
+      if ((s.rest ?? null) !== resting) {
+        resting = s.rest ?? null;
+        const panel = $('.workout-rest');
+        panel.hidden = $('#ex-skip').hidden = !resting;
+        panel.innerHTML = resting ? restHtml(resting) : '';
+        if (resting) demo(panel.querySelector('.movement-demo'), resting.next.exercise, resting.next.view, resting.next.side);
+      }
+      const { exercise, view, side } = workout.step, key = `${exercise.id} ${side}`;
+      if (key !== shown) { shown = key; demo($('.workout-pip .movement-demo'), exercise, view, side); }
+      // Now and then body tracking settles on the wrong shape and stays there. Changing an option restarts it
+      if (s.retrack && landmarker && now - retrackedAt > RETRACK_EVERY_MS) { retrackedAt = now; landmarker.setOptions({ numPoses: 1 }).catch(() => {}); }
+      return s.look;
+    }
+    if (workout.opening) say(workout.opening);
+
+    if (!needsCamera) {
+      $('.workout').classList.add('no-camera');
+      const loop = () => { if (!stopped) { step(null, performance.now()); if (!stopped) raf = requestAnimationFrame(loop); } };
       raf = requestAnimationFrame(loop);
       return;
     }
-    $('#ex-flip').addEventListener('click', () => { facing = facing === 'user' ? 'environment' : 'user'; run(exercise, view); });
+    $('#ex-flip').addEventListener('click', () => { facing = facing === 'user' ? 'environment' : 'user'; run(plan); });
+    $('#ex-wide').addEventListener('click', () => { ultraWide = !ultraWide; run(plan); });
     film();
 
     async function film() {
       const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d');
-      const fail = message => { if (!stopped) { stop(); stopRunning = null; showIntro(exercise, view, message); } };
-      try {
-        const ask = v => navigator.mediaDevices.getUserMedia({ video: v, audio: false });
-        stream = await ask({ facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }).catch(() => ask(true));
-      } catch { fail('Could not open the camera. Check its permission and try again.'); return; }
+      const fail = message => { if (!stopped) { stop(); stopRunning = null; plan.back(message); } };
+      let hasUltraWide;
+      try { ({ stream, hasUltraWide } = await openCamera({ facing, ultraWide })); } catch { fail('Could not open the camera. Check its permission and try again.'); return; }
       // They may have left while the permission prompt was open
       if (stopped) { stream.getTracks().forEach(t => t.stop()); return; }
       video.srcObject = stream;
       video.style.transform = canvas.style.transform = facing === 'user' ? 'scaleX(-1)' : '';
-      $('.position-message').textContent = 'Loading body tracking…';
-      let landmarker, lastVideoTime = -1, logged = false;
+      $('#ex-wide').hidden = !hasUltraWide;
+      setText('#ex-wide span', ultraWide ? 'Normal lens' : 'Wide lens');
+      setText('.position-message', 'Loading body tracking…');
+      let lastVideoTime = -1, logged = false;
       try { landmarker = await loadLandmarker(getPoseModel()); } catch { fail('Body tracking could not load. Please try again.'); return; }
 
       const loop = () => {
@@ -233,7 +260,7 @@ export function createExerciseView(root, app) {
           const now = performance.now(), { videoWidth: w, videoHeight: h } = video;
           try {
             const landmarks = landmarker.detectForVideo(video, now).landmarks?.[0] ?? null;
-            const look = runner.tick(landmarks && toSquare(landmarks, w / h), now);
+            const look = step(landmarks && toSquare(landmarks, w / h), now, w / h);
             if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
             ctx.clearRect(0, 0, w, h);
             if (landmarks) drawPose(ctx, landmarks, w, h, LOOK[look]);
@@ -248,25 +275,25 @@ export function createExerciseView(root, app) {
     }
   }
 
-  function showSummary(exercise, view, results) {
-    const { reps: target, seconds } = exercise.dose, faults = exercise.tracking?.faults ?? [];
-    const sets = results.map((r, i) => {
-      const did = target ? `${r.reps.length} of ${plural(target, 'rep')}` : `${r.held} of ${seconds} seconds`;
-      return `<li><span>Set ${roundsOf(exercise.dose)[i].set}${r.side && exercise.dose.each_side ? `, ${r.side}` : ''}</span><strong>${did}</strong></li>`;
-    });
-    const totalReps = results.reduce((n, r) => n + (r.reps?.length ?? 0), 0);
-    const fixed = id => results.reduce((n, r) => n + (r.reps ?? []).filter(x => x.fixed === id).length, 0);
-    const seen = faults.map(f => ({ ...f, count: results.reduce((n, r) => n + (r.faults[f.id] ?? 0), 0) })).filter(f => f.count > 0 || (target && fixed(f.id) > 0));
-    const repsWith = f => [f.count > 0 && `On ${f.count} of ${plural(totalReps, 'rep')}`, fixed(f.id) > 0 && `${f.count > 0 ? 'corrected' : 'Corrected'} mid-rep on ${f.count > 0 ? `${fixed(f.id)} more` : plural(fixed(f.id), 'rep')}`].filter(Boolean).join(', ');
-    const worked = target ? totalReps > 0 : results.some(r => r.held > 0);
+  function showSummary(plan, done) {
+    const exerciseHtml = ({ exercise }, item) => {
+      const sets = done.filter(d => d.step.item === item), faults = exercise.tracking?.faults ?? [];
+      const totalReps = sets.reduce((n, s) => n + s.report.reps.length, 0), byReps = !!exercise.dose.reps;
+      const fixed = id => sets.reduce((n, s) => n + (s.result.reps ?? []).filter(r => r.fixed === id).length, 0);
+      const seen = faults.map(f => ({ ...f, count: sets.reduce((n, s) => n + (s.result.faults[f.id] ?? 0), 0) })).filter(f => f.count > 0 || fixed(f.id) > 0);
+      const often = f => (!byReps ? plural(f.count, 'time') : [f.count > 0 && `On ${f.count} of ${plural(totalReps, 'rep')}`, fixed(f.id) > 0 && `${f.count > 0 ? 'corrected' : 'Corrected'} mid-rep on ${f.count > 0 ? `${fixed(f.id)} more` : plural(fixed(f.id), 'rep')}`].filter(Boolean).join(', '));
+      const checked = sets.some(s => s.report.worked && s.report.checked);
+      return `
+        ${plan.items.length > 1 ? `<h2 class="section-title">${escape(exercise.name)}</h2>` : ''}
+        ${sets.length ? `<ul class="exercise-sets">${sets.map(s => `<li><span>${s.report.set}</span><strong>${s.report.did}</strong></li>`).join('')}</ul>` : '<p class="guided-lead">Not done this time.</p>'}
+        ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || '<p class="guided-lead">No form problems seen from this camera view.</p>' : ''}`;
+    };
+    const worked = done.some(d => d.report.worked);
     root.innerHTML = `
       <div class="guided">
         <h1>${worked ? 'Done' : 'Nothing recorded'}</h1>
-        <p class="guided-lead">${escape(exercise.name)}</p>
-        <ul class="exercise-sets">${sets.join('')}</ul>
-        ${exercise.coaching === 'coached' && worked ? `<h2 class="section-title">Your form</h2>
-          ${seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${target ? repsWith(f) : plural(f.count, 'time')}. ${escape(f.cue)}</p></div>`).join('')
-            || '<p class="guided-lead">None of the faults it looks for from this camera view.</p>'}` : ''}
+        <p class="guided-lead">${escape(plan.name)}</p>
+        ${plan.items.map(exerciseHtml).join('')}
         <div class="guided-actions">
           <button class="btn-primary" data-go="home">Home</button>
           <button class="guided-link" data-go="again">Do it again</button>
@@ -274,7 +301,7 @@ export function createExerciseView(root, app) {
         <p class="guided-note">Exercise results are not saved yet.</p>
       </div>`;
     $('[data-go=home]').addEventListener('click', app.home);
-    $('[data-go=again]').addEventListener('click', () => showIntro(exercise, view));
+    $('[data-go=again]').addEventListener('click', () => plan.back(''));
     window.scrollTo(0, 0);
   }
 

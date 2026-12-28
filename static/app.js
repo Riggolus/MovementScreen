@@ -4081,7 +4081,7 @@ document.getElementById('full-slot').addEventListener('click', e => { if (e.targ
 
 // ── Exercises ─────────────────────────────────────────────
 const exerciseView = createExerciseView(views.exercise, { home: () => showView('setup'), getLimits: getThresholds });
-mountExerciseList(document.getElementById('exercise-slot'), entry => { showView('exercise'); exerciseView.open(entry); });
+mountExerciseList(document.getElementById('exercise-slot'), plan => { showView('exercise'); exerciseView.open(plan); });
 
 // ── Boot ─────────────────────────────────────────────────
 initDisabledFindings();
