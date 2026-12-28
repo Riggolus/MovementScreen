@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "leg-swing",
+  "version": 1,
+  "name": "Leg swings",
+  "summary": "Loosens your hips and hamstrings before leg work",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "warm-up",
+    "pattern": "mobility",
+    "goals": ["mobility"],
+    "equipment": [],
+    "muscles": ["hip flexors", "hamstrings"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Hip"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 2.4,
+      "poses": [
+        {
+          "head": [2.2, -160.5],
+          "trunk": [[0, -90.5], [1.7, -140.5]],
+          "nearArm": [[1.7, -140.5], [3.8, -111.5], [9.8, -87.3]],
+          "farArm": [[1.7, -140.5], [24.7, -122.8], [49.7, -122.5]],
+          "nearLeg": [[0, -90.5], [-20.2, -52.5], [-44.9, -18.6], [-30.9, -13.6]],
+          "farLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]]
+        },
+        {
+          "head": [2.2, -160.5],
+          "trunk": [[0, -90.5], [1.7, -140.5]],
+          "nearArm": [[1.7, -140.5], [3.8, -111.5], [9.8, -87.3]],
+          "farArm": [[1.7, -140.5], [24.7, -122.8], [49.7, -122.5]],
+          "nearLeg": [[0, -90.5], [32.0, -61.7], [59.0, -29.6], [73.0, -24.6]],
+          "farLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]]
+        }
+      ]
+    },
+    "steps": ["Stand tall and hold a wall or chair.", "Swing your {side} leg forward and back, without leaning."],
+    "safety": "Keep the swings small to start with."
+  },
+  "dose": { "sets": 1, "seconds": 20, "each_side": true, "rest_s": 20 },
+  "prompts": [{"at_s": 0, "say": "Small, easy swings."}, {"at_s": 10, "say": "A little higher, if it feels good."}]
+}

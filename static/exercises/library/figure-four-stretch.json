@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "figure-four-stretch",
+  "version": 1,
+  "name": "Seated glute stretch",
+  "summary": "Loosens your glutes and the outside of your hips",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "cool-down",
+    "pattern": "stretch",
+    "goals": ["mobility"],
+    "equipment": ["chair"],
+    "muscles": ["glutes", "hips"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Hip", "Knee"],
+    "helps": ["Reduced Squat Depth"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 6,
+      "poses": [
+        {
+          "head": [-5.5, -116.9],
+          "trunk": [[-10, -47], [-6.5, -96.9]],
+          "nearArm": [[-6.5, -96.9], [1.7, -69.1], [20, -52]],
+          "farArm": [[-6.5, -96.9], [1.7, -69.1], [20, -52]],
+          "nearLeg": [[-10, -47], [22, -40], [36, -56], [46, -50]],
+          "farLeg": [[-10, -47], [33, -48], [33, -6], [48, -1]]
+        },
+        {
+          "head": [26.0, -106.8],
+          "trunk": [[-10, -47], [18.0, -88.5]],
+          "nearArm": [[18.0, -88.5], [-0.6, -66.2], [20, -52]],
+          "farArm": [[18.0, -88.5], [-0.6, -66.2], [20, -52]],
+          "nearLeg": [[-10, -47], [22, -40], [36, -56], [46, -50]],
+          "farLeg": [[-10, -47], [33, -48], [33, -6], [48, -1]]
+        }
+      ]
+    },
+    "steps": ["Sit tall on a chair.", "Rest your {side} ankle on your other knee.", "Lean forward with your back flat until your hip stretches."],
+    "safety": "Stop if your knee hurts."
+  },
+  "dose": { "sets": 1, "seconds": 30, "each_side": true, "rest_s": 20 },
+  "prompts": [{"at_s": 0, "say": "Ease into it, and keep breathing."}, {"at_s": 15, "say": "Relax into the stretch."}, {"at_s": 25, "say": "Five more seconds."}]
+}

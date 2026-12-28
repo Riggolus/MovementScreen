@@ -1,18 +1,19 @@
 {
   "format": 1,
   "id": "push-up",
-  "version": 2,
+  "version": 3,
   "name": "Push-up",
   "summary": "Chest, shoulders and arms, with your body line checked",
   "coaching": "coached",
   "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "main",
+    "pattern": "push",
     "goals": ["strength", "core"],
     "equipment": ["mat"],
     "muscles": ["chest", "shoulders", "triceps"],
     "level": 2,
-    "easier": ["plank"],
+    "easier": ["knee-push-up", "plank"],
     "harder": [],
     "avoid_with_pain": ["Shoulder", "Lower back"],
     "helps": []

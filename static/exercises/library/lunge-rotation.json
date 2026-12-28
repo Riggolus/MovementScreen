@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "lunge-rotation",
+  "version": 1,
+  "name": "Lunge with rotation",
+  "summary": "Opens your hips and upper back in one movement",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "warm-up",
+    "pattern": "mobility",
+    "goals": ["mobility"],
+    "equipment": ["mat"],
+    "muscles": ["hip flexors", "upper back", "hamstrings"],
+    "level": 2,
+    "easier": ["thread-rotation"],
+    "harder": [],
+    "avoid_with_pain": ["Knee", "Hip", "Shoulder"],
+    "helps": ["Shoulder Reach Limited"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 6,
+      "poses": [
+        {
+          "head": [46.2, -79.4],
+          "trunk": [[-10, -40], [34.1, -63.5]],
+          "nearArm": [[34.1, -63.5], [40.7, -35.2], [50.4, -12.2]],
+          "farArm": [[34.1, -63.5], [37.8, -34.7], [45.2, -10.8]],
+          "nearLeg": [[-10, -40], [32.2, -48.0], [32, -6], [47, -1]],
+          "farLeg": [[-10, -40], [-46.2, -16.7], [-88, -13], [-80, -1]]
+        },
+        {
+          "head": [46.2, -79.4],
+          "trunk": [[-10, -40], [34.1, -63.5]],
+          "nearArm": [[34.1, -63.5], [36.7, -92.4], [30.1, -116.5]],
+          "farArm": [[34.1, -63.5], [37.8, -34.7], [45.2, -10.8]],
+          "nearLeg": [[-10, -40], [32.2, -48.0], [32, -6], [47, -1]],
+          "farLeg": [[-10, -40], [-46.2, -16.7], [-88, -13], [-80, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Take a long step forward with your {side} foot, and put both hands on the floor inside it.",
+      "Reach your {side} arm up to the ceiling and follow it with your eyes.",
+      "Put the hand back down, and repeat."
+    ],
+    "safety": "Lower your back knee to the floor if you need to."
+  },
+  "dose": { "sets": 1, "seconds": 30, "each_side": true, "rest_s": 20 },
+  "prompts": [{"at_s": 0, "say": "Reach up slowly, then hand back down."}, {"at_s": 15, "say": "Turn a little further each time."}]
+}

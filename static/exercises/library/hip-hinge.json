@@ -1,19 +1,20 @@
 {
   "format": 1,
   "id": "hip-hinge",
-  "version": 2,
+  "version": 3,
   "name": "Hip hinge",
   "summary": "Practises bending at the hips before squats and rows",
   "coaching": "coached",
   "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "warm-up",
+    "pattern": "hinge",
     "goals": ["mobility"],
     "equipment": [],
     "muscles": ["hamstrings", "glutes"],
     "level": 1,
     "easier": [],
-    "harder": ["single-arm-row"],
+    "harder": ["single-arm-row", "romanian-deadlift", "single-leg-deadlift"],
     "avoid_with_pain": ["Lower back"],
     "helps": []
   },

@@ -29,6 +29,10 @@ const VIEW_NAME = { anterior: 'Face the camera', lateral: 'Side-on' };
 const LOOK = { good: 'rgba(16,185,129,.9)', wait: 'rgba(99,102,241,.85)', fix: 'rgba(250,204,21,.95)' };
 const RETRACK_EVERY_MS = 5000;
 const PHASES = [['warm-up', 'Warm-up'], ['main', 'Strength and core'], ['cool-down', 'Cool-down']];
+const GROUPS = [
+  ['Warm-up and mobility', ['mobility']], ['Legs', ['squat', 'single-leg', 'hinge', 'accessory']], ['Push and pull', ['push', 'pull']],
+  ['Core', ['core']], ['Power', ['power']], ['Stretches', ['stretch']],
+];
 const LIST_KEY = 'ms_exercise_list';
 const isListOpen = () => { try { return localStorage.getItem(LIST_KEY) === 'open'; } catch { return false; } };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -48,9 +52,9 @@ export async function mountExerciseList(root, open) {
     </button>
     <details class="exercise-list"${isListOpen() ? ' open' : ''}>
       <summary>One exercise at a time (${exercises.length})</summary>
-      ${PHASES.map(([phase, title]) => `
+      ${GROUPS.map(([title, patterns]) => `
         <h3>${title}</h3>
-        ${exercises.map((e, i) => (e.phase !== phase ? '' : `
+        ${exercises.map((e, i) => (!patterns.includes(e.pattern) ? '' : `
           <button type="button" class="exercise-row" data-exercise="${i}">
             <span><strong>${escape(e.name)}</strong><small>${escape(e.summary)}</small></span>${icon('chevronRight', 16)}
           </button>`)).join('')}`).join('')}

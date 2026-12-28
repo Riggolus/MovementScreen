@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "romanian-deadlift",
+  "version": 1,
+  "name": "Romanian deadlift",
+  "summary": "A loaded hip hinge for your hamstrings and glutes",
+  "coaching": "coached",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "hinge",
+    "goals": ["strength"],
+    "equipment": [["dumbbell", "kettlebell", "barbell"]],
+    "muscles": ["hamstrings", "glutes", "back"],
+    "level": 2,
+    "easier": ["hip-hinge"],
+    "harder": ["single-leg-deadlift", "kettlebell-swing"],
+    "avoid_with_pain": ["Lower back"],
+    "helps": ["Shallow Hip Hinge", "Excessive Forward Trunk Lean"]
+  },
+  "guide": {
+    "demo": { "scene": "hinge" },
+    "steps": [
+      "Hold the weight in front of your thighs, with your feet hip-width apart.",
+      "Push your hips back and slide the weight down your legs, with your back flat.",
+      "Stop when you feel your hamstrings, then squeeze your glutes to stand up."
+    ],
+    "camera": "Phone between knee and hip height, about 2.5 m away. Let your arms hang in front, clear of your back.",
+    "views": ["lateral"],
+    "safety": "Start light. Stop if your back rounds or hurts."
+  },
+  "dose": { "sets": 2, "reps": 8, "rest_s": 60 },
+  "tracking": {
+    "start_say": "Go. Push your hips back.",
+    "position": [{"measure": "trunk_lean", "max": 20, "say": "Stand up tall"}, {"measure": "knee_bend", "max": 35, "say": "Straighten your legs a little"}],
+    "reps": { "lateral": {"measure": "trunk_lean", "tried_at": 28, "up_at": 32, "down_at": 42} },
+    "missed_say": "Not far enough to count. Push your hips further back.",
+    "faults": [
+      {
+        "id": "squatting",
+        "name": "Knees bent too much",
+        "cue": "Push your hips back instead of bending your knees.",
+        "now": "Hips back",
+        "measure": "knee_bend",
+        "over": 50,
+        "during": "bottom"
+      },
+      {
+        "id": "shallow",
+        "name": "Stopped early",
+        "cue": "Hinge a little further, if it's comfortable.",
+        "measure": "trunk_lean",
+        "under": 50,
+        "during": "peak"
+      }
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "id": "ankle-rock",
+  "version": 1,
+  "name": "Ankle rock",
+  "summary": "Helps your ankles bend, for deeper squats with your heels down",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "warm-up",
+    "pattern": "mobility",
+    "goals": ["mobility"],
+    "equipment": ["mat"],
+    "muscles": ["calves", "ankles"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Foot or ankle", "Knee"],
+    "helps": ["Restricted Dorsiflexion", "Heel Rise", "Reduced Squat Depth"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 4,
+      "poses": [
+        {
+          "head": [-0.2, -116.8],
+          "trunk": [[-4.5, -47.0], [-1.0, -96.9]],
+          "nearArm": [[-1.0, -96.9], [3.9, -68.3], [25.0, -54.9]],
+          "farArm": [[-1.0, -96.9], [3.9, -68.3], [25.0, -54.9]],
+          "nearLeg": [[-4.5, -47.0], [38.5, -46.1], [26, -6], [41, -1]],
+          "farLeg": [[-4.5, -47.0], [-6, -4], [-48, -5], [-60, -1]]
+        },
+        {
+          "head": [14.4, -113.7],
+          "trunk": [[10.1, -43.9], [13.6, -93.7]],
+          "nearArm": [[13.6, -93.7], [18.5, -65.2], [39.6, -51.7]],
+          "farArm": [[13.6, -93.7], [18.5, -65.2], [39.6, -51.7]],
+          "nearLeg": [[10.1, -43.9], [52.8, -38.4], [26, -6], [41, -1]],
+          "farLeg": [[10.1, -43.9], [-6, -4], [-48, -5], [-60, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Kneel on one knee, with your {side} foot flat in front. Use a mat or cushion.",
+      "Move your {side} knee forward over your toes, keeping that heel down.",
+      "Come back, and repeat slowly."
+    ],
+    "safety": "Stop if you feel a pinch at the front of the ankle."
+  },
+  "dose": { "sets": 1, "seconds": 30, "each_side": true, "rest_s": 20 },
+  "prompts": [
+    { "at_s": 0, "say": "Knee forward, heel down, and back." },
+    { "at_s": 15, "say": "A little further each time." },
+    { "at_s": 25, "say": "Five more seconds." }
+  ]
+}

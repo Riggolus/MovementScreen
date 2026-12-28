@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "id": "side-lunge",
+  "version": 1,
+  "name": "Side to side lunge",
+  "summary": "Strength and hip movement from side to side",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "single-leg",
+    "goals": ["strength", "mobility"],
+    "equipment": [],
+    "muscles": ["adductors", "glutes", "quads"],
+    "level": 2,
+    "easier": ["squat"],
+    "harder": [],
+    "avoid_with_pain": ["Knee", "Hip"],
+    "helps": ["Reduced Squat Depth"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 6,
+      "poses": [
+        {
+          "head": [0.0, -149.0],
+          "trunk": [[0, -80], [0.0, -130.0]],
+          "nearArm": [[-3.0, -107.0], [14.0, -125.4], [-15.0, -127.0], [0.0, -130.0], [0.0, -130.0], [15.0, -127.0], [-14.0, -125.4], [3.0, -107.0]],
+          "farArm": [],
+          "nearLeg": [[-51, -1], [-44, -6], [-37.1, -47.4], [-9, -80], [0, -80], [0, -80], [9, -80], [37.1, -47.4], [44, -6], [51, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [33.0, -128.5],
+          "trunk": [[26, -60], [33.0, -109.5]],
+          "nearArm": [[30.0, -86.5], [46.9, -104.9], [18.0, -106.5], [33.0, -109.5], [33.0, -109.5], [48.0, -106.5], [19.0, -104.9], [36.0, -86.5]],
+          "farArm": [],
+          "nearLeg": [[-51, -1], [-44, -6], [-21.9, -41.7], [17, -60], [26, -60], [26, -60], [35, -60], [71.7, -37.6], [44, -6], [51, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [0.0, -149.0],
+          "trunk": [[0, -80], [0.0, -130.0]],
+          "nearArm": [[-3.0, -107.0], [14.0, -125.4], [-15.0, -127.0], [0.0, -130.0], [0.0, -130.0], [15.0, -127.0], [-14.0, -125.4], [3.0, -107.0]],
+          "farArm": [],
+          "nearLeg": [[-51, -1], [-44, -6], [-37.1, -47.4], [-9, -80], [0, -80], [0, -80], [9, -80], [37.1, -47.4], [44, -6], [51, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [-33.0, -128.5],
+          "trunk": [[-26, -60], [-33.0, -109.5]],
+          "nearArm": [[-36.0, -86.5], [-19.0, -104.9], [-48.0, -106.5], [-33.0, -109.5], [-33.0, -109.5], [-18.0, -106.5], [-46.9, -104.9], [-30.0, -86.5]],
+          "farArm": [],
+          "nearLeg": [[-51, -1], [-44, -6], [-71.7, -37.6], [-35, -60], [-26, -60], [-26, -60], [-17, -60], [21.9, -41.7], [44, -6], [51, -1]],
+          "farLeg": []
+        }
+      ]
+    },
+    "steps": [
+      "Stand with your feet wide apart.",
+      "Bend one knee and sit towards that side, keeping the other leg straight.",
+      "Push back to the middle, then go the other way."
+    ],
+    "safety": "Only go as low as you can with both feet flat."
+  },
+  "dose": { "sets": 2, "seconds": 30, "rest_s": 45 },
+  "prompts": [{"at_s": 0, "say": "Sit to one side, then the other."}, {"at_s": 15, "say": "Keep your chest up."}, {"at_s": 25, "say": "Five more seconds."}]
+}

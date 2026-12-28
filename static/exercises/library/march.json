@@ -1,20 +1,21 @@
 {
   "format": 1,
   "id": "march",
-  "version": 2,
+  "version": 3,
   "name": "March on the spot",
   "summary": "Warms you up and gets your heart going",
   "coaching": "guided",
   "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "warm-up",
+    "pattern": "mobility",
     "goals": ["mobility", "endurance"],
     "equipment": [],
     "muscles": ["hip flexors", "calves"],
     "level": 1,
     "easier": [],
     "harder": [],
-    "avoid_with_pain": [],
+    "avoid_with_pain": ["Foot or ankle", "Hip"],
     "helps": []
   },
   "guide": {

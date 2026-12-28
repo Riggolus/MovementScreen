@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "kettlebell-swing",
+  "version": 1,
+  "name": "Kettlebell swing",
+  "summary": "Fast, strong hips",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "power",
+    "goals": ["power", "endurance"],
+    "equipment": ["kettlebell"],
+    "muscles": ["glutes", "hamstrings", "back"],
+    "level": 3,
+    "easier": ["romanian-deadlift"],
+    "harder": [],
+    "avoid_with_pain": ["Foot or ankle", "Knee", "Lower back", "Hip", "Shoulder", "Upper back or neck"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 1.8,
+      "poses": [
+        {
+          "head": [36.4, -115.7],
+          "trunk": [[-22, -80], [23.7, -100.3]],
+          "nearArm": [[23.7, -100.3], [-2.0, -86.8], [-16.3, -66.3]],
+          "farArm": [[23.7, -100.3], [-2.0, -86.8], [-16.3, -66.3]],
+          "nearLeg": [[-22, -80], [6.2, -47.5], [0, -6], [15, -1]],
+          "farLeg": [[-22, -80], [6.2, -47.5], [0, -6], [15, -1]]
+        },
+        {
+          "head": [0.0, -160.5],
+          "trunk": [[0, -90.5], [0.0, -140.5]],
+          "nearArm": [[0.0, -140.5], [28.8, -137.5], [53.8, -135.7]],
+          "farArm": [[0.0, -140.5], [28.8, -137.5], [53.8, -135.7]],
+          "nearLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]],
+          "farLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Stand with your feet wider than your hips and the kettlebell in front of you.",
+      "Hinge and swing it back between your legs, with your back flat.",
+      "Snap your hips forward and let it float up to chest height."
+    ],
+    "safety": "Learn the hinge and the Romanian deadlift first. Leave clear space in front of you."
+  },
+  "dose": { "sets": 2, "seconds": 20, "rest_s": 90 },
+  "prompts": [{"at_s": 0, "say": "Hips back, then snap."}, {"at_s": 10, "say": "Flat back. Let your hips do the work."}]
+}

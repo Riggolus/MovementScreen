@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "id": "band-walk",
+  "version": 1,
+  "name": "Sideways band walk",
+  "summary": "Works the hip muscles that keep your knees in line",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "accessory",
+    "goals": ["strength"],
+    "equipment": ["band"],
+    "muscles": ["glutes", "hips"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Hip", "Knee"],
+    "helps": ["Knee Valgus", "Hip Lateral Shift"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 4,
+      "poses": [
+        {
+          "head": [-12.0, -145.0],
+          "trunk": [[-12, -76], [-12.0, -126.0]],
+          "nearArm": [[-17.0, -99.0], [1.2, -116.2], [-27.0, -123.0], [-12.0, -126.0], [-12.0, -126.0], [3.0, -123.0], [-25.2, -116.2], [-7.0, -99.0]],
+          "farArm": [],
+          "nearLeg": [[-32, -1], [-25, -6], [-47.0, -41.8], [-21, -76], [-12, -76], [-12, -76], [-3, -76], [23.0, -41.8], [1, -6], [8, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [0.0, -145.0],
+          "trunk": [[0, -76], [0.0, -126.0]],
+          "nearArm": [[-5.0, -99.0], [13.2, -116.2], [-15.0, -123.0], [0.0, -126.0], [0.0, -126.0], [15.0, -123.0], [-13.2, -116.2], [5.0, -99.0]],
+          "farArm": [],
+          "nearLeg": [[-32, -1], [-25, -6], [-39.3, -45.5], [-9, -76], [0, -76], [0, -76], [9, -76], [39.3, -45.5], [25, -6], [32, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [12.0, -145.0],
+          "trunk": [[12, -76], [12.0, -126.0]],
+          "nearArm": [[7.0, -99.0], [25.2, -116.2], [-3.0, -123.0], [12.0, -126.0], [12.0, -126.0], [27.0, -123.0], [-1.2, -116.2], [17.0, -99.0]],
+          "farArm": [],
+          "nearLeg": [[-8, -1], [-1, -6], [-23.0, -41.8], [3, -76], [12, -76], [12, -76], [21, -76], [47.0, -41.8], [25, -6], [32, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [0.0, -145.0],
+          "trunk": [[0, -76], [0.0, -126.0]],
+          "nearArm": [[-5.0, -99.0], [13.2, -116.2], [-15.0, -123.0], [0.0, -126.0], [0.0, -126.0], [15.0, -123.0], [-13.2, -116.2], [5.0, -99.0]],
+          "farArm": [],
+          "nearLeg": [[-32, -1], [-25, -6], [-39.3, -45.5], [-9, -76], [0, -76], [0, -76], [9, -76], [39.3, -45.5], [25, -6], [32, -1]],
+          "farLeg": []
+        }
+      ]
+    },
+    "steps": [
+      "Put a loop band just above your knees and bend your knees slightly.",
+      "Step sideways, keeping your knees over your toes.",
+      "Take three steps one way, then three back."
+    ],
+    "safety": "Keep the band tight, and your knees from falling inward."
+  },
+  "dose": { "sets": 2, "seconds": 30, "rest_s": 30 },
+  "prompts": [
+    { "at_s": 0, "say": "Step out, and follow slowly." },
+    { "at_s": 15, "say": "Push your knees out against the band." },
+    { "at_s": 25, "say": "Five more seconds." }
+  ]
+}

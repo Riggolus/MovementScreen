@@ -1,20 +1,21 @@
 {
   "format": 1,
   "id": "side-plank",
-  "version": 2,
+  "version": 3,
   "name": "Side plank",
   "summary": "Side core strength, compared between sides",
   "coaching": "coached",
   "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "main",
+    "pattern": "core",
     "goals": ["core", "endurance"],
     "equipment": ["mat"],
     "muscles": ["obliques", "hips"],
     "level": 2,
     "easier": ["plank"],
     "harder": [],
-    "avoid_with_pain": ["Shoulder"],
+    "avoid_with_pain": ["Shoulder", "Lower back"],
     "helps": []
   },
   "guide": {

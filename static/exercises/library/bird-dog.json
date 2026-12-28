@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "id": "bird-dog",
+  "version": 1,
+  "name": "Bird dog",
+  "summary": "Teaches your trunk to stay still while your arms and legs move",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "core",
+    "goals": ["core", "balance"],
+    "equipment": ["mat"],
+    "muscles": ["back", "glutes", "abdominals"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Lower back", "Shoulder"],
+    "helps": ["Hips Low in Plank", "Back Rounding in Hinge"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 8,
+      "poses": [
+        {
+          "head": [68.5, -59.1],
+          "trunk": [[0, -47], [49.7, -52.2]],
+          "nearArm": [[49.7, -52.2], [41.4, -24.5], [50, -1]],
+          "farArm": [[49.7, -52.2], [41.4, -24.5], [50, -1]],
+          "nearLeg": [[0, -47], [0, -4], [-42, -5], [-54, -1]],
+          "farLeg": [[0, -47], [0, -4], [-42, -5], [-54, -1]]
+        },
+        {
+          "head": [68.5, -59.1],
+          "trunk": [[0, -47], [49.7, -52.2]],
+          "nearArm": [[49.7, -52.2], [78.6, -55.3], [103.4, -57.9]],
+          "farArm": [[49.7, -52.2], [41.4, -24.5], [50, -1]],
+          "nearLeg": [[0, -47], [0, -4], [-42, -5], [-54, -1]],
+          "farLeg": [[0, -47], [-43, -50], [-85, -50], [-99, -46]]
+        },
+        {
+          "head": [68.5, -59.1],
+          "trunk": [[0, -47], [49.7, -52.2]],
+          "nearArm": [[49.7, -52.2], [41.4, -24.5], [50, -1]],
+          "farArm": [[49.7, -52.2], [41.4, -24.5], [50, -1]],
+          "nearLeg": [[0, -47], [0, -4], [-42, -5], [-54, -1]],
+          "farLeg": [[0, -47], [0, -4], [-42, -5], [-54, -1]]
+        },
+        {
+          "head": [68.5, -59.1],
+          "trunk": [[0, -47], [49.7, -52.2]],
+          "nearArm": [[49.7, -52.2], [41.4, -24.5], [50, -1]],
+          "farArm": [[49.7, -52.2], [78.6, -55.3], [103.4, -57.9]],
+          "nearLeg": [[0, -47], [-43, -50], [-85, -50], [-99, -46]],
+          "farLeg": [[0, -47], [0, -4], [-42, -5], [-54, -1]]
+        }
+      ]
+    },
+    "steps": ["Get onto your hands and knees.", "Reach one arm forward and the opposite leg back, level with your body.", "Pause, lower them, then swap."],
+    "safety": "Keep your hips level. Lift lower if your back arches."
+  },
+  "dose": { "sets": 2, "seconds": 40, "rest_s": 30 },
+  "prompts": [{"at_s": 0, "say": "Opposite arm and leg. Reach long."}, {"at_s": 20, "say": "Keep your hips level."}, {"at_s": 35, "say": "Five more seconds."}]
+}

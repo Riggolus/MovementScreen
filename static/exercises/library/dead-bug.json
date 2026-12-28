@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "id": "dead-bug",
+  "version": 1,
+  "name": "Dead bug",
+  "summary": "Core control that is gentler on your shoulders than a plank",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "core",
+    "goals": ["core"],
+    "equipment": ["mat"],
+    "muscles": ["abdominals", "hip flexors"],
+    "level": 1,
+    "easier": [],
+    "harder": ["plank"],
+    "avoid_with_pain": ["Lower back", "Hip"],
+    "helps": ["Short Plank Hold", "Hips Low in Plank", "Back Arching Overhead"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 8,
+      "poses": [
+        {
+          "head": [-70, -10],
+          "trunk": [[0, -9], [-50, -9]],
+          "nearArm": [[-50, -9], [-50.0, -38.0], [-50.0, -63.0]],
+          "farArm": [[-50, -9], [-50.0, -38.0], [-50.0, -63.0]],
+          "nearLeg": [[0, -9], [3.0, -51.9], [45.0, -53.4], [52.5, -66.4]],
+          "farLeg": [[0, -9], [3.0, -51.9], [45.0, -53.4], [52.5, -66.4]]
+        },
+        {
+          "head": [-70, -10],
+          "trunk": [[0, -9], [-50, -9]],
+          "nearArm": [[-50, -9], [-50.0, -38.0], [-50.0, -63.0]],
+          "farArm": [[-50, -9], [-78.0, -16.5], [-102.9, -19.1]],
+          "nearLeg": [[0, -9], [41.3, -20.9], [83.3, -22.3], [90.8, -35.3]],
+          "farLeg": [[0, -9], [3.0, -51.9], [45.0, -53.4], [52.5, -66.4]]
+        },
+        {
+          "head": [-70, -10],
+          "trunk": [[0, -9], [-50, -9]],
+          "nearArm": [[-50, -9], [-50.0, -38.0], [-50.0, -63.0]],
+          "farArm": [[-50, -9], [-50.0, -38.0], [-50.0, -63.0]],
+          "nearLeg": [[0, -9], [3.0, -51.9], [45.0, -53.4], [52.5, -66.4]],
+          "farLeg": [[0, -9], [3.0, -51.9], [45.0, -53.4], [52.5, -66.4]]
+        },
+        {
+          "head": [-70, -10],
+          "trunk": [[0, -9], [-50, -9]],
+          "nearArm": [[-50, -9], [-78.0, -16.5], [-102.9, -19.1]],
+          "farArm": [[-50, -9], [-50.0, -38.0], [-50.0, -63.0]],
+          "nearLeg": [[0, -9], [3.0, -51.9], [45.0, -53.4], [52.5, -66.4]],
+          "farLeg": [[0, -9], [41.3, -20.9], [83.3, -22.3], [90.8, -35.3]]
+        }
+      ]
+    },
+    "steps": [
+      "Lie on your back with your arms up, and your hips and knees bent at right angles.",
+      "Press your lower back gently into the floor.",
+      "Lower one arm and the opposite leg, bring them back, then swap."
+    ],
+    "safety": "Only go as low as you can without your back lifting."
+  },
+  "dose": { "sets": 2, "seconds": 30, "rest_s": 30 },
+  "prompts": [{"at_s": 0, "say": "Opposite arm and leg. Slowly."}, {"at_s": 15, "say": "Keep your lower back down."}, {"at_s": 25, "say": "Five more seconds."}]
+}

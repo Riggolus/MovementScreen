@@ -1,18 +1,19 @@
 {
   "format": 1,
   "id": "plank",
-  "version": 5,
+  "version": 6,
   "name": "Forearm plank",
   "summary": "Core endurance, with your hips and back checked as you hold",
   "coaching": "coached",
   "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "main",
+    "pattern": "core",
     "goals": ["core", "endurance"],
     "equipment": ["mat"],
     "muscles": ["abdominals", "shoulders", "glutes"],
     "level": 1,
-    "easier": [],
+    "easier": ["dead-bug"],
     "harder": ["push-up", "side-plank"],
     "avoid_with_pain": ["Lower back", "Shoulder"],
     "helps": ["Short Plank Hold"]
@@ -41,8 +42,24 @@
     "faults": [
       { "id": "hips-low", "name": "Hips dropped", "cue": "Lift your hips a little.", "measure": "hip_sag", "over": 14, "during": "hold" },
       { "id": "hips-high", "name": "Hips lifted", "cue": "Lower your hips a little.", "measure": "hip_sag", "under": -14, "during": "hold" },
-      { "id": "back-sinking", "name": "Back sank as you held", "cue": "Your back is sinking. Tighten your stomach.", "measure": "back_change", "under": -14, "during": "hold", "unless": "hips-low" },
-      { "id": "back-rounding", "name": "Back rounded as you held", "cue": "Your back is rounding. Flatten it a little.", "measure": "back_change", "over": 14, "during": "hold", "unless": "hips-high" }
+      {
+        "id": "back-sinking",
+        "name": "Back sank as you held",
+        "cue": "Your back is sinking. Tighten your stomach.",
+        "measure": "back_change",
+        "under": -14,
+        "during": "hold",
+        "unless": "hips-low"
+      },
+      {
+        "id": "back-rounding",
+        "name": "Back rounded as you held",
+        "cue": "Your back is rounding. Flatten it a little.",
+        "measure": "back_change",
+        "over": 14,
+        "during": "hold",
+        "unless": "hips-high"
+      }
     ]
   }
 }

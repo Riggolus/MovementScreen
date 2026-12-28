@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "id": "single-leg-deadlift",
+  "version": 1,
+  "name": "Single-leg deadlift",
+  "summary": "Hip strength and balance, one leg at a time",
+  "coaching": "coached",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "single-leg",
+    "goals": ["strength", "balance"],
+    "equipment": [],
+    "muscles": ["hamstrings", "glutes"],
+    "level": 2,
+    "easier": ["hip-hinge", "split-squat"],
+    "harder": [],
+    "avoid_with_pain": ["Lower back", "Hip", "Foot or ankle"],
+    "helps": ["Knee Valgus", "Hip Lateral Shift"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 4.5,
+      "poses": [
+        {
+          "head": [1.7, -160.5],
+          "trunk": [[0, -90.5], [1.7, -140.5]],
+          "nearArm": [[1.7, -140.5], [-3.7, -112.0], [4.7, -88.5]],
+          "farArm": [[1.7, -140.5], [-3.7, -112.0], [4.7, -88.5]],
+          "nearLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]],
+          "farLeg": [[0, -90.5], [-1.5, -47.5], [-4.4, -5.6], [5.2, 5.9]]
+        },
+        {
+          "head": [50.9, -116.7],
+          "trunk": [[-8, -89.0], [40.9, -99.4]],
+          "nearArm": [[40.9, -99.4], [35.4, -70.9], [43.9, -47.4]],
+          "farArm": [[40.9, -99.4], [35.4, -70.9], [43.9, -47.4]],
+          "nearLeg": [[-8, -89.0], [4.3, -47.8], [0, -6], [15, -1]],
+          "farLeg": [[-8, -89.0], [-50.6, -83.0], [-92.4, -78.6], [-95.0, -63.9]]
+        }
+      ]
+    },
+    "steps": [
+      "Stand on your {side} leg, with that knee soft.",
+      "Tip forward from your hip as your other leg goes back, in one line.",
+      "Squeeze your glute to stand tall again."
+    ],
+    "camera": "Phone between knee and hip height, about 2.5 m away. Stand side-on, with the leg you stand on nearest the phone.",
+    "views": ["lateral"],
+    "safety": "Do it without weight first. Keep a wall or chair within reach."
+  },
+  "dose": { "sets": 2, "reps": 6, "each_side": true, "rest_s": 45 },
+  "tracking": {
+    "start_say": "Go. Slowly tip forward.",
+    "position": [{"measure": "trunk_lean", "max": 20, "say": "Stand up tall"}, {"measure": "knee_bend", "max": 35, "say": "Straighten your legs a little"}],
+    "reps": { "lateral": {"measure": "trunk_lean", "tried_at": 28, "up_at": 32, "down_at": 42} },
+    "missed_say": "Not far enough to count. Tip a little further.",
+    "faults": [
+      {
+        "id": "squatting",
+        "name": "Knees bent too much",
+        "cue": "Push your hips back instead of bending your knees.",
+        "now": "Hips back",
+        "measure": "knee_bend",
+        "over": 50,
+        "during": "bottom"
+      },
+      {
+        "id": "shallow",
+        "name": "Stopped early",
+        "cue": "Hinge a little further, if it's comfortable.",
+        "measure": "trunk_lean",
+        "under": 50,
+        "during": "peak"
+      }
+    ],
+    "loose_angle": true
+  }
+}

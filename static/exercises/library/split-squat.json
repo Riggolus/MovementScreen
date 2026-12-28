@@ -1,20 +1,21 @@
 {
   "format": 1,
   "id": "split-squat",
-  "version": 2,
+  "version": 3,
   "name": "Split squat",
   "summary": "Leg strength, one side at a time, so differences show",
   "coaching": "coached",
   "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "main",
+    "pattern": "single-leg",
     "goals": ["strength", "balance"],
     "equipment": [],
     "muscles": ["quads", "glutes"],
-    "level": 1,
+    "level": 2,
     "easier": ["squat"],
-    "harder": [],
-    "avoid_with_pain": ["Knee", "Hip"],
+    "harder": ["single-leg-deadlift"],
+    "avoid_with_pain": ["Knee", "Hip", "Foot or ankle"],
     "helps": ["Knee Valgus", "Reduced Squat Depth"]
   },
   "guide": {

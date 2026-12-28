@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "quad-stretch",
+  "version": 1,
+  "name": "Standing quad stretch",
+  "summary": "Loosens the front of your thighs",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "cool-down",
+    "pattern": "stretch",
+    "goals": ["mobility"],
+    "equipment": [],
+    "muscles": ["quads"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Knee"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 6,
+      "poses": [
+        {
+          "head": [1.1, -160.5],
+          "trunk": [[0, -90.5], [0.9, -140.5]],
+          "nearArm": [[0.9, -140.5], [-2.7, -111.7], [-9.9, -87.8]],
+          "farArm": [[0.9, -140.5], [23.9, -122.8], [48.9, -122.5]],
+          "nearLeg": [[0, -90.5], [3.0, -47.6], [-10.0, -87.5], [-23.0, -95.0]],
+          "farLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]]
+        },
+        {
+          "head": [1.1, -160.5],
+          "trunk": [[0, -90.5], [0.9, -140.5]],
+          "nearArm": [[0.9, -140.5], [1.2, -111.5], [-10.3, -89.3]],
+          "farArm": [[0.9, -140.5], [23.9, -122.8], [48.9, -122.5]],
+          "nearLeg": [[0, -90.5], [-4.5, -47.7], [-10.3, -89.3], [-23.3, -96.8]],
+          "farLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Stand tall and hold a wall or chair.",
+      "Bend your {side} knee and hold that foot behind you.",
+      "Keep your knees together and your hips tucked under."
+    ],
+    "safety": "Loop a towel round your foot if you can't reach it."
+  },
+  "dose": { "sets": 1, "seconds": 30, "each_side": true, "rest_s": 20 },
+  "prompts": [{"at_s": 0, "say": "Ease into it, and keep breathing."}, {"at_s": 15, "say": "Relax into the stretch."}, {"at_s": 25, "say": "Five more seconds."}]
+}

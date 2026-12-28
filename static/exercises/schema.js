@@ -8,7 +8,7 @@
  *   format, id, version, name, summary,
  *   coaching: 'coached' | 'counted' | 'guided',
  *   review:   { status: 'draft' | 'reviewed', by },
- *   planning: { phase: 'warm-up' | 'main' | 'cool-down', goals, equipment, muscles, level, easier, harder, avoid_with_pain, helps },
+ *   planning: { phase: 'warm-up' | 'main' | 'cool-down', pattern, goals, equipment, muscles, level, easier, harder, avoid_with_pain, helps },
  *   guide:    { demo, steps, camera?, views?, safety },
  *   dose:     { sets, reps | seconds, each_side?, rest_s },
  *   tracking: { start_say, position, reps?, faults?, ... }   coached and counted only
@@ -41,11 +41,13 @@ import { forSide } from './coach.js';
 
 export const FORMAT = 1;
 export const COACHING = ['coached', 'counted', 'guided'];
-export const GOALS = ['strength', 'mobility', 'core', 'balance', 'endurance'];
+export const GOALS = ['strength', 'mobility', 'core', 'balance', 'endurance', 'power'];
 export const EQUIPMENT = ['mat', 'chair', 'bench', 'band', 'dumbbell', 'kettlebell', 'barbell', 'pull-up bar'];
 export const PAIN_AREAS = ['Foot or ankle', 'Knee', 'Hip', 'Lower back', 'Upper back or neck', 'Shoulder', 'Other'];
 export const PHASES = ['warm-up', 'main', 'cool-down'];
-export const SCENES = ['squat', 'lunge', 'overhead', 'hinge', 'plank', 'catcow'];
+/** What kind of movement it is, so a plan can cover all of them. */
+export const PATTERNS = ['mobility', 'squat', 'single-leg', 'hinge', 'push', 'pull', 'accessory', 'core', 'power', 'stretch'];
+export const SCENES = ['squat', 'goblet', 'lunge', 'overhead', 'hinge', 'plank', 'catcow'];
 const VIEWS = ['anterior', 'lateral'], DURING = ['bottom', 'peak', 'hold'];
 const LIMBS = ['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'];
 
@@ -76,6 +78,7 @@ export function problemsIn(file) {
 
   const plan = part('planning');
   need(PHASES.includes(plan.phase), `planning.phase must be one of ${PHASES.join(', ')}`);
+  need(PATTERNS.includes(plan.pattern), `planning.pattern must be one of ${PATTERNS.join(', ')}`);
   list(plan.goals, g => GOALS.includes(g), 'planning.goals has an unknown goal', 1);
   list(plan.equipment, e => EQUIPMENT.includes(e) || (Array.isArray(e) && e.length > 1 && e.every(x => EQUIPMENT.includes(x))), 'planning.equipment has unknown equipment');
   list(plan.muscles, isText, 'planning.muscles is missing', 1);

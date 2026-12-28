@@ -1,20 +1,21 @@
 {
   "format": 1,
   "id": "cat-cow",
-  "version": 2,
+  "version": 3,
   "name": "Cat-cow",
   "summary": "Gets your spine moving before you load it",
   "coaching": "guided",
   "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "warm-up",
+    "pattern": "mobility",
     "goals": ["mobility"],
     "equipment": ["mat"],
     "muscles": ["back", "abdominals"],
     "level": 1,
     "easier": [],
     "harder": [],
-    "avoid_with_pain": [],
+    "avoid_with_pain": ["Lower back"],
     "helps": []
   },
   "guide": {

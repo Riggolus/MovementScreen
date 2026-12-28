@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "id": "skater-hop",
+  "version": 1,
+  "name": "Skater hops",
+  "summary": "Sideways power and balance on one leg",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "power",
+    "goals": ["power", "balance"],
+    "equipment": [],
+    "muscles": ["glutes", "quads", "calves"],
+    "level": 3,
+    "easier": ["squat-jump", "side-lunge"],
+    "harder": [],
+    "avoid_with_pain": ["Foot or ankle", "Knee", "Hip", "Lower back"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 3.2,
+      "poses": [
+        {
+          "head": [41.0, -136.5],
+          "trunk": [[34, -68], [41.0, -117.5]],
+          "nearArm": [[6.0, -80.5], [30.4, -85.9], [26.0, -114.5], [41.0, -117.5], [41.0, -117.5], [56.0, -114.5], [29.3, -103.1], [46.0, -84.5]],
+          "farArm": [],
+          "nearLeg": [[-9, -19], [-2, -24], [-17.7, -63.0], [25, -68], [34, -68], [34, -68], [43, -68], [69.3, -34.0], [38, -6], [45, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [0.0, -167.0],
+          "trunk": [[0, -98], [0.0, -148.0]],
+          "nearArm": [[-39.0, -111.0], [-14.5, -116.0], [-15.0, -145.0], [0.0, -148.0], [0.0, -148.0], [15.0, -145.0], [14.5, -116.0], [39.0, -111.0]],
+          "farArm": [],
+          "nearLeg": [[-29, -21], [-22, -26], [-36.9, -65.3], [-9, -98], [0, -98], [0, -98], [9, -98], [36.9, -65.3], [22, -26], [29, -21]],
+          "farLeg": []
+        },
+        {
+          "head": [-41.0, -136.5],
+          "trunk": [[-34, -68], [-41.0, -117.5]],
+          "nearArm": [[-46.0, -84.5], [-29.3, -103.1], [-56.0, -114.5], [-41.0, -117.5], [-41.0, -117.5], [-26.0, -114.5], [-30.4, -85.9], [-6.0, -80.5]],
+          "farArm": [],
+          "nearLeg": [[-45, -1], [-38, -6], [-69.3, -34.0], [-43, -68], [-34, -68], [-34, -68], [-25, -68], [17.7, -63.0], [2, -24], [9, -19]],
+          "farLeg": []
+        },
+        {
+          "head": [0.0, -167.0],
+          "trunk": [[0, -98], [0.0, -148.0]],
+          "nearArm": [[-39.0, -111.0], [-14.5, -116.0], [-15.0, -145.0], [0.0, -148.0], [0.0, -148.0], [15.0, -145.0], [14.5, -116.0], [39.0, -111.0]],
+          "farArm": [],
+          "nearLeg": [[-29, -21], [-22, -26], [-36.9, -65.3], [-9, -98], [0, -98], [0, -98], [9, -98], [36.9, -65.3], [22, -26], [29, -21]],
+          "farLeg": []
+        }
+      ]
+    },
+    "steps": ["Stand on one leg with your knee bent.", "Leap sideways and land softly on the other leg.", "Hold for a moment, then leap back."],
+    "safety": "Start with short hops. Stop if a landing wobbles or your knee falls inward."
+  },
+  "dose": { "sets": 2, "seconds": 20, "rest_s": 90 },
+  "prompts": [{"at_s": 0, "say": "Leap, land, and hold."}, {"at_s": 10, "say": "Quiet landings."}]
+}

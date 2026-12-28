@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "pogo-hop",
+  "version": 1,
+  "name": "Ankle hops",
+  "summary": "Small, quick hops that teach your ankles to spring",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "power",
+    "goals": ["power"],
+    "equipment": [],
+    "muscles": ["calves"],
+    "level": 2,
+    "easier": ["calf-raise"],
+    "harder": ["squat-jump"],
+    "avoid_with_pain": ["Foot or ankle", "Knee", "Hip", "Lower back"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 1,
+      "poses": [
+        {
+          "head": [2.2, -158.5],
+          "trunk": [[0, -88.5], [1.7, -138.5]],
+          "nearArm": [[1.7, -138.5], [-2.3, -109.8], [17.4, -94.4]],
+          "farArm": [[1.7, -138.5], [-2.3, -109.8], [17.4, -94.4]],
+          "nearLeg": [[0, -88.5], [10.2, -46.7], [0, -6], [15, -1]],
+          "farLeg": [[0, -88.5], [10.2, -46.7], [0, -6], [15, -1]]
+        },
+        {
+          "head": [2.2, -172.0],
+          "trunk": [[0, -102], [1.7, -152.0]],
+          "nearArm": [[1.7, -152.0], [-2.3, -123.3], [17.4, -107.9]],
+          "farArm": [[1.7, -152.0], [-2.3, -123.3], [17.4, -107.9]],
+          "nearLeg": [[0, -102], [1.5, -59.0], [0.0, -17.1], [8.6, -4.8]],
+          "farLeg": [[0, -102], [1.5, -59.0], [0.0, -17.1], [8.6, -4.8]]
+        }
+      ]
+    },
+    "steps": ["Stand tall with your knees soft.", "Hop on the spot, just off the floor, using your ankles.", "Land quietly on the balls of your feet."],
+    "safety": "Use a firm, non-slip floor. Stop when the landings get loud."
+  },
+  "dose": { "sets": 2, "seconds": 15, "rest_s": 60 },
+  "prompts": [{"at_s": 0, "say": "Small, quick hops. Land quietly."}, {"at_s": 10, "say": "Five more seconds."}]
+}

@@ -93,6 +93,13 @@ const kneeOutside = s => simple(FRONT, ({ landmarks: l }) => {
   const [[sx, sy], [hx, hy]] = [middle(l, 'SHOULDER'), middle(l, 'HIP')], outward = Math.sign(l[LM[`${S}_HIP`]].x - hx);
   return (knee.x * outward - Math.max(ankle.x * outward, toes.x * outward)) / Math.hypot(sx - hx, sy - hy);
 });
+/** How high each hand is above its shoulder, in torso lengths. */
+const hands = pick => simple(FRONT, ({ landmarks: l }) => {
+  const all = ['LEFT', 'RIGHT'].map(s => [l[LM[`${s}_WRIST`]], l[LM[`${s}_SHOULDER`]]]);
+  if (all.flat().some(p => p.visibility < LOOSE)) return null;
+  const [[sx, sy], [hx, hy]] = [middle(l, 'SHOULDER'), middle(l, 'HIP')];
+  return pick(...all.map(([wrist, shoulder]) => (shoulder.y - wrist.y) / Math.hypot(sx - hx, sy - hy)));
+});
 /** From the front the nearer foot is lower in the picture, in hip widths. */
 const footAheadFront = s => simple(FRONT, ({ landmarks: l }) => {
   const y = n => l[LM[n]].y, wide = Math.abs(l[LM.LEFT_HIP].x - l[LM.RIGHT_HIP].x);
@@ -136,6 +143,10 @@ export const MEASURES = {
     const [l, r] = ['left', 'right'].map(s => kneeOutside(s).create()(f));
     return l === null || r === null ? null : Math.min(l, r);
   }),
+  /** The lower hand, so both have to go up */
+  hands_up:     hands(Math.min),
+  /** Left hand higher (+) or lower (-) than the right */
+  hands_uneven: hands((left, right) => left - right),
   knee_cave_both:  simple(FRONT, ({ angles: a }) => (a.leftKneeFrontalAngle == null || a.rightKneeFrontalAngle == null ? null : Math.min(a.leftKneeFrontalAngle, a.rightKneeFrontalAngle))),
   /** Hips moved to the person's left (+) or right (-) over their feet, in hip widths */
   hip_shift:  sinceStanding(f => f.angles.hipLateralShift),
@@ -160,6 +171,8 @@ export const MEASURES = {
    * depends on how far they lean, so the height of the elbow alone would call a good pull to the hip short.
    */
   arm_pull:   fromPosture(p => (p.armBack === null ? null : p.armBack / Math.max(30, p.lean))),
+  /** Like hip_sag, but to the knees, for push-ups on the knees */
+  hip_sag_knees: fromPosture(p => p.kneeSag),
   /** Hips above (+) the line from shoulders to ankles, in degrees. Lying with bent knees is about 8 to 18 */
   hip_lift:   fromPosture(p => -p.sag),
   trunk_rise: trunkRise,

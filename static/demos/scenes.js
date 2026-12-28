@@ -151,6 +151,17 @@ export function squatFront(k) {
   return { ...frontBody(hipY, mix(50, 41, k), arm), ...frontLegs(leg(-1), leg(1)) };
 }
 
+/** A squat with a weight held at the chest. */
+export function gobletSide(k) {
+  const p = squatSide(k), [x, y] = p.trunk[1], wrist = [x + 17, y + 15];
+  const arm = [[x, y], middleJoint([x, y], wrist, LIMB.upperArm, LIMB.forearm, -1), wrist];
+  return { ...p, nearArm: arm, farArm: arm };
+}
+export function gobletFront(k) {
+  const hipY = mix(STAND_HIP_Y, -47, k), arm = (s, sh) => [[sh[0] + s * 3, sh[1] + 25], [sh[0] - s * 11, sh[1] + 12]];
+  return { ...squatFront(k), ...frontBody(hipY, mix(50, 44, k), arm) };
+}
+
 /** `lead` is +1 when the leg on the right of the picture is in front. */
 export function lungeFront(k, lead) {
   const hipY = mix(-80, -50, k);
@@ -191,6 +202,7 @@ function repScene(screen, view, nearSide, leadSide) {
   const front = view === 'anterior';
   const pose = {
     squat:    front ? squatFront : squatSide,
+    goblet:   front ? gobletFront : gobletSide,
     lunge:    front ? k => lungeFront(k, leadSide === 'left' ? 1 : -1) : k => lungeSide(k, leadSide === nearSide),
     overhead: front ? overheadFront : overheadSide,
   }[screen];

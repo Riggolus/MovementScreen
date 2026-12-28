@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "childs-pose",
+  "version": 1,
+  "name": "Child's pose",
+  "summary": "Loosens your back and the sides of your chest",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "cool-down",
+    "pattern": "stretch",
+    "goals": ["mobility"],
+    "equipment": ["mat"],
+    "muscles": ["back", "lats"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Knee", "Shoulder"],
+    "helps": ["Shoulder Reach Limited", "Limited Back Movement"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 6,
+      "poses": [
+        {
+          "head": [66.8, -51.8],
+          "trunk": [[-3.0, -46.9], [46.9, -50.4]],
+          "nearArm": [[46.9, -50.4], [47.5, -21.4], [62, -1]],
+          "farArm": [[46.9, -50.4], [47.5, -21.4], [62, -1]],
+          "nearLeg": [[-3.0, -46.9], [0, -4], [-42, -5], [-54, -1]],
+          "farLeg": [[-3.0, -46.9], [0, -4], [-42, -5], [-54, -1]]
+        },
+        {
+          "head": [35.0, -20.8],
+          "trunk": [[-33.9, -30.5], [15.0, -20.1]],
+          "nearArm": [[15.0, -20.1], [41.5, -8.2], [65.7, -2.1]],
+          "farArm": [[15.0, -20.1], [41.5, -8.2], [65.7, -2.1]],
+          "nearLeg": [[-33.9, -30.5], [0, -4], [-42, -5], [-54, -1]],
+          "farLeg": [[-33.9, -30.5], [0, -4], [-42, -5], [-54, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Kneel with your hands on the floor in front of you.",
+      "Sit back towards your heels and reach your arms long.",
+      "Let your chest sink towards the floor."
+    ],
+    "safety": "Put a cushion behind your knees if they feel tight."
+  },
+  "dose": { "sets": 1, "seconds": 30, "rest_s": 20 },
+  "prompts": [{"at_s": 0, "say": "Ease into it, and keep breathing."}, {"at_s": 15, "say": "Relax into the stretch."}, {"at_s": 25, "say": "Five more seconds."}]
+}

@@ -1,20 +1,21 @@
 {
   "format": 1,
   "id": "glute-bridge",
-  "version": 2,
+  "version": 3,
   "name": "Glute bridge",
   "summary": "Wakes up and strengthens your glutes",
   "coaching": "coached",
   "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
     "phase": "main",
+    "pattern": "hinge",
     "goals": ["strength"],
     "equipment": ["mat"],
     "muscles": ["glutes", "hamstrings"],
     "level": 1,
     "easier": [],
     "harder": [],
-    "avoid_with_pain": [],
+    "avoid_with_pain": ["Lower back"],
     "helps": ["Knee Valgus"]
   },
   "guide": {

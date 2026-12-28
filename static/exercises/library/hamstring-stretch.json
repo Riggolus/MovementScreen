@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "hamstring-stretch",
+  "version": 1,
+  "name": "Hamstring stretch",
+  "summary": "Loosens the backs of your legs",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "cool-down",
+    "pattern": "stretch",
+    "goals": ["mobility"],
+    "equipment": [],
+    "muscles": ["hamstrings"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Lower back"],
+    "helps": ["Shallow Hip Hinge"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 6,
+      "poses": [
+        {
+          "head": [17.1, -134.6],
+          "trunk": [[-14, -72], [9.5, -116.1]],
+          "nearArm": [[9.5, -116.1], [13.8, -87.5], [21.8, -63.8]],
+          "farArm": [[9.5, -116.1], [13.8, -87.5], [21.8, -63.8]],
+          "nearLeg": [[-14, -72], [16.0, -41.2], [40.9, -7.3], [46, -21]],
+          "farLeg": [[-14, -72], [14.7, -40.0], [-10, -6], [5, -1]]
+        },
+        {
+          "head": [40.1, -116.0],
+          "trunk": [[-14, -72], [26.5, -101.4]],
+          "nearArm": [[26.5, -101.4], [23.9, -72.5], [26.0, -47.6]],
+          "farArm": [[26.5, -101.4], [23.9, -72.5], [26.0, -47.6]],
+          "nearLeg": [[-14, -72], [16.0, -41.2], [40.9, -7.3], [46, -21]],
+          "farLeg": [[-14, -72], [14.7, -40.0], [-10, -6], [5, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Put your {side} heel on the floor in front of you, with that leg straight.",
+      "Push your hips back and lean forward, with your back flat.",
+      "Stop when you feel the back of your thigh stretch."
+    ],
+    "safety": "Hold on to something if you feel unsteady. Ease off if your back pulls."
+  },
+  "dose": { "sets": 1, "seconds": 30, "each_side": true, "rest_s": 20 },
+  "prompts": [{"at_s": 0, "say": "Ease into it, and keep breathing."}, {"at_s": 15, "say": "Relax into the stretch."}, {"at_s": 25, "say": "Five more seconds."}]
+}

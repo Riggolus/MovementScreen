@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "calf-stretch",
+  "version": 1,
+  "name": "Calf stretch",
+  "summary": "Loosens your calves, for ankles that bend further",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "cool-down",
+    "pattern": "stretch",
+    "goals": ["mobility"],
+    "equipment": [],
+    "muscles": ["calves"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Foot or ankle"],
+    "helps": ["Restricted Dorsiflexion", "Heel Rise"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 6,
+      "poses": [
+        {
+          "head": [3.6, -147.2],
+          "trunk": [[-12, -79], [0.1, -127.5]],
+          "nearArm": [[0.1, -127.5], [29.0, -130.1], [53.9, -127.9]],
+          "farArm": [[0.1, -127.5], [28.6, -132.8], [53.6, -133.1]],
+          "nearLeg": [[-12, -79], [-28.3, -39.2], [-54, -6], [-39, -1]],
+          "farLeg": [[-12, -79], [17.7, -47.9], [20, -6], [35, -1]]
+        },
+        {
+          "head": [9.6, -143.2],
+          "trunk": [[-6, -75], [6.1, -123.5]],
+          "nearArm": [[6.1, -123.5], [34.7, -128.1], [59.7, -127.8]],
+          "farArm": [[6.1, -123.5], [34.1, -131.1], [59.0, -133.4]],
+          "nearLeg": [[-6, -75], [-25.1, -36.5], [-54, -6], [-39, -1]],
+          "farLeg": [[-6, -75], [27.0, -47.4], [20, -6], [35, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Face a wall and put your hands on it.",
+      "Step your {side} foot back, with the knee straight and the heel down.",
+      "Lean in until you feel your calf stretch."
+    ],
+    "safety": "A gentle stretch, not pain."
+  },
+  "dose": { "sets": 1, "seconds": 30, "each_side": true, "rest_s": 20 },
+  "prompts": [{"at_s": 0, "say": "Ease into it, and keep breathing."}, {"at_s": 15, "say": "Relax into the stretch."}, {"at_s": 25, "say": "Five more seconds."}]
+}

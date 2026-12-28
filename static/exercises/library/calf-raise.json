@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "calf-raise",
+  "version": 1,
+  "name": "Calf raise",
+  "summary": "Strengthens your calves and ankles",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "accessory",
+    "goals": ["strength"],
+    "equipment": [],
+    "muscles": ["calves"],
+    "level": 1,
+    "easier": [],
+    "harder": ["pogo-hop"],
+    "avoid_with_pain": ["Foot or ankle"],
+    "helps": ["Heel Rise"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 3,
+      "poses": [
+        {
+          "head": [2.2, -160.5],
+          "trunk": [[0, -90.5], [1.7, -140.5]],
+          "nearArm": [[1.7, -140.5], [3.8, -111.5], [9.8, -87.3]],
+          "farArm": [[1.7, -140.5], [24.7, -122.8], [49.7, -122.5]],
+          "nearLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]],
+          "farLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]]
+        },
+        {
+          "head": [6.2, -168.0],
+          "trunk": [[4, -98], [5.7, -148.0]],
+          "nearArm": [[5.7, -148.0], [7.8, -119.0], [13.8, -94.8]],
+          "farArm": [[5.7, -148.0], [24.8, -126.1], [49.7, -124.0]],
+          "nearLeg": [[4, -98], [8.6, -55.2], [5, -13.4], [15, -1]],
+          "farLeg": [[4, -98], [8.6, -55.2], [5, -13.4], [15, -1]]
+        }
+      ]
+    },
+    "steps": ["Stand tall and hold a wall or chair.", "Rise onto your toes, pause, then lower slowly."],
+    "safety": "Lower slowly, and stop if your heel or calf hurts."
+  },
+  "dose": { "sets": 2, "seconds": 30, "rest_s": 30 },
+  "prompts": [{"at_s": 0, "say": "Up, pause, and slowly down."}, {"at_s": 15, "say": "All the way up."}, {"at_s": 25, "say": "Five more seconds."}]
+}

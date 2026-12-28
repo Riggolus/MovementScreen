@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "chest-stretch",
+  "version": 1,
+  "name": "Doorway chest stretch",
+  "summary": "Loosens your chest and the front of your shoulders",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "cool-down",
+    "pattern": "stretch",
+    "goals": ["mobility"],
+    "equipment": [],
+    "muscles": ["chest", "shoulders"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Shoulder"],
+    "helps": ["Upper Trunk Flexion"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 6,
+      "poses": [
+        {
+          "head": [0.0, -159.0],
+          "trunk": [[0, -90], [0.0, -140.0]],
+          "nearArm": [[-44.0, -162.0], [-19.3, -165.7], [-15.0, -137.0], [0.0, -140.0], [0.0, -140.0], [15.0, -137.0], [19.3, -165.7], [44.0, -162.0]],
+          "farArm": [],
+          "nearLeg": [[-21, -1], [-14, -6], [-17.5, -47.9], [-9, -90], [0, -90], [0, -90], [9, -90], [17.5, -47.9], [14, -6], [21, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [0.0, -156.0],
+          "trunk": [[0, -87], [0.0, -137.0]],
+          "nearArm": [[-44.0, -159.0], [-19.3, -162.7], [-15.0, -134.0], [0.0, -137.0], [0.0, -137.0], [15.0, -134.0], [19.3, -162.7], [44.0, -159.0]],
+          "farArm": [],
+          "nearLeg": [[-21, -1], [-14, -6], [-24.1, -46.8], [-9, -87], [0, -87], [0, -87], [9, -87], [24.1, -46.8], [14, -6], [21, -1]],
+          "farLeg": []
+        }
+      ]
+    },
+    "steps": ["Stand in a doorway with your forearms on the frame, elbows at shoulder height.", "Step gently through until your chest stretches."],
+    "safety": "Lower your elbows if your shoulders pinch."
+  },
+  "dose": { "sets": 1, "seconds": 30, "rest_s": 20 },
+  "prompts": [{"at_s": 0, "say": "Ease into it, and keep breathing."}, {"at_s": 15, "say": "Relax into the stretch."}, {"at_s": 25, "say": "Five more seconds."}]
+}

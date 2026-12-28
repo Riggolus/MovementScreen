@@ -13,7 +13,7 @@ import { poseScene, exerciseScene } from '../../static/demos/scenes.js';
 const DIR = new URL('../../static/exercises/library/', import.meta.url);
 const load = id => JSON.parse(fs.readFileSync(new URL(`${id}.json`, DIR), 'utf8'));
 const { exercises: index } = load('index');
-const [squat, plank, stretch, hinge, bridge, split, row, pushUp, sidePlank] = ['squat', 'plank', 'hip-flexor-stretch', 'hip-hinge', 'glute-bridge', 'split-squat', 'single-arm-row', 'push-up', 'side-plank'].map(load);
+const [squat, plank, stretch, hinge, bridge, split, row, pushUp, sidePlank, goblet, romanian, singleLeg, kneePushUp, press] = ['squat', 'plank', 'hip-flexor-stretch', 'hip-hinge', 'glute-bridge', 'split-squat', 'single-arm-row', 'push-up', 'side-plank', 'goblet-squat', 'romanian-deadlift', 'single-leg-deadlift', 'knee-push-up', 'overhead-press'].map(load);
 /** No exercise in the library is timer-only at the moment, but the format allows it. */
 const timerOnly = structuredClone(stretch);
 delete timerOnly.tracking;
@@ -24,9 +24,9 @@ test('every exercise file is valid, and the list matches the files', () => {
   const findings = ['analysis/compensation.js', 'analysis/aggregator.js', 'analysis/overhead.js', 'spine/back_ratings.js']
     .map(f => fs.readFileSync(new URL(`../../static/${f}`, import.meta.url), 'utf8')).join('');
   for (const entry of index) {
-    const ex = load(entry.id), { id, version, name, summary, coaching, planning: { phase } } = ex;
+    const ex = load(entry.id), { id, version, name, summary, coaching, planning: { phase, pattern } } = ex;
     assert.deepEqual(problemsIn(ex), [], id);
-    assert.deepEqual({ id, version, name, summary, coaching, phase }, entry);
+    assert.deepEqual({ id, version, name, summary, coaching, phase, pattern }, entry);
     for (const other of [...ex.planning.easier, ...ex.planning.harder]) assert.ok(index.some(e => e.id === other), `${id} links to ${other}`);
     for (const f of ex.planning.helps) assert.ok(findings.includes(f), `${id}: "${f}" is not a finding`);
   }
@@ -529,4 +529,54 @@ test('squats are corrected when knees drift outside the toes, but not for sittin
   assert.deepEqual(faults({ cave: -11, only: 'right' }).faults, { 'right-knee-out': 1 });
   assert.ok(faults({ cave: -11 }).said.includes('Knees over toes'));
   assert.deepEqual(faults({ cave: -4 }).faults, {});
+});
+
+/** A push-up on the knees, shins off the floor behind them. */
+function kneePushUpPose(k, { depth = 1, sag = 0 } = {}) {
+  const up = mix(0.05, 1.05, k * depth), sh = [40, mix(58, 20, k * depth)], elbow = [sh[0] - 29 * Math.sin(Math.acos(1 - Math.min(1, up))), sh[1] - 29 * (1 - up)];
+  const kn = [-44, 5], hip = [kn[0] + (sh[0] - kn[0]) * 0.46, kn[1] + (sh[1] - kn[1]) * 0.46 - sag * k];
+  return place([['SHOULDER', ...both(sh)], ['ELBOW', ...both(elbow)], ['WRIST', ...both([42, 2])], ['HIP', ...both(hip)], ['KNEE', ...both(kn)], ['ANKLE', ...both([-76, 30])], ['HEEL', ...both([-80, 32])], ['FOOT_INDEX', ...both([-84, 20])], ['EAR', ...both([sh[0] + 18, sh[1] + 5])]], 'left');
+}
+/** Both hands from the shoulders to overhead. */
+function pressPose(k, { left = 1, right = 1, top = 1, lean = 0 } = {}) {
+  const l = squatFront(0), torso = l[LM.LEFT_HIP].y - l[LM.LEFT_SHOULDER].y;
+  for (const [s, share] of [['LEFT', left], ['RIGHT', right]]) {
+    const sh = l[LM[`${s}_SHOULDER`]];
+    l[LM[`${s}_WRIST`]] = { ...sh, y: sh.y - torso * (0.15 + 0.75 * k * share * top) };
+    l[LM[`${s}_ELBOW`]] = { ...sh, y: sh.y + torso * (0.4 - 0.85 * k * share * top) };
+  }
+  for (const j of ['SHOULDER', 'EAR']) for (const s of ['LEFT', 'RIGHT']) l[LM[`${s}_${j}`]] = { ...l[LM[`${s}_${j}`]], x: l[LM[`${s}_${j}`]].x + lean * k };
+  return l;
+}
+const turned = l => l.map((_, i) => { const from = l[i < 11 ? i : i % 2 ? i + 1 : i - 1]; return { ...from, x: 3 / 4 - from.x }; });
+
+test('the second batch of coached exercises counts, and corrects what it says it does', () => {
+  const hingeAt = (k, o) => squatSide(k, { knee: 165, lean: 65, ...o });
+  const cases = [
+    [kneePushUp, 'lateral', null, kneePushUpPose, [[{ sag: 14 }, 'hips-low'], [{ depth: 0.8 }, 'shallow']]],
+    [romanian, 'lateral', null, hingeAt, [[{ knee: 115 }, 'squatting'], [{ lean: 45 }, 'shallow']]],
+    [singleLeg, 'lateral', 'left', hingeAt, [[{ knee: 115 }, 'squatting']]],
+    [singleLeg, 'lateral', 'right', (k, o) => turned(hingeAt(k, o)), [[{ knee: 115 }, 'squatting']]],
+    [goblet, 'anterior', null, squatFront, [[{ cave: 8 }, 'knees-in'], [{ cave: -11 }, 'knees-out']]],
+    [goblet, 'lateral', null, squatSide, [[{ lean: 62 }, 'chest-down']]],
+    [press, 'anterior', null, pressPose, [[{ left: 0.72 }, 'left-behind'], [{ right: 0.72 }, 'right-behind'], [{ top: 0.72 }, 'short-press']]],
+  ];
+  for (const [ex, view, side, pose, faults] of cases) {
+    const name = `${ex.id} ${view} ${side}`, good = train(ex, view, side, pose, Array(ex.dose.reps).fill({}));
+    assert.deepEqual([good.reps.length, good.faults], [ex.dose.reps, {}], `${name}: ${good.message}`);
+    for (const [change, id] of faults) assert.equal(train(ex, view, side, pose, [{}, change, {}]).faults[id], 1, `${name} ${id}`);
+  }
+  assert.equal(train(press, 'anterior', null, pressPose, [{ left: 0.2 }]).reps.length, 0, 'one arm alone is not a press');
+});
+
+test('the library covers every movement, level and finding a plan needs', () => {
+  const all = index.map(e => load(e.id)), has = f => all.filter(f);
+  for (const p of ['mobility', 'squat', 'single-leg', 'hinge', 'push', 'pull', 'accessory', 'core', 'power', 'stretch']) assert.ok(has(e => e.planning.pattern === p).length, p);
+  // A beginner has something for each main movement without weights
+  for (const p of ['squat', 'hinge', 'push', 'pull', 'core']) assert.ok(has(e => e.planning.pattern === p && e.planning.level === 1 && !e.planning.equipment.flat().includes('dumbbell')).length, `${p} for beginners`);
+  for (const f of ['Heel Rise', 'Restricted Dorsiflexion', 'Shoulder Reach Limited', 'Knee Valgus', 'Reduced Squat Depth']) assert.ok(has(e => e.planning.helps.includes(f)).length >= 2, f);
+  // Jumping and swinging is never offered to beginners, or with pain in the legs or back
+  for (const e of has(x => x.planning.pattern === 'power')) assert.ok(e.planning.level > 1 && ['Foot or ankle', 'Knee', 'Hip', 'Lower back'].every(a => e.planning.avoid_with_pain.includes(a)), e.id);
+  // Easier and harder lead somewhere sensible
+  for (const e of all) for (const h of e.planning.harder) assert.ok(load(h).planning.level >= e.planning.level, `${e.id} to ${h}`);
 });

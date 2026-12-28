@@ -43,7 +43,7 @@ export const LOOSE = 0.35; // joints near the edge of the picture are less certa
  * @param {string} [nearSide] - 'left' or 'right' when already known
  * @param {boolean} [feetOptional] - also accept a body whose feet are out of the picture. The line of
  *   the body then goes through the knee, which is the same while the legs are straight, and knee is null
- * @returns {{side, lean, hip, knee, sag, armDrop, elbowDrop, elbowUp, armBack, kneeDrop}|null} lean is 0 upright and 90 level;
+ * @returns {{side, lean, hip, knee, sag, armDrop, elbowDrop, elbowUp, armBack, kneeDrop, kneeSag}|null} lean is 0 upright and 90 level;
  *   sag is how far the hips are below (+) or above (-) a straight body, in degrees; drops are in torso lengths
  */
 export function postureOf(landmarks, aspect, nearSide = null, feetOptional = false) {
@@ -66,6 +66,7 @@ export function postureOf(landmarks, aspect, nearSide = null, feetOptional = fal
     hip: angleAt(shoulder, hip, knee),
     knee: ankle.seen ? angleAt(hip, knee, ankle) : null,
     sag: (180 - angleAt(shoulder, hip, end)) * (below ? 1 : -1),
+    kneeSag: (180 - angleAt(shoulder, hip, knee)) * (hip.y > shoulder.y + ((knee.y - shoulder.y) * (hip.x - shoulder.x)) / (knee.x - shoulder.x || 1e-6) ? 1 : -1),
     armDrop: (Math.max(elbow.y, wrist.y) - shoulder.y) / torso,
     elbowDrop: (elbow.y - shoulder.y) / torso,
     elbowUp: elbow.seen && upperArm > 0.01 ? 1 - (elbow.y - shoulder.y) / upperArm : null,

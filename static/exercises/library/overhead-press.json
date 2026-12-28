@@ -1,0 +1,103 @@
+{
+  "format": 1,
+  "id": "overhead-press",
+  "version": 1,
+  "name": "Overhead press",
+  "summary": "Shoulder strength, with both arms compared",
+  "coaching": "coached",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "main",
+    "pattern": "push",
+    "goals": ["strength"],
+    "equipment": [["dumbbell", "kettlebell"]],
+    "muscles": ["shoulders", "triceps"],
+    "level": 2,
+    "easier": ["wall-slide"],
+    "harder": [],
+    "avoid_with_pain": ["Shoulder", "Upper back or neck", "Lower back"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 4,
+      "poses": [
+        {
+          "head": [0.0, -159.0],
+          "trunk": [[0, -90], [0.0, -140.0]],
+          "nearArm": [[-24.0, -143.0], [-41.4, -125.1], [-15.0, -137.0], [0.0, -140.0], [0.0, -140.0], [15.0, -137.0], [41.4, -125.1], [24.0, -143.0]],
+          "farArm": [],
+          "nearLeg": [[-21, -1], [-14, -6], [-17.5, -47.9], [-9, -90], [0, -90], [0, -90], [9, -90], [17.5, -47.9], [14, -6], [21, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [0.0, -159.0],
+          "trunk": [[0, -90], [0.0, -140.0]],
+          "nearArm": [[-13.0, -190.0], [-19.0, -165.7], [-15.0, -137.0], [0.0, -140.0], [0.0, -140.0], [15.0, -137.0], [19.0, -165.7], [13.0, -190.0]],
+          "farArm": [],
+          "nearLeg": [[-21, -1], [-14, -6], [-17.5, -47.9], [-9, -90], [0, -90], [0, -90], [9, -90], [17.5, -47.9], [14, -6], [21, -1]],
+          "farLeg": []
+        }
+      ]
+    },
+    "steps": [
+      "Hold a weight in each hand at your shoulders, palms forward or facing in.",
+      "Tighten your stomach, then press both up until your arms are straight.",
+      "Lower slowly to your shoulders."
+    ],
+    "camera": "Phone at about hip height, 3 m away, with space above your head for your hands.",
+    "views": ["anterior"],
+    "safety": "Start light. Stop if your lower back arches or your shoulders pinch."
+  },
+  "dose": { "sets": 2, "reps": 8, "rest_s": 60 },
+  "tracking": {
+    "start_say": "Go. Press up.",
+    "missed_say": "Not high enough to count. Press all the way up.",
+    "position": [{"measure": "hands_up", "max": 0.45, "min": -0.35, "say": "Bring the weights to your shoulders"}],
+    "reps": { "anterior": {"measure": "hands_up", "tried_at": 0.5, "up_at": 0.55, "down_at": 0.65} },
+    "faults": [
+      {
+        "id": "left-behind",
+        "name": "Left arm lower",
+        "cue": "Press both arms to the same height. Your left was lower.",
+        "measure": "hands_uneven",
+        "under": -0.18,
+        "during": "bottom"
+      },
+      {
+        "id": "right-behind",
+        "name": "Right arm lower",
+        "cue": "Press both arms to the same height. Your right was lower.",
+        "measure": "hands_uneven",
+        "over": 0.18,
+        "during": "bottom"
+      },
+      {
+        "id": "lean-left",
+        "name": "Leaned to your left",
+        "cue": "Keep your shoulders level. You leaned to your left.",
+        "now": "Shoulders level",
+        "measure": "side_lean",
+        "over": "lateral_flexion_moderate",
+        "during": "bottom"
+      },
+      {
+        "id": "lean-right",
+        "name": "Leaned to your right",
+        "cue": "Keep your shoulders level. You leaned to your right.",
+        "now": "Shoulders level",
+        "measure": "side_lean",
+        "under": "-lateral_flexion_moderate",
+        "during": "bottom"
+      },
+      {
+        "id": "short-press",
+        "name": "Arms not straight",
+        "cue": "Press all the way up until your arms are straight.",
+        "measure": "hands_up",
+        "under": 0.75,
+        "during": "peak"
+      }
+    ]
+  }
+}

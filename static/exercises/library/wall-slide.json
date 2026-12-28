@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "wall-slide",
+  "version": 1,
+  "name": "Wall slide",
+  "summary": "Practises reaching overhead without arching your back",
+  "coaching": "guided",
+  "review": { "status": "reviewed", "by": "Certified coach" },
+  "planning": {
+    "phase": "warm-up",
+    "pattern": "mobility",
+    "goals": ["mobility"],
+    "equipment": [],
+    "muscles": ["shoulders", "upper back"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": ["Shoulder"],
+    "helps": ["Shoulder Reach Limited", "Back Arching Overhead"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 5,
+      "poses": [
+        {
+          "head": [0.0, -159.0],
+          "trunk": [[0, -90], [0.0, -140.0]],
+          "nearArm": [[-35.0, -155.0], [-43.5, -131.5], [-15.0, -137.0], [0.0, -140.0], [0.0, -140.0], [15.0, -137.0], [43.5, -131.5], [35.0, -155.0]],
+          "farArm": [],
+          "nearLeg": [[-19, -1], [-12, -6], [-16.8, -47.7], [-9, -90], [0, -90], [0, -90], [9, -90], [16.8, -47.7], [12, -6], [19, -1]],
+          "farLeg": []
+        },
+        {
+          "head": [0.0, -159.0],
+          "trunk": [[0, -90], [0.0, -140.0]],
+          "nearArm": [[-27.0, -187.0], [-29.5, -162.1], [-15.0, -137.0], [0.0, -140.0], [0.0, -140.0], [15.0, -137.0], [29.5, -162.1], [27.0, -187.0]],
+          "farArm": [],
+          "nearLeg": [[-19, -1], [-12, -6], [-16.8, -47.7], [-9, -90], [0, -90], [0, -90], [9, -90], [16.8, -47.7], [12, -6], [19, -1]],
+          "farLeg": []
+        }
+      ]
+    },
+    "steps": [
+      "Stand with your back against a wall and your feet a small step away from it.",
+      "Put your forearms on the wall, elbows bent.",
+      "Slide your arms up, keeping your ribs down and your lower back still."
+    ],
+    "safety": "Stop before your back arches or your shoulders pinch."
+  },
+  "dose": { "sets": 1, "seconds": 30, "rest_s": 20 },
+  "prompts": [{"at_s": 0, "say": "Slide up slowly, then back down."}, {"at_s": 15, "say": "Keep your ribs down."}, {"at_s": 25, "say": "Five more seconds."}]
+}
