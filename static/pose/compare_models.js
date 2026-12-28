@@ -6,7 +6,7 @@
 import { createLandmarker, drawPose } from './models.js';
 import { computeJointAngles, LM } from '../analysis/joint_angles.js';
 import { toSquare } from '../analysis/geometry.js';
-import { acceptFrame } from '../analysis/screens.js';
+import { createDepthGate } from '../analysis/depth.js';
 import { createAggregator } from '../analysis/aggregator.js';
 
 const SAMPLE_FPS  = 10;
@@ -65,7 +65,7 @@ export async function compareModels(file, { screen, angle, side, thresholds }, o
 
     const aspect = video.videoWidth / video.videoHeight;
     const count  = Math.max(1, Math.floor(Math.min(video.duration, MAX_SECONDS) * SAMPLE_FPS));
-    const runs   = MODELS.map(([, label]) => ({ label, frames: [], ms: [], aggregator: createAggregator(screen) }));
+    const runs   = MODELS.map(([, label]) => ({ label, frames: [], ms: [], aggregator: createAggregator(screen), gate: createDepthGate(screen, { angle, lateralSide: side, leadSide: side }) }));
 
     for (let i = 0; i < count; i++) {
       await seek(video, i / SAMPLE_FPS);
@@ -76,8 +76,8 @@ export async function compareModels(file, { screen, angle, side, thresholds }, o
         const square = lms && toSquare(lms, aspect);
         run.frames.push(square);
         if (square) {
-          const { accepted, depthRatio } = acceptFrame(screen, square, { angle, lateralSide: side, leadSide: side });
-          if (accepted) run.aggregator.addFrame(computeJointAngles(square), depthRatio);
+          const { accepted, depthRatio, drop } = run.gate(square, (i * 1000) / SAMPLE_FPS);
+          if (accepted) run.aggregator.addFrame({ ...computeJointAngles(square), hipDrop: drop }, depthRatio);
         }
       });
       onProgress((i + 1) / count);

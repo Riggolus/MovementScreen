@@ -824,7 +824,6 @@ function beginRecording() {
   recordingFrameCount = 0;
   walkTowardFrames = 0;
   debugCapturedFrames = 0;
-  debugDepthFrames = 0;
   smoothedLms        = null;
   document.getElementById('position-overlay').classList.add('hidden');
   nextAngleBtn.classList.add('hidden'); // hidden until minimum frames collected
@@ -905,13 +904,12 @@ function setPositionOverlay(msg, progress) {
 
 // ── Debug overlay ─────────────────────────────────────────
 let debugCapturedFrames = 0;
-let debugDepthFrames    = 0;
 
 function row(label, value, cls = '') {
   return `<div class="dbg-row"><span class="dbg-label">${label}</span><span class="dbg-val ${cls}">${value}</span></div>`;
 }
 
-function updateDebugOverlay(angles, depthRatio, atDepth, capturedFrames, depthFrameCount) {
+function updateDebugOverlay(angles, atDepth, capturedFrames) {
   if (!getShowAngleOverlay()) return;
   const fmt = v => (v == null ? '—' : v.toFixed(3));
   const fmtDeg = v => (v == null ? '—' : v.toFixed(1) + '°');
@@ -921,11 +919,9 @@ function updateDebugOverlay(angles, depthRatio, atDepth, capturedFrames, depthFr
   const lCls = lv == null ? '' : lv > 0.10 ? 'bad' : lv > 0.04 ? 'warn' : '';
   const rCls = rv == null ? '' : rv > 0.10 ? 'bad' : rv > 0.04 ? 'warn' : '';
 
-  const depthCls = atDepth ? 'capturing' : depthRatio >= 0.60 ? 'warn' : '';
-
   debugOverlay.innerHTML =
-    row('depth ratio', fmt(depthRatio) + (atDepth ? ' ●' : ' ○'), depthCls) +
-    row('captured', `${capturedFrames} (${depthFrameCount}@depth)`) +
+    row('hip drop', fmt(angles.hipDrop) + (atDepth ? ' ●' : ' ○'), atDepth ? 'capturing' : '') +
+    row('captured', capturedFrames) +
     '<hr class="dbg-sep">' +
     row('L valgus', fmt(lv), lCls) +
     row('R valgus', fmt(rv), rCls) +
@@ -1027,14 +1023,18 @@ function startSkeletonLoop() {
             const back = spine && currentAngle === 'lateral' ? spine.tracker.measure(now) : null;
             if (back) replayRecorder.addBack(t, back);
             trace?.add(t, lms, back);
-            const { repDone, angles, atDepth, depthRatio } = part.add(t, square, { back, bodyScale });
+            const { repDone, angles, atDepth, tooShallow } = part.add(t, square, { back, bodyScale });
+            if (tooShallow) {
+              say("Not low enough to count. Go lower only if it's comfortable.");
+              showToast("That one wasn't low enough to count");
+            }
             if (repDone) {
               onRepDone();
               if (!isRecording && !isPositioning) return; // that was the last one
               if (isPositioning) { animFrameId = requestAnimationFrame(loop); return; }
             }
-            if (atDepth) { debugCapturedFrames++; if (depthRatio >= 0.88) debugDepthFrames++; }
-            if (angles && recordingFrameCount % 4 === 0) updateDebugOverlay(angles, depthRatio, atDepth, debugCapturedFrames, debugDepthFrames);
+            if (atDepth) debugCapturedFrames++;
+            if (angles && recordingFrameCount % 4 === 0) updateDebugOverlay(angles, atDepth, debugCapturedFrames);
 
             // 3D mode: reveal Next/Finish button once minimum frames collected
             if (is3D && part.frames >= MIN_3D_PHASE_FRAMES) {

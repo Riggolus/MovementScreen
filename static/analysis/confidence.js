@@ -13,7 +13,7 @@ const MEASURED_FROM = [
   [/Foot |Heel Rise/,                      parts('KNEE', 'ANKLE', 'HEEL')],
   [/Dorsiflexion|Tibial/,                  parts('KNEE', 'ANKLE')],
   [/Knee/,                                 parts('HIP', 'KNEE', 'ANKLE')],
-  [/Squat Depth/,                          parts('HIP', 'KNEE')],
+  [/Squat Depth/,                          parts('HIP', 'ANKLE')],
   [/Hip Lateral Shift/,                    parts('HIP', 'ANKLE')],
   [/Pelvic/,                               parts('HIP')],
   [/Hip Flexion/,                          parts('SHOULDER', 'HIP', 'KNEE')],
@@ -48,7 +48,7 @@ function trackingQuality(joints, segment, reps) {
 
 // Roughly how far a value can drift from tracking noise alone
 const NOISE = [
-  [/heel rise/, 0.1], [/depth ratio/, 0.04], [/asymmetry/, 0.05], [/normalized|torso lengths/, 0.03],
+  [/heel rise/, 0.1], [/depth ratio|hip drop/, 0.03], [/asymmetry/, 0.05], [/normalized|torso lengths/, 0.03],
   [/tilt|lateral flexion/, 2], [/\(deg\)/, 4],
 ];
 

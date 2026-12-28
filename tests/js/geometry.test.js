@@ -32,7 +32,7 @@ for (const [name, aspect] of [['portrait', 9 / 16], ['landscape', 16 / 9], ['4:3
     near(a.headForwardOffset, 0.03 / 0.25);
   });
   test(`squat depth gate gives the same answer in ${name} video`, () => {
-    const at = pose => acceptFrameSquat(toSquare(squat(aspect, pose), aspect), 'lateral', 'left').accepted;
+    const at = pose => acceptFrameSquat(toSquare(squat(aspect, pose), aspect), 'left').accepted;
     assert.equal(at({ lean: 35, shin: 30, thigh: 80 }), true);  // knee at 70 degrees
     assert.equal(at({ lean: 10, shin: 15, thigh: 35 }), false); // knee at 130 degrees
   });

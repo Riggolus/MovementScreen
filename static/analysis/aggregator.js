@@ -6,10 +6,9 @@
 
 import { detectCompensations } from './compensation.js';
 import { topOfReach } from './overhead.js';
+import { bottomOfRep, SHALLOW } from './depth.js';
 import { SCORING_VERSION, worstRating, isRatioField } from './ratings.js';
 
-// Must match FRONTAL_FULL_DEPTH_FRACTION in screens.js
-const FRONTAL_FULL_DEPTH_FRACTION = 0.90;
 
 // ---------------------------------------------------------------------------
 // Tracked fields: camelCase key used in JS angle objects, snake_case field
@@ -160,6 +159,7 @@ const MIN_FRAMES_PER_REP = 3;
 /** When a rep was at its lowest: the most bent knee, or its middle if unknown. */
 function bottomOf(set) {
   if (set.some(f => f.angles.reachHeight != null)) return topOfReach(set)[0].t;
+  if (set.some(f => f.angles.hipDrop != null)) return set.reduce((a, b) => (b.angles.hipDrop > a.angles.hipDrop ? b : a)).t;
   const bend = f => Math.min(f.angles.leftKneeFlexion ?? 180, f.angles.rightKneeFlexion ?? 180);
   const lowest = set.reduce((a, b) => (bend(b) < bend(a) ? b : a));
   const highest = Math.max(...set.map(bend));
@@ -209,7 +209,6 @@ export function createAggregator(screenName) {
     // -----------------------------------------------------------------------
     const frames = subset.map(f => f.angles);
     const depthFrames = subset.filter(f => f.depthRatio >= VALGUS_DEPTH_FRACTION).map(f => f.angles);
-    const maxDepthRatio = Math.max(0, ...subset.map(f => f.depthRatio));
     const worst = {};
 
     // Valgus metrics use only deep frames to avoid dilution from descent/ascent
@@ -308,7 +307,6 @@ export function createAggregator(screenName) {
       detectCompensations(worst, cameraAngle, thresholds, screenType, lateralSide, leanAllowance);
 
     // Depth findings for squat — independent of compensation results.
-    // Uses maxDepthRatio tracked across all captured frames.
     // A squat with no usable frames is reported as not assessable by the caller.
     if (screenType === 'squat' && frames.length > 0) {
       if (cameraAngle === 'lateral') {
@@ -338,17 +336,17 @@ export function createAggregator(screenName) {
           }
         }
       } else {
-        worst.deepestRatio = maxDepthRatio;
-        // Frontal: frames captured but depth was reduced
-        if (maxDepthRatio < FRONTAL_FULL_DEPTH_FRACTION) rawFindings.push({
+        const drop = Math.max(0, ...frames.map(f => f.hipDrop ?? 0));
+        if (drop > 0) worst.squatDrop = drop;
+        if (drop > 0 && drop < SHALLOW.mild) rawFindings.push({
           name: 'Reduced Squat Depth',
-          severity: 'mild',
+          severity: drop < SHALLOW.moderate ? 'moderate' : 'mild',
           description:
-            `Squat did not reach near-parallel depth (max depth ratio: ${maxDepthRatio.toFixed(2)}). ` +
-            'Reduced depth may reflect ankle dorsiflexion restriction, hip mobility limitation, or deliberate avoidance.',
-          metricValue: Math.round(maxDepthRatio * 100) / 100,
-          metricLabel: 'max depth ratio',
-          limit: FRONTAL_FULL_DEPTH_FRACTION,
+            `Your hips came down ${Math.round(drop * 100)}% of the way from standing to your ankles. ` +
+            'Limited depth may come from the ankles or hips, or from choosing to stop high.',
+          metricValue: Math.round(drop * 100) / 100,
+          metricLabel: 'hip drop (share of standing height)',
+          limit: SHALLOW.mild,
           limitIsMinimum: true,
         });
       }
@@ -384,8 +382,8 @@ export function createAggregator(screenName) {
     const repFrames = reps
       .map(rep => ({ rep, set: captured.filter(f => f.t >= rep.start && f.t <= rep.end) }))
       .filter(r => r.set.length >= MIN_FRAMES_PER_REP)
-      .map(r => ({ ...r, set: overhead ? topOfReach(r.set) : r.set }));
-    const used = repFrames.length ? repFrames.flatMap(r => r.set) : overhead ? topOfReach(captured) : captured;
+      .map(r => ({ ...r, set: overhead ? topOfReach(r.set) : bottomOfRep(r.set) }));
+    const used = repFrames.length ? repFrames.flatMap(r => r.set) : overhead ? topOfReach(captured) : bottomOfRep(captured);
     const frames = used.map(f => f.angles);
 
     // -----------------------------------------------------------------------

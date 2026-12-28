@@ -90,6 +90,7 @@ const METRIC_FORMAT = {
   'asymmetry ratio':                    v => `${percent(v)} side-to-side difference`,
   'share of own range':                 percent,
   'seconds':                            v => `${Math.round(v)}s`,
+  'hip drop (share of standing height)': v => `hips down ${percent(v)}`,
   'max depth ratio':                    v => `${percent(v)} of full depth`,
 };
 

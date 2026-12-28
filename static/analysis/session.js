@@ -6,7 +6,8 @@
  */
 import { computeJointAngles } from './joint_angles.js';
 import { createAggregator, createGaitAggregator } from './aggregator.js';
-import { acceptFrame, acceptFrameGait } from './screens.js';
+import { acceptFrameGait } from './screens.js';
+import { createDepthGate } from './depth.js';
 import { createRepTracker } from './reps.js';
 import { measureReach, reachThresholds, unevenReach } from './overhead.js';
 import { leanAllowance } from './body_measurements.js';
@@ -26,7 +27,7 @@ export const ANGLE_LABEL = { anterior: 'Anterior', lateral: 'Lateral', '3d': 'Mu
 export function createPart(screen, view) {
   const gait = screen === 'gait', name = SCREEN_NAMES[screen] ?? screen;
   const aggregator = gait ? createGaitAggregator(name) : createAggregator(name);
-  const reps = createRepTracker(), spineFrames = [];
+  const reps = createRepTracker(), spineFrames = [], gate = gait ? null : createDepthGate(screen, view);
   let frames = 0, bodyFrames = 0;
   return {
     view, aggregator, spineFrames,
@@ -49,13 +50,14 @@ export function createPart(screen, view) {
       }
       const lateral = view.angle === 'lateral';
       const bodyFit = bodyScale?.update(square, 1, lateral ? view.lateralSide : null);
-      const { accepted, depthRatio } = acceptFrame(screen, square, view);
+      const { accepted, depthRatio, drop, tooShallow } = gate(square, t);
       // Only the bottom of the squat is rated
       if (back && lateral && accepted) spineFrames.push({ t, curve: back.curve, points: back.points, reason: back.reason });
       const repDone = reps.update(t, accepted);
       // Skip frames where a limb looks longer than it can be (tracking glitch)
       const atDepth = accepted && (bodyFit?.plausible ?? true);
       const angles = computeJointAngles(square, bodyFit?.body);
+      if (drop !== undefined) angles.hipDrop = drop;
       const reach = screen === 'overhead' ? measureReach(square, view) : null;
       if (reach) {
         const { raised, height, ...measured } = reach;
@@ -67,7 +69,7 @@ export function createPart(screen, view) {
         aggregator.addFrame(angles, depthRatio, t);
         frames++;
       }
-      return { repDone, angles, atDepth, depthRatio };
+      return { repDone, angles, atDepth, depthRatio, tooShallow: !!tooShallow };
     },
   };
 }

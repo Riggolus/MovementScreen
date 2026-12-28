@@ -4,6 +4,7 @@
  * of the same test: same movement, camera view, side and lead leg.
  */
 import { formatMeasurement } from './ratings.js';
+import { SHALLOW } from './depth.js';
 import { shownPercent } from '../spine/baseline.js';
 
 const SCREEN = { squat: 'Squat', lunge: 'Split squat', overhead: 'Overhead reach', gait: 'Walk', hinge: 'Hip hinge', plank: 'Plank', catcow: 'Cat-cow' };
@@ -69,7 +70,7 @@ const MEASURES = [
   { key: 'shoulderTiltDegrees', label: 'Shoulder tilt', view: 'anterior', screens: REPS, cutoff: 'shoulder_tilt', unit: DEG, margin: 2, signed: true },
   ...pair(s => `${s}FootPronation`, s => `${s} foot rolling in`, { view: 'anterior', screens: BOTH, cutoff: 'foot_pronation', unit: HIP, margin: 0.03 }),
   ...pair(s => `${s}FootSupination`, s => `${s} foot rolling out`, { view: 'anterior', screens: BOTH, cutoff: 'foot_supination', unit: HIP, margin: 0.03 }),
-  { key: 'deepestRatio', label: 'Squat depth', view: 'anterior', screens: ['squat'], limit: 0.9, lowerIsWorse: true, unit: 'max depth ratio', margin: 0.04 },
+  { key: 'squatDrop', label: 'Squat depth', view: 'anterior', screens: ['squat'], limit: SHALLOW.mild, lowerIsWorse: true, unit: 'hip drop (share of standing height)', margin: 0.04 },
 
   { key: 'trunkLeanDegrees', label: 'Forward trunk lean', view: 'lateral', screens: ['squat'], cutoff: 'squat_trunk_lean', allowance: true, unit: DEG, margin: 4 },
   { key: 'trunkLeanDegrees', label: 'Forward trunk lean', view: 'lateral', screens: UPRIGHT, cutoff: 'trunk_lean', unit: DEG, margin: 4 },
@@ -135,7 +136,7 @@ export function measurementsOf(a, thresholds) {
 
 /** "9%" or "43°" */
 export const shortValue = (m, value = m.value) =>
-  formatMeasurement({ metric_label: m.unit, metric_value: value }).split(' ')[0];
+  formatMeasurement({ metric_label: m.unit, metric_value: value }).replace('hips down ', '').split(' ')[0];
 
 /**
  * What changed between two recordings of one test. Null when they can't be
