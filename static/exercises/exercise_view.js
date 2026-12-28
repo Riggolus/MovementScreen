@@ -241,13 +241,15 @@ export function createExerciseView(root, app) {
     async function film() {
       const video = $('video'), canvas = $('canvas'), ctx = canvas.getContext('2d');
       const fail = message => { if (!stopped) { stop(); stopRunning = null; plan.back(message); } };
-      let hasUltraWide;
-      try { ({ stream, hasUltraWide } = await openCamera({ facing, ultraWide })); } catch { fail('Could not open the camera. Check its permission and try again.'); return; }
-      // They may have left while the permission prompt was open
-      if (stopped) { stream.getTracks().forEach(t => t.stop()); return; }
-      video.srcObject = stream;
       video.style.transform = canvas.style.transform = facing === 'user' ? 'scaleX(-1)' : '';
-      $('#ex-wide').hidden = !hasUltraWide;
+      setText('.position-message', 'Opening the camera…');
+      let camera;
+      try {
+        camera = await openCamera(video, { facing, ultraWide, isStopped: () => stopped, onStream: s => { stream = s; } });
+      } catch { fail('Could not open the camera. Check its permission and try again.'); return; }
+      if (stopped) return;
+      if (!camera.picture) say('The camera opened, but there is no picture. Close other apps that use it, or flip the camera.');
+      $('#ex-wide').hidden = !camera.hasUltraWide;
       setText('#ex-wide span', ultraWide ? 'Normal lens' : 'Wide lens');
       setText('.position-message', 'Loading body tracking…');
       let lastVideoTime = -1, logged = false;
