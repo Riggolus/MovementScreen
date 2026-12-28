@@ -1,9 +1,9 @@
 {
   "format": 1,
   "id": "plank",
-  "version": 3,
+  "version": 4,
   "name": "Forearm plank",
-  "summary": "Core endurance, with your hip position checked as you hold",
+  "summary": "Core endurance, with your hips and back checked as you hold",
   "coaching": "coached",
   "review": { "status": "draft", "by": null },
   "planning": {
@@ -19,7 +19,7 @@
   "guide": {
     "demo": { "scene": "plank" },
     "steps": [
-      "Lie side-on to the camera with your elbows under your shoulders.",
+      "Lie roughly side-on to the camera with your elbows under your shoulders.",
       "Lift up onto your forearms and toes, in one straight line.",
       "Breathe normally. The time starts and stops by itself."
     ],
@@ -34,12 +34,14 @@
     "position": [
       { "measure": "trunk_lean", "min": 55, "max": 125, "say": "Get into your plank" },
       { "measure": "knee_bend", "max": 45, "if_seen": true, "say": "Straighten your legs" },
-      { "measure": "arm_drop", "min": 0.25, "say": "Lift up onto your forearms" },
+      { "measure": "elbow_drop", "min": 0.3, "say": "Lift up onto your forearms" },
       { "measure": "hip_bend", "max": 50, "say": "Lower your hips into a straight line" }
     ],
     "faults": [
       { "id": "hips-low", "name": "Hips dropped", "cue": "Lift your hips a little.", "measure": "hip_sag", "over": 14, "during": "hold" },
-      { "id": "hips-high", "name": "Hips lifted", "cue": "Lower your hips a little.", "measure": "hip_sag", "under": -14, "during": "hold" }
+      { "id": "hips-high", "name": "Hips lifted", "cue": "Lower your hips a little.", "measure": "hip_sag", "under": -14, "during": "hold" },
+      { "id": "back-sinking", "name": "Back sank as you held", "cue": "Your back is sinking. Tighten your stomach.", "measure": "back_change", "under": -14, "during": "hold", "unless": "hips-low" },
+      { "id": "back-rounding", "name": "Back rounded as you held", "cue": "Your back is rounding. Flatten it a little.", "measure": "back_change", "over": 14, "during": "hold", "unless": "hips-high" }
     ]
   }
 }

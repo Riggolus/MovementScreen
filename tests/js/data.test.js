@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { confidenceOf, addConfidence, confidenceText } from '../../static/analysis/confidence.js';
-import { writeBackup, readBackup, newEntries, writeCsv } from '../../static/data/backup.js';
+import { writeBackup, readBackup, newEntries, newWorkouts, writeCsv } from '../../static/data/backup.js';
 import { createReplayRecorder } from '../../static/replay/replay_data.js';
 import { DEFAULT_THRESHOLDS as D } from '../../static/analysis/thresholds.js';
 import { LM } from '../../static/analysis/joint_angles.js';
@@ -77,6 +77,15 @@ test('a backup restores records, replays and settings', () => {
   assert.equal(b.entries[1].record.worst_severity, 'C');
   assert.deepEqual(b.settings, { ms_profile: '{"name":"Jo","heightCm":170}', ms_voice: 'off' });
   assert.equal(readBackup(writeBackup([], {}).join('')).entries.length, 0);
+});
+
+test('a backup restores workouts, and refuses damaged ones', () => {
+  const set = { exercise: 'plank', version: 4, name: 'Forearm plank', set: 1, side: null, view: 'lateral', unit: 'seconds', target: 20, done: 18, checked: true, faults: [{ name: 'Hips dropped', count: 1 }], back: { problem: 'an arm was in front of your back' } };
+  const workout = { recorded_at: '2026-01-05T10:00:00.000Z', name: 'Test', sets: [set] };
+  const b = readBackup(writeBackup([], {}, [{ ...workout, id: 3 }, { ...workout, sets: [{ ...set, done: 'lots' }] }, { ...workout, recorded_at: 'x' }]).join(''));
+  assert.deepEqual([b.workouts, b.skipped], [[workout], 2]);
+  assert.deepEqual([newWorkouts(b.workouts, [workout]).length, newWorkouts(b.workouts, []).length], [0, 1]);
+  assert.deepEqual(readBackup('{"format":"movementscreen-backup","version":1,"assessments":[]}').workouts, []);
 });
 
 test('restoring twice adds nothing the second time', () => {

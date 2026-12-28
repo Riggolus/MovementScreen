@@ -34,6 +34,7 @@ import {
   getAssessments,
   getAssessment,
   deleteAssessment,
+  getWorkouts, deleteWorkout,
 } from './db/local_db.js';
 import { computeGlobalSummary } from './analysis/movement_summary.js';
 import { getBody, createBodyScale } from './analysis/body_measurements.js';
@@ -49,6 +50,7 @@ import { GAIT_ENABLED, isOffered } from './features.js';
 import { createGuidedView, fullCardHtml, wholeBodyHtml } from './guided/guided_view.js';
 import { createExerciseView, mountExerciseList } from './exercises/exercise_view.js';
 import { PAIN_AREAS } from './exercises/schema.js';
+import { mountWorkouts } from './exercises/history.js';
 import { FULL_TESTS, getExcluded, setIncluded, getSession, markStep, groupFull } from './guided/plan.js';
 import { createBodyView } from './body/body_view.js';
 
@@ -1634,15 +1636,21 @@ function renderHistory(assessments, summary) {
     <div class="settings-tabs prog-tabs">
       <button class="stab-btn active" data-prog-tab="overview">Overview</button>
       <button class="stab-btn" data-prog-tab="tests">By test</button>
+      <button class="stab-btn" data-prog-tab="workouts">Workouts</button>
       <button class="stab-btn" data-prog-tab="sessions">All sessions</button>
     </div>
     <div class="stab-panel active" id="prog-tab-overview">${overviewHtml}</div>
     <div class="stab-panel" id="prog-tab-tests"></div>
+    <div class="stab-panel" id="prog-tab-workouts"></div>
     <div class="stab-panel" id="prog-tab-sessions">${sessionsHtml}</div>
   `;
 
   views.history.innerHTML = html;
   renderByTest(document.getElementById('prog-tab-tests'), assessments.filter(isOffered).map(applyDisabledFindings), getThresholds());
+
+  const workoutsPanel = document.getElementById('prog-tab-workouts');
+  getWorkouts().then(records => mountWorkouts(workoutsPanel, records, { remove: deleteWorkout }))
+    .catch(() => { workoutsPanel.innerHTML = '<p class="empty-state">Your workouts could not be loaded.</p>'; });
 
   // Tab switching
   views.history.querySelectorAll('[data-prog-tab]').forEach(btn => {
@@ -4080,7 +4088,7 @@ const guidedView = createGuidedView(views.guided, {
 document.getElementById('full-slot').addEventListener('click', e => { if (e.target.closest('#full-open')) openGuided(); });
 
 // ── Exercises ─────────────────────────────────────────────
-const exerciseView = createExerciseView(views.exercise, { home: () => showView('setup'), getLimits: getThresholds });
+const exerciseView = createExerciseView(views.exercise, { home: () => showView('setup'), getLimits: getThresholds, getSpine });
 mountExerciseList(document.getElementById('exercise-slot'), plan => { showView('exercise'); exerciseView.open(plan); });
 
 // ── Boot ─────────────────────────────────────────────────

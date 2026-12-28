@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "squat",
-  "version": 3,
+  "version": 4,
   "name": "Bodyweight squat",
   "summary": "Leg strength, with your form checked on every rep",
   "coaching": "coached",
@@ -23,7 +23,7 @@
       "Push your hips back and bend your knees, keeping your heels down.",
       "Go as low as is comfortable, then stand up tall."
     ],
-    "camera": "Phone at hip height, about 2 m away, with your whole body in view.",
+    "camera": "Phone at hip height, about 2 m away, with your whole body in view. Side-on, keep your arms out in front so your back can be seen.",
     "views": ["anterior", "lateral"],
     "safety": "Stop if anything hurts. Only go as low as is comfortable."
   },

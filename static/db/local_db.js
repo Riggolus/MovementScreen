@@ -3,13 +3,15 @@
  * IndexedDB wrapper for offline assessment storage.
  *
  * DB name    : MovementScreenDB
- * Version    : 2
+ * Version    : 3
  * Object store: assessments
  *   - keyPath      : id  (autoIncrement)
  *   - index recorded_at (not unique)
  *   - index synced      (not unique)
  * Object store: replays, one per assessment
  *   - keyPath      : assessment_id
+ * Object store: workouts, as exercises/history.js makes them
+ *   - keyPath      : id  (autoIncrement)
  *
  * All public functions return Promises.
  * Raw IDBRequest events are wrapped manually — no async/await over IDB calls.
@@ -18,9 +20,10 @@
 import { upgradeAssessment } from '../analysis/ratings.js';
 
 const DB_NAME    = 'MovementScreenDB';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE      = 'assessments';
 const REPLAYS    = 'replays';
+const WORKOUTS   = 'workouts';
 
 // ---------------------------------------------------------------------------
 // openDB
@@ -50,6 +53,7 @@ export function openDB() {
         store.createIndex('synced',      'synced',      { unique: false });
       }
       if (!db.objectStoreNames.contains(REPLAYS)) db.createObjectStore(REPLAYS, { keyPath: 'assessment_id' });
+      if (!db.objectStoreNames.contains(WORKOUTS)) db.createObjectStore(WORKOUTS, { keyPath: 'id', autoIncrement: true });
     };
 
     req.onsuccess = (event) => {
@@ -224,6 +228,38 @@ export function getReplay(assessmentId) {
     const req = db.transaction(REPLAYS, 'readonly').objectStore(REPLAYS).get(assessmentId);
     req.onsuccess = () => resolve(req.result ?? null);
     req.onerror   = () => reject(req.error);
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Workouts
+// ---------------------------------------------------------------------------
+
+/** Add one or more. Adds all of them or none. */
+export function addWorkouts(records) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(WORKOUTS, 'readwrite');
+    for (const r of records) tx.objectStore(WORKOUTS).add(r);
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('There may not be enough space.'));
+  }));
+}
+
+/** @returns {Promise<Object[]>} newest first */
+export function getWorkouts() {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const req = db.transaction(WORKOUTS, 'readonly').objectStore(WORKOUTS).getAll();
+    req.onsuccess = () => resolve(req.result.sort((a, b) => Date.parse(b.recorded_at) - Date.parse(a.recorded_at)));
+    req.onerror   = () => reject(req.error);
+  }));
+}
+
+export function deleteWorkout(id) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(WORKOUTS, 'readwrite');
+    tx.objectStore(WORKOUTS).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = tx.onabort = () => reject(tx.error);
   }));
 }
 

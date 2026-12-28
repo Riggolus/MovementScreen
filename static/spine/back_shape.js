@@ -73,9 +73,11 @@ const LOOK = {
   start:   { name: 'Start',             color: '#257de0' },
   end:     { name: 'End',               color: '#f47230' },
   hold:    { name: 'Your hold',         color: 'var(--text)' },
+  standing: { name: 'Standing',         color: '#257de0' },
+  bottom:  { name: 'At the bottom',     color: '#f47230' },
 };
 export const isShape = s => s?.key in LOOK && Number.isFinite(s.total) && Array.isArray(s.d) && s.d.length === KEPT && s.d.every(Number.isFinite);
-const COMPARED = [['now', 'flat'], ['rounded', 'arched'], ['start', 'end']];
+const COMPARED = [['now', 'flat'], ['rounded', 'arched'], ['start', 'end'], ['standing', 'bottom']];
 
 /** @param {{key, total, d: number[]}[]} [shapes] */
 export function backShapeHtml(shapes = []) {

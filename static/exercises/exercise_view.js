@@ -3,7 +3,12 @@
  * The screens for one exercise or a whole workout: what it is, the camera with
  * its rests, and how it went. workout.js decides what happens when.
  */
-import { createWorkout, stepName, STARTER } from './workout.js';
+import { createWorkout, stepName, doseOf, STARTER } from './workout.js';
+import { recordOf, comparison } from './history.js';
+import { backLine } from './back_log.js';
+import { backShapeHtml } from '../spine/back_shape.js';
+import { createSpineTracker } from '../spine/spine_tracker.js';
+import { addWorkouts, getWorkouts } from '../db/local_db.js';
 import { listExercises, getExercise } from './library.js';
 import { movementScene, poseScene } from '../demos/scenes.js';
 import { playDemo } from '../demos/player.js';
@@ -43,11 +48,11 @@ export async function mountExerciseList(root, open) {
       </button>`).join('')}`;
   root.querySelectorAll('[data-exercise]').forEach(b => b.addEventListener('click', () => open({ name: exercises[b.dataset.exercise].name, items: [exercises[b.dataset.exercise]] })));
   root.querySelector('[data-workout]').addEventListener('click', () => open({
-    name: STARTER.name, items: STARTER.items.map(i => ({ ...exercises.find(e => e.id === i.id), view: i.view })).filter(i => i.version),
+    name: STARTER.name, items: STARTER.items.map(i => ({ ...exercises.find(e => e.id === i.id), view: i.view, views: i.views })).filter(i => i.version),
   }));
 }
 
-/** @param {{home: () => void, getLimits: () => Object}} app */
+/** @param {{home: () => void, getLimits: () => Object, getSpine: () => Object|null}} app */
 export function createExerciseView(root, app) {
   let stopRunning = null, visit = 0, facing = 'user', ultraWide = false;
   const $ = s => root.querySelector(s);
@@ -58,13 +63,13 @@ export function createExerciseView(root, app) {
     stopRunning = null;
   }
 
-  /** @param {{name: string, items: Array}} plan - items name exercises from the list, each with an optional view */
+  /** @param {{name: string, items: Array}} plan - items name exercises from the list, each with an optional view, or views for each set */
   async function open(plan) {
     close();
     const mine = visit;
     root.innerHTML = '<div class="guided"><p class="guided-lead" role="status">Getting ready…</p></div>';
     try {
-      const items = await Promise.all(plan.items.map(async i => ({ exercise: await getExercise(i), view: i.view })));
+      const items = await Promise.all(plan.items.map(async i => ({ exercise: await getExercise(i), view: i.view, views: i.views })));
       if (mine !== visit) return;
       if (items.length === 1) showIntro(items[0].exercise); else showWorkout(plan.name, items);
     } catch (err) {
@@ -83,7 +88,7 @@ export function createExerciseView(root, app) {
         <h1>${escape(name)}</h1>
         <p class="guided-lead">Start it, set the phone down, and follow the voice. It moves on by itself, and shows how each set went while you rest.</p>
         ${warning(note)}
-        <ul class="exercise-sets">${items.map(({ exercise: e }) => `<li><span>${escape(e.name)}</span><strong>${doseText(e.dose)}</strong></li>`).join('')}</ul>
+        <ul class="exercise-sets">${items.map(i => `<li><span>${escape(i.exercise.name)}</span><strong>${doseText(doseOf(i))}</strong></li>`).join('')}</ul>
         <h2 class="section-title">Set up the phone</h2>
         <ol class="exercise-steps">
           <li>Stand it upright at about knee height, such as on a chair seat, with the screen facing you.</li>
@@ -145,6 +150,7 @@ export function createExerciseView(root, app) {
         <p class="rest-did">${r.did}</p>
         ${r.reps.length ? `<ol class="rest-reps" aria-label="Each rep">${r.reps.map((x, i) => `<li class="${x.ok ? 'is-ok' : 'is-off'}">${i + 1}<span>${icon(x.ok ? 'check' : 'warning', 14)}</span><span class="sr-only">${x.ok ? 'good form' : 'needs work'}</span></li>`).join('')}</ol>` : ''}
         ${r.faults.slice(0, 2).map(f => `<p><strong>${escape(f.name)}</strong>: ${times(f)}${change(f)}</p>`).join('')}
+        ${r.back ? `<p>${escape(r.back)}</p>` : ''}
         ${r.better.slice(0, 1).map(n => `<p class="is-good">Fixed since last set: ${escape(n.toLowerCase())}</p>`).join('')}
         ${r.worked && r.checked && !r.faults.length && !r.better.length ? '<p class="is-good">Good form all the way through</p>' : ''}
         ${r.worked && !r.checked ? '<p>Timed only. Your position could not be checked.</p>' : ''}
@@ -179,10 +185,11 @@ export function createExerciseView(root, app) {
         </div></div>`;
     window.scrollTo(0, 0);
 
-    let stopped = false, raf = 0, wakeLock = null, stream = null, landmarker = null, retrackedAt = 0, shown = null, resting = null;
-    const workout = createWorkout(items, app.getLimits());
-    const stop = stopRunning = () => {
+    let stopped = false, raf = 0, wakeLock = null, stream = null, landmarker = null, tracker = null, tooSlow = false, retrackedAt = 0, shown = null, resting = null;
+    const workout = createWorkout(items, app.getLimits(), app.getSpine());
+    const stop = () => {
       stopped = true;
+      tracker?.release();
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach(t => t.stop());
       wakeLock?.release().catch(() => {});
@@ -194,7 +201,14 @@ export function createExerciseView(root, app) {
       stop();
       stopRunning = null;
       say('All done. Well done.');
-      showSummary(plan, workout.done);
+      showSummary(plan, workout.done, tooSlow);
+    };
+    // Leaving halfway keeps what was done
+    stopRunning = () => {
+      workout.end();
+      stop();
+      const record = recordOf(plan.name, workout.done);
+      if (record) addWorkouts([record]).catch(err => console.error('Workout not saved', err));
     };
     $('#ex-finish').addEventListener('click', finish);
     $('#ex-skip').addEventListener('click', () => workout.skipRest(performance.now()));
@@ -204,8 +218,8 @@ export function createExerciseView(root, app) {
 
     const setText = (selector, text) => { const el = $(selector); if (el.textContent !== text) el.textContent = text; };
     /** @returns {string} how to draw the person */
-    function step(landmarks, now, aspect) {
-      const s = workout.tick(landmarks, now, aspect);
+    function step(landmarks, now, aspect, back) {
+      const s = workout.tick(landmarks, now, aspect, back);
       if (s.say && s.mode !== 'done') say(s.say);
       if (s.mode === 'done') { finish(); return 'good'; }
       setText('.spine-step', s.heading);
@@ -223,7 +237,7 @@ export function createExerciseView(root, app) {
       const { exercise, view, side } = workout.step, key = `${exercise.id} ${side}`;
       if (key !== shown) { shown = key; demo($('.workout-pip .movement-demo'), exercise, view, side); }
       // Now and then body tracking settles on the wrong shape and stays there. Changing an option restarts it
-      if (s.retrack && landmarker && now - retrackedAt > RETRACK_EVERY_MS) { retrackedAt = now; landmarker.setOptions({ numPoses: 1 }).catch(() => {}); }
+      if (s.retrack && now - retrackedAt > RETRACK_EVERY_MS) { retrackedAt = now; (tracker ? tracker.restart() : landmarker.setOptions({ numPoses: 1 })).catch(() => {}); }
       return s.look;
     }
     if (workout.opening) say(workout.opening);
@@ -253,7 +267,18 @@ export function createExerciseView(root, app) {
       setText('#ex-wide span', ultraWide ? 'Normal lens' : 'Wide lens');
       setText('.position-message', 'Loading body tracking…');
       let lastVideoTime = -1, logged = false;
-      try { landmarker = await loadLandmarker(getPoseModel()); } catch { fail('Body tracking could not load. Please try again.'); return; }
+      const model = getPoseModel();
+      // Following the back needs the outline of the body too, which is more work for the phone
+      if (workout.steps.some(s => s.view === 'lateral' && s.exercise.coaching !== 'guided')) {
+        tracker = await createSpineTracker(model, app.getSpine()?.delegate).catch(() => null);
+      }
+      try { if (!tracker) landmarker = await loadLandmarker(model); } catch { fail('Body tracking could not load. Please try again.'); return; }
+      if (stopped) { tracker?.release(); return; }
+      /** Carry on without the outline. Nothing else needs it. */
+      const dropOutline = () => {
+        tooSlow = true;
+        loadLandmarker(model).then(l => { landmarker = l; tracker.release(); tracker = null; }).catch(() => {});
+      };
 
       const loop = () => {
         if (stopped) return;
@@ -261,8 +286,11 @@ export function createExerciseView(root, app) {
           lastVideoTime = video.currentTime;
           const now = performance.now(), { videoWidth: w, videoHeight: h } = video;
           try {
-            const landmarks = landmarker.detectForVideo(video, now).landmarks?.[0] ?? null;
-            const look = step(landmarks && toSquare(landmarks, w / h), now, w / h);
+            const landmarks = (tracker ? tracker.detect(video, now) : landmarker.detectForVideo(video, now)).landmarks?.[0] ?? null;
+            const back = tracker && !tooSlow && workout.wantsBack ? tracker.measure(now) : null;
+            const look = step(landmarks && toSquare(landmarks, w / h), now, w / h, back);
+            if (stopped) return;
+            if (tracker && !tooSlow && tracker.tooSlow()) dropOutline();
             if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
             ctx.clearRect(0, 0, w, h);
             if (landmarks) drawPose(ctx, landmarks, w, h, LOOK[look]);
@@ -277,7 +305,22 @@ export function createExerciseView(root, app) {
     }
   }
 
-  function showSummary(plan, done) {
+  async function saveAndCompare(plan, done) {
+    const record = recordOf(plan.name, done), note = $('[data-saved]');
+    if (!record) { note.remove(); return; }
+    try {
+      const earlier = await getWorkouts();
+      await addWorkouts([record]);
+      if (!note.isConnected) return;
+      note.textContent = 'Saved. See it under Progress, Workouts.';
+      root.querySelectorAll('[data-last]').forEach(el => { el.textContent = comparison(record, earlier, el.dataset.last) ?? ''; });
+    } catch (err) {
+      console.error('Workout not saved', err);
+      note.textContent = `This workout could not be saved. ${err?.message ?? ''}`;
+    }
+  }
+
+  function showSummary(plan, done, tooSlow) {
     const exerciseHtml = ({ exercise }, item) => {
       const sets = done.filter(d => d.step.item === item), faults = exercise.tracking?.faults ?? [];
       const totalReps = sets.reduce((n, s) => n + s.report.reps.length, 0), byReps = !!exercise.dose.reps;
@@ -285,10 +328,13 @@ export function createExerciseView(root, app) {
       const seen = faults.map(f => ({ ...f, count: sets.reduce((n, s) => n + (s.result.faults[f.id] ?? 0), 0) })).filter(f => f.count > 0 || fixed(f.id) > 0);
       const often = f => (!byReps ? plural(f.count, 'time') : [f.count > 0 && `On ${f.count} of ${plural(totalReps, 'rep')}`, fixed(f.id) > 0 && `${f.count > 0 ? 'corrected' : 'Corrected'} mid-rep on ${f.count > 0 ? `${fixed(f.id)} more` : plural(fixed(f.id), 'rep')}`].filter(Boolean).join(', '));
       const checked = sets.some(s => s.report.worked && s.report.checked);
+      const backs = sets.filter(s => s.report.worked && s.result.back), shown = backs.filter(s => s.result.back.shapes?.length).at(-1);
       return `
         ${plan.items.length > 1 ? `<h2 class="section-title">${escape(exercise.name)}</h2>` : ''}
         ${sets.length ? `<ul class="exercise-sets">${sets.map(s => `<li><span>${s.report.set}</span><strong>${s.report.did}</strong></li>`).join('')}</ul>` : '<p class="guided-lead">Not done this time.</p>'}
-        ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || '<p class="guided-lead">No form problems seen from this camera view.</p>' : ''}`;
+        ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || '<p class="guided-lead">No form problems seen from this camera view.</p>' : ''}
+        ${backs.length ? `<div class="link-card"><h3>Your back</h3>${backs.map(s => `<p>${s.report.set}: ${escape(backLine(s.result.back) ?? 'Too short to compare the start and end')}</p>`).join('')}${shown ? backShapeHtml(shown.result.back.shapes) : ''}</div>` : ''}
+        <p class="workout-last" data-last="${escape(exercise.id)}"></p>`;
     };
     const worked = done.some(d => d.report.worked);
     root.innerHTML = `
@@ -300,11 +346,13 @@ export function createExerciseView(root, app) {
           <button class="btn-primary" data-go="home">Home</button>
           <button class="guided-link" data-go="again">Do it again</button>
         </div>
-        <p class="guided-note">Exercise results are not saved yet.</p>
+        ${tooSlow ? '<p class="guided-note">Your back was not followed, because this device is too slow for it.</p>' : ''}
+        <p class="guided-note" role="status" data-saved>Saving…</p>
       </div>`;
     $('[data-go=home]').addEventListener('click', app.home);
     $('[data-go=again]').addEventListener('click', () => plan.back(''));
     window.scrollTo(0, 0);
+    saveAndCompare(plan, done);
   }
 
   return { open, close };

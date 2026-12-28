@@ -3,12 +3,13 @@
  * Settings > Data: back up, restore, and export to a spreadsheet.
  */
 import { icon } from '../icons.js';
-import { getAssessments, getAllEntries, addEntries } from '../db/local_db.js';
+import { getAssessments, getAllEntries, addEntries, getWorkouts, addWorkouts } from '../db/local_db.js';
 import { mountCalibrationPanel } from '../calibration/calibration_panel.js';
-import { writeBackup, readBackup, newEntries, writeCsv } from './backup.js';
+import { writeBackup, readBackup, newEntries, newWorkouts, writeCsv } from './backup.js';
 
 const LAST_BACKUP_KEY = 'ms_last_backup';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const amounts = (assessments, workouts) => plural(assessments, 'assessment') + (workouts ? ` and ${plural(workouts, 'workout')}` : '');
 const longDate = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
 function readSettings() {
@@ -34,7 +35,7 @@ export function mountDataPanel(root, { thresholds, visible }) {
   root.innerHTML = `
     <div class="settings-section">
       <p class="settings-section-title">Backup</p>
-      <p class="settings-section-desc">Your assessments are only stored in this browser. Clearing its data or losing this device deletes them, so save a backup now and then. It holds your assessments, replays, profile and settings, and isn't encrypted, so keep it somewhere private.</p>
+      <p class="settings-section-desc">Your assessments and workouts are only stored in this browser. Clearing its data or losing this device deletes them, so save a backup now and then. It holds your assessments, workouts, replays, profile and settings, and isn't encrypted, so keep it somewhere private.</p>
       <div class="data-actions">
         <button type="button" class="btn-ghost" id="d-backup">${icon('download', 18)} Save a backup</button>
         <button type="button" class="btn-ghost" id="d-restore">${icon('upload', 18)} Restore a backup</button>
@@ -72,11 +73,11 @@ export function mountDataPanel(root, { thresholds, visible }) {
   });
 
   onClick($('d-backup'), status, async () => {
-    const entries = await getAllEntries();
-    download(writeBackup(entries, readSettings()), 'application/json', `movementscreen-backup-${today()}.json`);
+    const [entries, workouts] = await Promise.all([getAllEntries(), getWorkouts()]);
+    download(writeBackup(entries, readSettings(), workouts), 'application/json', `movementscreen-backup-${today()}.json`);
     localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
     showLast();
-    return `Backup created with ${plural(entries.length, 'assessment')}. Check your downloads.`;
+    return `Backup created with ${amounts(entries.length, workouts.length)}. Check your downloads.`;
   });
 
   onClick($('d-csv'), $('d-csv-status'), async () => {
@@ -95,18 +96,18 @@ export function mountDataPanel(root, { thresholds, visible }) {
     status.textContent = '';
     try {
       const backup = readBackup(await chosen.text());
-      const existing = await getAssessments(Infinity);
-      showConfirm(backup, newEntries(backup.entries, existing), existing.length === 0);
+      const [existing, workouts] = await Promise.all([getAssessments(Infinity), getWorkouts()]);
+      showConfirm(backup, newEntries(backup.entries, existing), newWorkouts(backup.workouts, workouts), existing.length + workouts.length === 0);
     } catch (err) { status.textContent = err?.message ?? "This file couldn't be read."; }
   });
 
-  function showConfirm(backup, fresh, deviceIsEmpty) {
-    const already = backup.entries.length - fresh.length;
+  function showConfirm(backup, fresh, workouts, deviceIsEmpty) {
+    const already = backup.entries.length - fresh.length + backup.workouts.length - workouts.length;
     const hasSettings = Object.keys(backup.settings).length > 0;
     confirmBox.innerHTML = `
       <div class="data-confirm">
         <p><strong>${backup.createdAt ? `Backup from ${longDate(backup.createdAt)}` : 'Backup'}</strong></p>
-        <p>${plural(fresh.length, 'assessment')} to add${already ? `, ${already} already on this device` : ''}${backup.skipped ? `, ${backup.skipped} unreadable` : ''}. Nothing you have now is deleted.</p>
+        <p>${amounts(fresh.length, workouts.length)} to add${already ? `, ${already} already on this device` : ''}${backup.skipped ? `, ${backup.skipped} unreadable` : ''}. Nothing you have now is deleted.</p>
         ${hasSettings ? `<label class="data-check"><input type="checkbox" id="d-settings" ${deviceIsEmpty ? 'checked' : ''} /> Also replace my profile, body measurements, cutoffs and other settings with the ones in this backup</label>` : ''}
         <div class="data-actions">
           <button type="button" class="btn-ghost" id="d-go">Restore</button>
@@ -117,9 +118,10 @@ export function mountDataPanel(root, { thresholds, visible }) {
     onClick($('d-go'), status, async () => {
       const withSettings = !!$('d-settings')?.checked;
       await addEntries(fresh);
+      await addWorkouts(workouts);
       if (withSettings) for (const [k, v] of Object.entries(backup.settings)) localStorage.setItem(k, v);
       confirmBox.innerHTML = '';
-      const done = `Restored ${plural(fresh.length, 'assessment')}${withSettings ? ' and your settings' : ''}.`;
+      const done = `Restored ${amounts(fresh.length, workouts.length)}${withSettings ? ' and your settings' : ''}.`;
       if (!withSettings) return done;
       setTimeout(() => location.reload(), 1500); // settings are read when the app starts
       return `${done} Restarting…`;

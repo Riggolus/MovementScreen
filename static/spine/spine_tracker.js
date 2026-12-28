@@ -45,6 +45,8 @@ export async function createSpineTracker(model = 'full', delegate = 'GPU') {
       const timed = times.slice(WARM_UP).sort((a, b) => a - b);
       return timed.length === TIMED && timed[TIMED >> 1] > TOO_SLOW_MS;
     },
+    /** Start tracking afresh, in case it has settled on the wrong shape. */
+    restart: () => landmarker.setOptions({ numPoses: 1 }),
     release,
   };
 }

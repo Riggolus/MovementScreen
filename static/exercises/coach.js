@@ -12,9 +12,11 @@ import { LM } from '../analysis/joint_angles.js';
 import { createRepTracker } from '../analysis/reps.js';
 import { createReader, MEASURES } from './measures.js';
 import { LOOSE } from '../spine/back_tests.js';
+import { createBackLog } from './back_log.js';
 import { repCall, numberWord } from '../voice.js';
 
 const READY_MS = 1000, STALL_MS = 500, LOST_MS = 1500, NEAR_MS = 1000, TWITCH_MS = 400;
+const SLIP_MS = 300;            // tracking often slips for a frame or two, which shouldn't start the wait again
 const RISEN = 0.7;             // back up, as a share of the smallest dip that counts as trying
 const BOTTOM = 0.8;            // the lowest part of a rep, where form is judged
 const HOLD_OUT_MS = 6000, MIN_HOLD_S = 3;
@@ -22,7 +24,7 @@ const HOLD_FAULT_MS = 1500, HOLD_CUE_AGAIN_MS = 8000, HOLD_FIXED_MS = 700;
 const SLACK = 0.2;             // once holding, positions may drift this much further than was needed to start
 // Nobody should have to walk over to the phone, so nothing waits for ever.
 // These count only the time someone is in view.
-const STUCK_MS = 4000, TIME_ANYWAY_MS = 30000, GIVE_UP_MS = 60000, IDLE_MS = 25000;
+const STUCK_MS = 4000, STUCK_UPRIGHT_MS = 12000, TIME_ANYWAY_MS = 30000, GIVE_UP_MS = 60000, IDLE_MS = 25000;
 // Speaking up during a rep: the fault must last, so one shaky frame isn't corrected
 const LIVE_MS = 300, LIVE_SPAN_MS = 200, LIVE_FRAMES = 3;
 const FOCUS_SHARE = 1 / 3;      // a fault on this many reps is worth a reminder before the next set
@@ -48,10 +50,10 @@ function forSide(exercise, side) {
   return JSON.parse(JSON.stringify(exercise).replaceAll('{side}', side).replaceAll('{other_side}', other));
 }
 
-export function createCoach(file, { view = null, side = null, limits = {} } = {}) {
+export function createCoach(file, { view = null, side = null, limits = {}, baseline = null } = {}) {
   const exercise = forSide(file, side);
   if (exercise.coaching === 'guided') return createTimer(exercise, side);
-  return exercise.dose.reps ? createRepCoach(exercise, view, limits) : createHoldCoach(exercise, view, limits, side);
+  return exercise.dose.reps ? createRepCoach(exercise, view, limits, baseline) : createHoldCoach(exercise, view, limits, side);
 }
 
 const resultOf = (exercise, extra) => ({ exercise: { id: exercise.id, version: exercise.version }, ...extra });
@@ -78,6 +80,9 @@ const CANT_SEE_ALL = "I can't see all of you. Move further from the phone";
 const CANT_SEE_KNEES = "I need to see you from your shoulders to your knees";
 const EDGE = 0.01; // joints wobble a little, even at the edge
 
+// Shoulder width over torso length. Few people lie down exactly side-on, and hips can still be judged at a diagonal
+const SIDE_ON = 0.42, SIDE_ON_FLOOR = 0.6, DIAGONAL = 0.95;
+
 /** Is all of them in the picture, big enough and turned the right way? */
 function framing(l, view, aspect, onFloor, feetOptional) {
   const pts = n => [l[LM[`LEFT_${n}`]], l[LM[`RIGHT_${n}`]]], [ls, rs] = pts('SHOULDER'), [lh, rh] = pts('HIP');
@@ -93,9 +98,15 @@ function framing(l, view, aspect, onFloor, feetOptional) {
   if (size < (feetOptional ? 0.1 : onFloor ? 0.15 : 0.4)) return out('Move closer');
   if (height > 0.88) return out('Move further from the phone');
   const torso = Math.hypot(lh.x + rh.x - ls.x - rs.x, lh.y + rh.y - ls.y - rs.y) / 2;
-  const sideOn = Math.hypot(ls.x - rs.x, ls.y - rs.y) < torso * (onFloor ? 0.6 : 0.42);
+  const sideOn = Math.hypot(ls.x - rs.x, ls.y - rs.y) < torso * (feetOptional ? DIAGONAL : onFloor ? SIDE_ON_FLOOR : SIDE_ON);
   if (sideOn !== (view === 'lateral')) return out(sideOn ? 'Turn to face the phone' : 'Turn side-on to the phone');
   return out(null);
+}
+
+function isLevel(l) {
+  if (!l) return false;
+  const across = k => Math.abs(l[LM.LEFT_SHOULDER][k] + l[LM.RIGHT_SHOULDER][k] - l[LM.LEFT_HIP][k] - l[LM.RIGHT_HIP][k]);
+  return across('x') > across('y');
 }
 
 function createTracking(exercise, view, limits, wantSide = null) {
@@ -106,8 +117,8 @@ function createTracking(exercise, view, limits, wantSide = null) {
   const watched = faults.filter(f => measurable(f.measure)).map(f => ({
     ...f, isBad: 'over' in f ? v => v > limitOf(f.over) : v => v < limitOf(f.under),
   }));
-  const read = createReader([...checks, ...watched, ...(reps ? [reps[view]] : [])].map(x => x.measure), feetOptional);
-  let side = null, since = null, last = null, inView = 0, stuckFor = 0;
+  const newReader = () => createReader([...checks, ...watched, ...(reps ? [reps[view]] : [])].map(x => x.measure), feetOptional);
+  let read = newReader(), side = null, since = null, last = null, lastRight = -Infinity, inView = 0, stuckFor = 0, restarts = 0;
   const near = []; // which side looked nearer lately, as single frames can be wrong
 
   /** What to say to get into position, or null. Something unseen isn't in position, unless it's often hidden. */
@@ -134,22 +145,26 @@ function createTracking(exercise, view, limits, wantSide = null) {
     get side() { return side; },
     /** How long they've been in view without getting started. */
     get inView() { return inView; },
-    read: (landmarks, t) => read(landmarks, t, side),
+    read: (landmarks, t, back) => read(landmarks, t, side, back),
+    /** Forget earlier frames, for a new attempt. */
+    reset() { read = newReader(); },
     /** Waits for them to be in frame, turned the right way and in position. */
     getReady(landmarks, t, aspect) {
       const message = place(landmarks, t, aspect), gap = last === null ? 0 : t - last;
       last = t;
-      if (message || gap > STALL_MS) since = null; // slow first frames don't count as holding still
-      if (message) {
+      if (gap > STALL_MS || (message && t - lastRight > SLIP_MS)) since = null; // slow first frames don't count as holding still
+      if (!message) lastRight = t;
+      if (message && since === null) {
         if (landmarks) { inView += Math.min(gap, STALL_MS); stuckFor += Math.min(gap, STALL_MS); }
-        const retrack = stuckFor > STUCK_MS;
-        if (retrack) stuckFor = 0;
+        // Restarting holds up the phone for a moment, so wait longer each time, and with someone who is just not down yet
+        const retrack = stuckFor > (isLevel(landmarks) ? STUCK_MS : STUCK_UPRIGHT_MS) * 2 ** restarts;
+        if (retrack) { stuckFor = 0; restarts++; }
         return { ready: false, message, progress: 0, ok: false, retrack };
       }
       since ??= t;
       stuckFor = 0;
       const progress = Math.min(1, (t - since) / READY_MS);
-      return { ready: progress >= 1, message: 'Good. Hold still', progress, ok: true };
+      return { ready: !message && progress >= 1, message: 'Good. Hold still', progress, ok: true };
     },
   };
 }
@@ -158,9 +173,9 @@ const waiting = ({ message, progress, ok, retrack }) => ({ phase: 'ready', messa
 const withoutRepeats = found => found.filter(f => !found.some(o => o.id === f.unless));
 
 // ── Reps ──────────────────────────────────────────────────
-function createRepCoach(exercise, view, limits) {
+function createRepCoach(exercise, view, limits, baseline) {
   const track = createTracking(exercise, view, limits), rule = exercise.tracking.reps[view], target = exercise.dose.reps;
-  const counter = createRepTracker(), reps = [], faults = {};
+  const counter = createRepTracker(), reps = [], faults = {}, log = createBackLog(baseline);
   const live = track.watched.filter(f => f.now);
   let t0 = null, frames = [], down = false, reached = 0, lastSeen = 0, lastDown = 0;
   let lastActive = 0;
@@ -172,7 +187,7 @@ function createRepCoach(exercise, view, limits) {
     const depthOf = f => f.values[rule.measure] ?? 0, depth = Math.max(...frames.map(depthOf));
     const bottom = frames.filter(f => depthOf(f) >= depth * BOTTOM);
     return {
-      depth,
+      depth, bottom,
       found: withoutRepeats(track.watched.filter(f => {
         const seen = values(f, f.during === 'peak' ? frames : bottom);
         return seen.length > 0 && f.isBad(f.during === 'peak' ? Math.max(...seen) : median(seen));
@@ -195,10 +210,11 @@ function createRepCoach(exercise, view, limits) {
   }
 
   function finishRep() {
-    const { depth, found } = judge(), fixedNow = cued && !found.some(f => f.id === cued) ? cued : null;
+    const { depth, bottom, found } = judge(), fixedNow = cued && !found.some(f => f.id === cued) ? cued : null;
     const better = fixedNow || (lastCue && !cued && !found.some(f => f.id === lastCue));
     reps.push({ depth: Math.round(depth * 100) / 100, faults: found.map(f => f.id), ...(fixedNow && { fixed: fixedNow }) });
     for (const f of found) faults[f.id] = (faults[f.id] ?? 0) + 1;
+    log.rep(bottom.filter(f => f.back).map(f => ({ ...f.back, t: f.t })));
     // Anything already said during the rep, or in the one before, isn't said again now
     const after = !cued && found[0] && found[0].id !== lastCue && reps.length < target ? found[0] : null;
     lastCue = after?.id ?? cued;
@@ -209,7 +225,7 @@ function createRepCoach(exercise, view, limits) {
   }
 
   return {
-    update(landmarks, t, aspect = Infinity) {
+    update(landmarks, t, aspect = Infinity, back = null) {
       if (t0 === null) {
         const s = track.getReady(landmarks, t, aspect);
         if (!s.ready && track.inView > GIVE_UP_MS) return { phase: 'done', message: s.message, progress: 0, ok: false, say: "I couldn't see you well enough to count, so let's move on." };
@@ -224,7 +240,7 @@ function createRepCoach(exercise, view, limits) {
       if (value !== null) {
         down = value >= (down ? rule.up_at : rule.down_at);
         reached = Math.max(reached, value);
-        if (down) { frames.push({ t, values }); lastDown = lastActive = t; }
+        if (down) { frames.push({ t, values, back }); lastDown = lastActive = t; } else if (value < rule.tried_at * RISEN) log.stand(t, back);
       }
       if (counter.update(t - t0, value !== null && down)) { const said = finishRep(); return status(said); }
       if (value !== null && down) {
@@ -243,14 +259,15 @@ function createRepCoach(exercise, view, limits) {
     },
     finish() {
       const focus = track.watched.find(f => (faults[f.id] ?? 0) >= Math.max(2, reps.length * FOCUS_SHARE));
-      return resultOf(exercise, { view, side: track.side, target, reps, faults, ...(focus && { focus: focus.id }) });
+      const back = log.finish();
+      return resultOf(exercise, { view, side: track.side, target, reps, faults, ...(focus && { focus: focus.id }), ...(back && { back }) });
     },
   };
 }
 
 // ── Holds ─────────────────────────────────────────────────
 function createHoldCoach(exercise, view, limits, wantSide) {
-  const track = createTracking(exercise, view, limits, wantSide), target = exercise.dose.seconds, faults = {};
+  const track = createTracking(exercise, view, limits, wantSide), target = exercise.dose.seconds, faults = {}, log = createBackLog();
   const prompts = [...exercise.prompts ?? []].sort((a, b) => a.at_s - b.at_s);
   let started = false, timedOnly = false, held = 0, last = 0, lastIn = 0, next = 0, tenCalled = false;
   let badSince = {}, badTold = {}, cuedAt = -Infinity, cued = null, goodSince = null;
@@ -260,6 +277,7 @@ function createHoldCoach(exercise, view, limits, wantSide) {
 
   function restart() {
     started = false; held = 0; next = 0; tenCalled = false; badSince = {}; badTold = {}; cuedAt = -Infinity; cued = null; goodSince = null;
+    track.reset(); log.reset();
     for (const id in faults) delete faults[id];
   }
   /** Things said at set times, when there's nothing to correct. */
@@ -290,7 +308,7 @@ function createHoldCoach(exercise, view, limits, wantSide) {
   }
 
   return {
-    update(landmarks, t, aspect = Infinity) {
+    update(landmarks, t, aspect = Infinity, back = null) {
       const passed = Math.min(STALL_MS, t - last) / 1000;
       last = t;
       if (timedOnly) {
@@ -308,7 +326,7 @@ function createHoldCoach(exercise, view, limits, wantSide) {
         started = true; lastIn = t;
         return status({ say: exercise.tracking.start_say });
       }
-      const values = landmarks ? track.read(landmarks, t) : {}, seen = Object.values(values).some(v => v != null);
+      const values = landmarks ? track.read(landmarks, t, back) : {}, seen = Object.values(values).some(v => v != null);
       const problem = seen ? track.positionProblem(values, SLACK) : "I can't see you";
       // The clock waits while they're out of position, so a wobble or a tracking slip doesn't end it
       if (problem) {
@@ -318,9 +336,10 @@ function createHoldCoach(exercise, view, limits, wantSide) {
         return { phase: 'ready', message: problem, progress: 0, ok: false };
       }
       held += passed; lastIn = t;
+      log.hold(t, back);
       const form = checkForm(values, t), words = form ? null : timedWords();
       return status(held >= target ? {} : form ?? (words ? { say: words } : {}));
     },
-    finish: () => resultOf(exercise, { view, side: wantSide ?? track.side, target, held: Math.floor(Math.min(target, held) + 0.05), faults, ...(timedOnly && { timedOnly }) }),
+    finish: () => { const back = timedOnly ? null : log.finish(); return resultOf(exercise, { view, side: wantSide ?? track.side, target, held: Math.floor(Math.min(target, held) + 0.05), faults, ...(timedOnly && { timedOnly }), ...(back && { back }) }); },
   };
 }

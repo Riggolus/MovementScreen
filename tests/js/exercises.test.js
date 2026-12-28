@@ -6,6 +6,8 @@ import { createCoach, roundsOf } from '../../static/exercises/coach.js';
 import { DEFAULT_THRESHOLDS as limits } from '../../static/analysis/thresholds.js';
 import { LM } from '../../static/analysis/joint_angles.js';
 import { createWorkout, stepsOf, reportOf, STARTER } from '../../static/exercises/workout.js';
+import { recordOf, readWorkout, totalsOf, comparison, workoutsHtml } from '../../static/exercises/history.js';
+import { backLine } from '../../static/exercises/back_log.js';
 import { poseScene } from '../../static/demos/scenes.js';
 
 const DIR = new URL('../../static/exercises/library/', import.meta.url);
@@ -238,7 +240,7 @@ test('nobody has to walk back to the phone', () => {
   const coach = createCoach(plank, { view: 'lateral', limits }), said = [];
   let s, t = 0, retracks = 0;
   do { s = coach.update(plankPose(0, false), t); if (s.say) said.push(s.say); if (s.retrack) retracks++; t += 33; } while (s.phase !== 'done' && t < 90000);
-  assert.ok(retracks >= 5 && /just time it/.test(said[0]));
+  assert.ok(retracks >= 2 && retracks <= 4 && /just time it/.test(said[0]));
   assert.deepEqual([s.phase, coach.finish().held, coach.finish().timedOnly], ['done', 20, true]);
   // Time spent out of view doesn't count towards that
   const empty = createCoach(plank, { view: 'lateral', limits });
@@ -291,29 +293,81 @@ test('a demo made from poses keeps limbs the same length', () => {
 });
 
 test('a whole workout runs without touching the phone', () => {
-  const files = { squat, plank, 'hip-flexor-stretch': stretch }, items = STARTER.items.map(({ id, view }) => ({ exercise: files[id], view }));
-  assert.equal(stepsOf(items).length, 2 + 3 + 4);
+  const files = { squat, plank, 'hip-flexor-stretch': stretch }, items = STARTER.items.map(({ id, ...views }) => ({ exercise: files[id], ...views }));
+  assert.equal(stepsOf(items).length, 3 + 3 + 4);
   const workout = createWorkout(items, limits), said = [], rests = [];
   let s, t = 0, began = null, key = null;
   for (; t < 900000; t += 50) {
-    const { exercise, side } = workout.step;
+    const { exercise, side, view } = workout.step;
     if (key !== s?.rest && s?.mode === 'rest') { rests.push(s.rest); key = s.rest; }
     began = s?.mode === 'work' && s.look === 'good' && /of 8/.test(s.message) ? began ?? t : null;
     const k = began === null ? 0 : (1 - Math.cos((((t - began) % 2600) / 2600) * 2 * Math.PI)) / 2;
-    const pose = exercise === squat ? squatFront(k, workout.done.length ? {} : { cave: 8, only: 'left' }) : exercise === plank ? plankPose() : kneelPose(side);
-    s = workout.tick(pose, t);
+    const pose = exercise === squat && view === 'lateral' ? squatSide(k) : exercise === squat ? squatFront(k, workout.done.length ? {} : { cave: 8, only: 'left' }) : exercise === plank ? plankPose() : kneelPose(side);
+    s = workout.tick(pose, t, Infinity, workout.wantsBack ? back(exercise === squat ? 25 * k : 0) : null);
     if (s.say) said.push(s.say);
     if (s.mode === 'done') break;
   }
   assert.equal(s.mode, 'done', said.slice(-3).join(' | '));
-  assert.deepEqual(workout.done.map(d => d.report.did), ['8 of 8 reps', '8 of 8 reps', ...Array(3).fill('20 of 20 seconds'), ...Array(4).fill('30 of 30 seconds')]);
-  assert.equal(rests.length, 8);
+  assert.deepEqual(workout.done.map(d => d.report.did), [...Array(3).fill('8 of 8 reps'), ...Array(3).fill('20 of 20 seconds'), ...Array(4).fill('30 of 30 seconds')]);
+  assert.equal(rests.length, 9);
   const [first, second] = workout.done.map(d => d.report);
   assert.deepEqual([first.faults[0].name, first.faults[0].count, second.better], ['Left knee moved inward', 8, ['Left knee moved inward']]);
   assert.ok(said.includes('eight. Set done. Rest for 60 seconds. Next set: Push your left knee out over your toes.'));
   assert.ok(said.some(x => /Bodyweight squat done\. Rest for 40 seconds\. Next: Forearm plank\.$/.test(x)));
-  assert.ok(said.some(x => /^Turn side-on to the phone\. Lie side-on/.test(x)), 'explains the next exercise');
+  assert.ok(said.some(x => /^Turn side-on to the phone\. Lie roughly side-on/.test(x)), 'explains the next exercise');
   assert.ok(said.some(x => /Switch to your right side\. Turn around/.test(x)));
+  // The back is followed whenever they are side-on
+  assert.ok(said.some(x => /For the next set, turn side-on to the phone\. Keep your arms/.test(x)));
+  assert.deepEqual(workout.done.map(d => d.report.back), [null, null, 'Back rounded by 22° on the way down', ...Array(7).fill('Back kept its shape')]);
+  const record = JSON.parse(JSON.stringify(recordOf('Test', workout.done, new Date('2026-01-02T10:00:00Z'))));
+  assert.deepEqual(readWorkout(record), record);
+  assert.deepEqual(totalsOf(record, 'squat').good, { reps: 16, of: 24 });
+  assert.match(comparison(record, [record], 'plank'), /^Last time: longest 20 seconds\. Now: longest 20 seconds\.$/);
+  assert.match(workoutsHtml([{ ...record, id: 1, name: '<img>' }]), /&#60;img&#62;/);
+  assert.equal(recordOf('Test', []), null);
+});
+
+/** An outline bent by this much. */
+function back(total) { return { curve: { total, lower: total / 2, upper: total / 2 }, points: Array.from({ length: 33 }, (_, i) => ({ u: 0.15 + (0.8 * i) / 32, d: 0.2 })), lean: 90 }; }
+
+test('a back that sinks or rounds during a plank is mentioned', () => {
+  const run = curve => {
+    const c = createCoach(plank, { view: 'lateral', limits }), said = [];
+    for (let t = 0; t < 40000; t += 33) { const s = c.update(plankPose(), t, 3 / 4, t % 66 ? null : back(curve(t))); if (s.say) said.push(s.say); if (s.phase === 'done') break; }
+    return { ...c.finish(), said };
+  };
+  const steady = run(t => -20 + (t % 5));
+  assert.deepEqual([steady.faults, steady.back.change], [{}, 0]);
+  const sinking = run(t => (t > 8000 ? -40 : -20));
+  assert.deepEqual([sinking.faults, sinking.back.change], [{ 'back-sinking': 1 }, -20]);
+  assert.ok(sinking.said.includes('Your back is sinking. Tighten your stomach.'));
+  assert.ok(run(t => (t > 8000 && t < 12000 ? 0 : -20)).said.includes('Better.'));
+  // An arm in the way is reported, not guessed at
+  const hidden = createCoach(plank, { view: 'lateral', limits });
+  for (let t = 0; t < 40000; t += 33) if (hidden.update(plankPose(), t, 3 / 4, { reason: 'arm' }).phase === 'done') break;
+  assert.match(backLine(hidden.finish().back), /an arm was in front/);
+});
+
+test('the bottom of a squat is reported even when the arms hide the back at the top', () => {
+  const c = createCoach(squat, { view: 'lateral', limits });
+  for (let t = 0; t < 30000; t += 33) { const k = t > 1500 ? (1 - Math.cos((((t - 1500) % 2600) / 2600) * 2 * Math.PI)) / 2 : 0; if (c.update(squatSide(k), t, 3 / 4, k > 0.6 ? back(20) : { reason: 'arm' }).phase === 'done') break; }
+  assert.equal(backLine(c.finish().back), 'Back at the bottom: 20° rounded');
+});
+
+test('lying down is not a plank, and lying at a diagonal is fine', () => {
+  const change = f => plankPose().map((l, i) => f(l, i));
+  // Lying flat with the hands reaching towards the camera, as measured on video
+  const flat = plankPose(0, false).map((l, i) => (i === LM.LEFT_WRIST || i === LM.RIGHT_WRIST ? { ...l, y: l.y + 0.09 } : l));
+  const lying = createCoach(plank, { view: 'lateral', limits });
+  for (let t = 0; t < 8000; t += 33) assert.equal(lying.update(flat, t, 3 / 4).phase, 'ready');
+  // About 40 degrees off: shoulders 0.65 torso lengths apart
+  const diagonal = change((l, i) => (i === LM.RIGHT_SHOULDER ? { ...l, x: l.x + 0.65 * 0.22 } : l)), c = createCoach(plank, { view: 'lateral', limits });
+  let s; for (let t = 0; t < 30000; t += 33) { s = c.update(diagonal, t, 3 / 4); if (s.phase === 'done') break; }
+  assert.deepEqual([s.phase, c.finish().held], ['done', 20]);
+  // Tracking that slips for a frame now and then doesn't keep them waiting
+  const slips = createCoach(plank, { view: 'lateral', limits });
+  let started = null; for (let t = 0; t < 5000 && started === null; t += 33) if (slips.update(t % 660 === 0 ? null : plankPose(), t, 3 / 4).phase === 'work') started = t;
+  assert.ok(started !== null && started < 1500, `${started}`);
 });
 
 test('a raised hand skips the rest, and a set can be compared with the one before', () => {

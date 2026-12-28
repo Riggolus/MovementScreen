@@ -4,13 +4,17 @@
  * sets, rests, what to say, and how each set went. It draws nothing.
  */
 import { createCoach, roundsOf, clock } from './coach.js';
+import { backLine } from './back_log.js';
 import { createGuide } from '../voice.js';
 import { LM } from '../analysis/joint_angles.js';
 
-/** A program is just this, so one can come from anywhere later. */
+/**
+ * A program is just this, so one can come from anywhere later. `views` gives the
+ * camera view of each set: knees show from the front, and the back from the side.
+ */
 export const STARTER = {
   name: 'Hands-free workout',
-  items: [{ id: 'squat', view: 'anterior' }, { id: 'plank' }, { id: 'hip-flexor-stretch' }],
+  items: [{ id: 'squat', views: ['anterior', 'anterior', 'lateral'] }, { id: 'plank' }, { id: 'hip-flexor-stretch' }],
 };
 
 const BETWEEN_S = 40;       // to get from one exercise to the next
@@ -19,14 +23,17 @@ const HAND_AFTER_MS = 3000, HAND_MS = 1200;
 const CUE_MS = 3000;
 const FACING = { anterior: 'Face the phone.', lateral: 'Turn side-on to the phone.' };
 
-/** Every set of every exercise, in order. items: [{ exercise, view? }] */
+/** The sets to do of one item, which can differ from what the exercise suggests. */
+export const doseOf = ({ exercise, views }) => ({ ...exercise.dose, sets: views?.length ?? exercise.dose.sets });
+
+/** Every set of every exercise, in order. items: [{ exercise, view?, views? }] */
 export function stepsOf(items) {
-  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null }, item) => roundsOf(exercise.dose).map((round, i) => ({
-    ...round, item, exercise, view, first: i === 0, rest_s: i === 0 && item > 0 ? BETWEEN_S : round.rest_s,
+  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views }, item) => roundsOf(doseOf({ exercise, views })).map((round, i) => ({
+    ...round, sets: doseOf({ exercise, views }).sets, item, exercise, view: views?.[round.set - 1] ?? view, first: i === 0, rest_s: i === 0 && item > 0 ? BETWEEN_S : round.rest_s,
   })));
 }
 
-export const stepName = s => [`Set ${s.set} of ${s.exercise.dose.sets}`, s.side && `${s.side} side`].filter(Boolean).join(', ');
+export const stepName = s => [`Set ${s.set} of ${s.sets}`, s.side && `${s.side} side`].filter(Boolean).join(', ');
 
 /** How a set went, next to the one before it. */
 export function reportOf(step, result, before = null) {
@@ -40,6 +47,7 @@ export function reportOf(step, result, before = null) {
     faults: (step.exercise.tracking?.faults ?? []).filter(f => result.faults[f.id]).map(f => ({
       name: f.name, cue: f.cue, count: result.faults[f.id], ...(before && { was: before.faults[f.id] ?? 0 }),
     })),
+    back: result.timedOnly ? null : backLine(result.back),
     better: before ? (step.exercise.tracking?.faults ?? []).filter(f => before.faults[f.id] && !result.faults[f.id]).map(f => f.name) : [],
   };
 }
@@ -54,7 +62,7 @@ function handIsUp(l) {
   return up('LEFT') || up('RIGHT');
 }
 
-export function createWorkout(items, limits) {
+export function createWorkout(items, limits, baseline = null) {
   const steps = stepsOf(items), done = [];
   let index = 0, coach = null, rest = null, over = false;
   let spoken = null, cue = null;
@@ -62,7 +70,7 @@ export function createWorkout(items, limits) {
 
   function finishSet() {
     const step = steps[index], result = coach.finish();
-    const before = done.filter(d => d.step.item === step.item && d.step.side === step.side).at(-1)?.result;
+    const before = done.filter(d => d.step.item === step.item && d.step.side === step.side && d.step.view === step.view).at(-1)?.result;
     done.push({ step, result, report: reportOf(step, result, before) });
     coach = null; cue = null;
     index++;
@@ -74,6 +82,7 @@ export function createWorkout(items, limits) {
     rest = { from: now, until: now + next.rest_s * 1000, next, changes, report: last.report, explained: !changes, counted: null, handSince: null };
     if (changes) return `${last.step.exercise.name} done. Rest for ${next.rest_s} seconds. Next: ${next.exercise.name}.`;
     if (next.side && next.side !== last.step.side && next.rest_s <= 8) return `Switch to your ${next.side} side.${next.view ? ' Turn around, so it is nearest the phone.' : ''}`;
+    if (next.view !== last.step.view) return `Set done. Rest for ${next.rest_s} seconds. For the next set, ${FACING[next.view].replace('T', 't').replace('F', 'f')}${next.view === 'lateral' ? ' Keep your arms out in front, clear of your back.' : ''}`;
     const focus = next.exercise.tracking?.faults?.find(f => f.id === last.result.focus);
     return `Set done. Rest for ${next.rest_s} seconds.${focus ? ` Next set: ${focus.cue}` : ''}`;
   }
@@ -96,7 +105,10 @@ export function createWorkout(items, limits) {
   }
 
   return {
+    steps,
     get done() { return done; },
+    /** True while the shape of the back is worth reading. */
+    get wantsBack() { return !over && !rest && steps[index].view === 'lateral'; },
     get step() { return steps[Math.min(index, steps.length - 1)]; },
     /** What to say when the first set begins. */
     get opening() {
@@ -114,15 +126,15 @@ export function createWorkout(items, limits) {
      * Once per camera frame.
      * @returns {{ mode: 'work' | 'rest' | 'done', heading, message, progress, look: 'good' | 'wait' | 'fix', cue: {text, good}|null, say: string|null, rest?, retrack? }}
      */
-    tick(landmarks, now, aspect) {
+    tick(landmarks, now, aspect, back = null) {
       if (over) return { mode: 'done', say: null };
       if (rest) {
         const state = whileResting(landmarks, now);
         if (state) return state;
       }
       const step = steps[index];
-      coach ??= createCoach(step.exercise, { view: step.view, side: step.side, limits });
-      const s = coach.update(landmarks, now, aspect);
+      coach ??= createCoach(step.exercise, { view: step.view, side: step.side, limits, baseline });
+      const s = coach.update(landmarks, now, aspect, back);
       spoken = s.say ?? null;
       // The coach's own words come first; getting into position is repeated until it's right
       if (!s.say) guide.update(s.ok ? null : s.message, now);

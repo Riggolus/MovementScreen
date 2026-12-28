@@ -1856,3 +1856,10 @@ body {
 /* The entrance animation would make "fixed" mean this view instead of the screen */
 #view-exercise { animation: none; transform: none; }
 @media (orientation: landscape) and (max-height: 500px) { .workout-pip { top: 56px; } }
+.workout-last { font-size: 14px; color: var(--text-2); margin-bottom: 12px; }
+.workout-last:empty { display: none; }
+.workout-record summary { cursor: pointer; }
+.workout-record summary span { display: inline-flex; flex-direction: column; vertical-align: middle; margin-left: 6px; }
+.workout-record summary small { color: var(--text-2); }
+.workout-record h3 { margin-top: 14px; }
+.workout-record .guided-link { display: inline-flex; align-items: center; gap: 6px; }

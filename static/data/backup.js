@@ -7,6 +7,7 @@ import { measurementsOf, testLabel } from '../analysis/progress.js';
 import { BACK_POINTS } from '../replay/replay_data.js';
 import { toBase64, fromBase64 } from './binary.js';
 import { isShape } from '../spine/back_shape.js';
+import { readWorkout } from '../exercises/history.js';
 
 const FORMAT = 'movementscreen-backup';
 const VERSION = 1;
@@ -47,10 +48,11 @@ function unpackReplay(replay) {
 /**
  * @param {{record: Object, replay: Object|null}[]} entries
  * @param {Object} settings - localStorage keys and values
+ * @param {Object[]} [workouts]
  * @returns {string[]} pieces of the file, for a Blob
  */
-export function writeBackup(entries, settings, now = new Date()) {
-  const head = JSON.stringify({ format: FORMAT, version: VERSION, created_at: now.toISOString(), settings }).slice(0, -1);
+export function writeBackup(entries, settings, workouts = [], now = new Date()) {
+  const head = JSON.stringify({ format: FORMAT, version: VERSION, created_at: now.toISOString(), settings, workouts: workouts.map(({ id, ...w }) => w) }).slice(0, -1);
   const items = entries.map(({ record, replay }, i) =>
     (i ? ',\n' : '') + JSON.stringify({ record, replay: replay && packReplay(replay) }));
   return [head, ',"assessments":[\n', ...items, '\n]}'];
@@ -104,7 +106,7 @@ function readRecord(raw) {
 
 /**
  * @param {string} text - contents of the chosen file
- * @returns {{createdAt: string, entries: {record, replay}[], settings: Object, skipped: number}}
+ * @returns {{createdAt: string, entries: {record, replay}[], workouts: Object[], settings: Object, skipped: number}}
  * @throws with a message for the user when the file can't be used
  */
 export function readBackup(text) {
@@ -114,12 +116,14 @@ export function readBackup(text) {
   if (data.version > VERSION) throw new Error('This backup was made by a newer version of the app. Update the app and try again.');
   const read = data.assessments.map(a => ({ record: readRecord(a?.record), replay: a?.replay ? unpackReplay(a.replay) : null }));
   const entries = read.filter(e => e.record);
+  const saved = list(data.workouts), workouts = saved.map(w => readWorkout(clean(w))).filter(Boolean);
   return {
     createdAt: Number.isNaN(Date.parse(data.created_at)) ? null : data.created_at,
     entries,
+    workouts,
     settings: Object.fromEntries(Object.entries(data.settings ?? {})
       .filter(([k, v]) => /^ms_[a-z0-9_]+$/.test(k) && typeof v === 'string').map(([k, v]) => [k, cleanSetting(v)])),
-    skipped: read.length - entries.length,
+    skipped: read.length - entries.length + saved.length - workouts.length,
   };
 }
 
@@ -128,6 +132,13 @@ const identity = r => `${r.recorded_at}|${r.screen_type}`;
 export function newEntries(entries, existing) {
   const seen = new Set(existing.map(identity));
   return entries.filter(({ record }) => !seen.has(identity(record)) && seen.add(identity(record)));
+}
+
+const sameWorkout = w => `${w.recorded_at}|${w.name}`;
+/** Workouts that aren't on this device yet. */
+export function newWorkouts(workouts, existing) {
+  const seen = new Set(existing.map(sameWorkout));
+  return workouts.filter(w => !seen.has(sameWorkout(w)) && seen.add(sameWorkout(w)));
 }
 
 /** Percentages from baseline.js, or null for anything unexpected. */

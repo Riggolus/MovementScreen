@@ -4,7 +4,8 @@
  * needs new code when it needs something that isn't here.
  *
  * read(frame) returns a number, or null when it can't be seen.
- * frame: { landmarks (from toSquare), t, side ('left' | 'right', nearest the camera), angles, posture }
+ * frame: { landmarks (from toSquare), t, side ('left' | 'right', nearest the camera), angles, posture, back }
+ * back is from measureBack(), on the frames where the outline was read
  */
 import { computeJointAngles, LM } from '../analysis/joint_angles.js';
 import { createHipDrop } from '../analysis/depth.js';
@@ -37,6 +38,26 @@ function sideLean({ landmarks: l }) {
   return Math.atan2(sx - hx, hy - sy) * DEG;
 }
 
+/** How much the bend of the back has changed since the first seconds. Needs a few clear looks, so clothing or an arm in the way reads as nothing. */
+const FIRST_MS = 3000, MIN_FIRST = 8, RECENT_MS = 1000, MIN_RECENT = 4, HOLD_VALUE_MS = 500;
+const backChange = {
+  views: SIDE,
+  create: () => {
+    const first = [];
+    let recent = [], start = null, value = null, at = -Infinity;
+    return ({ back, t }) => {
+      const v = back?.curve?.total;
+      if (v != null) {
+        start ??= t;
+        if (t - start <= FIRST_MS) first.push(v);
+        recent = [...recent.filter(r => r.t > t - RECENT_MS), { t, v }];
+        if (t - start > FIRST_MS && first.length >= MIN_FIRST && recent.length >= MIN_RECENT) { value = median(recent.map(r => r.v)) - median(first); at = t; }
+      }
+      return t - at <= HOLD_VALUE_MS ? value : null;
+    };
+  },
+};
+
 /** One leg from the side, for kneeling. `forward` is the way the person faces. */
 const legFrom = pick => simple(SIDE, ({ landmarks, side, posture }) => {
   if (!posture) return null;
@@ -66,6 +87,10 @@ export const MEASURES = {
   hip_sag:    fromPosture(p => p.sag),
   /** How far the arm reaches below the shoulder, in torso lengths */
   arm_drop:   fromPosture(p => p.armDrop),
+  /** The same for the elbow alone. About 0 lying down, even when the hands reach towards the camera, and over 0.5 in a plank */
+  elbow_drop: fromPosture(p => p.elbowDrop),
+  /** How far the back has rounded (+) or sunk (-) since the hold began, in degrees */
+  back_change: backChange,
   /** Height of the nearer knee, and the further one, above its ankle, in torso lengths. Near 0 is kneeling */
   knee_height:       legFrom(({ at, near, torso }) => (at(near, 'ANKLE').y - at(near, 'KNEE').y) / torso),
   front_knee_height: legFrom(({ at, far, torso }) => (at(far, 'ANKLE').visibility > 0.5 && at(far, 'KNEE').visibility > 0.5 ? (at(far, 'ANKLE').y - at(far, 'KNEE').y) / torso : null)),
@@ -79,8 +104,8 @@ export const MEASURES = {
 /** One reader per measure, so those that remember earlier frames are fed every frame. */
 export function createReader(names, feetOptional = false) {
   const readers = [...new Set(names)].map(name => [name, MEASURES[name].create()]);
-  return (landmarks, t, side) => {
-    const frame = { landmarks, t, side, angles: computeJointAngles(landmarks), posture: postureOf(landmarks, 1, side, feetOptional) };
+  return (landmarks, t, side, back = null) => {
+    const frame = { landmarks, t, side, back, angles: computeJointAngles(landmarks), posture: postureOf(landmarks, 1, side, feetOptional) };
     return Object.fromEntries(readers.map(([name, read]) => [name, read(frame)]));
   };
 }

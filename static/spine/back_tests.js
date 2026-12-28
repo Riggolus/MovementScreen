@@ -43,7 +43,7 @@ export const LOOSE = 0.35; // joints near the edge of the picture are less certa
  * @param {string} [nearSide] - 'left' or 'right' when already known
  * @param {boolean} [feetOptional] - also accept a body whose feet are out of the picture. The line of
  *   the body then goes through the knee, which is the same while the legs are straight, and knee is null
- * @returns {{side, lean, hip, knee, sag, armDrop, kneeDrop}|null} lean is 0 upright and 90 level;
+ * @returns {{side, lean, hip, knee, sag, armDrop, elbowDrop, kneeDrop}|null} lean is 0 upright and 90 level;
  *   sag is how far the hips are below (+) or above (-) a straight body, in degrees; drops are in torso lengths
  */
 export function postureOf(landmarks, aspect, nearSide = null, feetOptional = false) {
@@ -66,6 +66,7 @@ export function postureOf(landmarks, aspect, nearSide = null, feetOptional = fal
     knee: ankle.seen ? angleAt(hip, knee, ankle) : null,
     sag: (180 - angleAt(shoulder, hip, end)) * (below ? 1 : -1),
     armDrop: (Math.max(elbow.y, wrist.y) - shoulder.y) / torso,
+    elbowDrop: (elbow.y - shoulder.y) / torso,
     kneeDrop: (knee.y - hip.y) / torso,
   };
 }
@@ -99,7 +100,7 @@ const round1 = v => Math.round(v * 10) / 10;
 const tidy = metrics => Object.fromEntries(Object.entries(metrics).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => [k, round1(v)]));
 const plainRep = (start, end, bottom) => ({ start: Math.round(start), end: Math.round(end), bottom: Math.round(bottom), findings: [] });
 
-function whyUnclear(frames) {
+export function whyUnclear(frames) {
   const counts = {};
   for (const f of frames) if (f.reason) counts[f.reason] = (counts[f.reason] ?? 0) + 1;
   const [reason] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] ?? ['outline'];
