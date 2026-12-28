@@ -221,6 +221,18 @@ test('a plank starts whatever share of the picture it fills', () => {
   }
 });
 
+test('a plank is coached with the feet out of the picture', () => {
+  const cut = (sag, edge) => plankPose(sag).map(l => ({ ...l, x: l.x - edge, visibility: l.x - edge < 0 ? 0.25 : 0.6 }));
+  for (const edge of [0.15, 0.25]) { // past the ankles, then most of the way up the shins
+    const run = poseAt => { const c = createCoach(plank, { view: 'lateral', limits }); let s; for (let t = 0; t < 30000; t += 33) { s = c.update(poseAt(t), t, 3 / 4); if (s.phase === 'done') break; } return c.finish(); };
+    const good = run(() => cut(0, edge));
+    assert.deepEqual([good.held, good.faults, good.timedOnly], [20, {}, undefined]);
+    for (const [sag, id] of [[18, 'hips-low'], [-18, 'hips-high']]) assert.deepEqual(run(t => cut(t > 5000 && t < 9000 ? sag : 0, edge)).faults, { [id]: 1 });
+  }
+  const tooClose = createCoach(plank, { view: 'lateral', limits }).update(cut(0, 0.4), 0, 3 / 4).message;
+  assert.equal(tooClose, 'I need to see you from your shoulders to your knees');
+});
+
 test('nobody has to walk back to the phone', () => {
   // A plank it can't make sense of is timed anyway, after asking for tracking to restart
   const coach = createCoach(plank, { view: 'lateral', limits }), said = [];

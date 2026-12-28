@@ -11,6 +11,7 @@
 import { LM } from '../analysis/joint_angles.js';
 import { createRepTracker } from '../analysis/reps.js';
 import { createReader, MEASURES } from './measures.js';
+import { LOOSE } from '../spine/back_tests.js';
 import { repCall, numberWord } from '../voice.js';
 
 const READY_MS = 1000, STALL_MS = 500, LOST_MS = 1500, NEAR_MS = 1000, TWITCH_MS = 400;
@@ -74,19 +75,22 @@ function createTimer(exercise, side) {
 
 // ── What the camera-led kinds share ───────────────────────
 const CANT_SEE_ALL = "I can't see all of you. Move further from the phone";
+const CANT_SEE_KNEES = "I need to see you from your shoulders to your knees";
+const EDGE = 0.01; // joints wobble a little, even at the edge
 
 /** Is all of them in the picture, big enough and turned the right way? */
-function framing(l, view, aspect, onFloor) {
+function framing(l, view, aspect, onFloor, feetOptional) {
   const pts = n => [l[LM[`LEFT_${n}`]], l[LM[`RIGHT_${n}`]]], [ls, rs] = pts('SHOULDER'), [lh, rh] = pts('HIP');
   const nearSide = ls.z + lh.z < rs.z + rh.z ? 'left' : 'right'; // smaller z is closer
   const sides = view === 'lateral' ? [nearSide.toUpperCase()] : ['LEFT', 'RIGHT'];
-  const need = sides.flatMap(s => ['SHOULDER', 'HIP', 'KNEE', 'ANKLE'].map(j => l[LM[`${s}_${j}`]]));
+  const need = sides.flatMap(s => ['SHOULDER', 'HIP', 'KNEE', ...(feetOptional ? [] : ['ANKLE'])].map(j => l[LM[`${s}_${j}`]]));
   const out = message => ({ message, nearSide });
   const ys = need.map(p => p.y), xs = need.map(p => p.x);
-  if (!need.every(p => p.visibility > 0.5) || Math.min(...xs, ...ys) < 0 || Math.max(...xs) > aspect || Math.max(...ys) > 1) return out(CANT_SEE_ALL);
+  const outside = Math.min(...xs, ...ys) < -EDGE || Math.max(...xs) > aspect + EDGE || Math.max(...ys) > 1 + EDGE;
+  if (outside || !need.every(p => p.visibility > (feetOptional ? LOOSE : 0.5))) return out(feetOptional ? CANT_SEE_KNEES : CANT_SEE_ALL);
   // Someone lying down can only be as big as the picture is wide, which isn't much on an upright phone
   const height = Math.max(...ys) - Math.min(...ys), size = Math.hypot(height, Math.max(...xs) - Math.min(...xs));
-  if (size < (onFloor ? 0.15 : 0.4)) return out('Move closer');
+  if (size < (feetOptional ? 0.1 : onFloor ? 0.15 : 0.4)) return out('Move closer');
   if (height > 0.88) return out('Move further from the phone');
   const torso = Math.hypot(lh.x + rh.x - ls.x - rs.x, lh.y + rh.y - ls.y - rs.y) / 2;
   const sideOn = Math.hypot(ls.x - rs.x, ls.y - rs.y) < torso * (onFloor ? 0.6 : 0.42);
@@ -96,13 +100,13 @@ function framing(l, view, aspect, onFloor) {
 
 function createTracking(exercise, view, limits, wantSide = null) {
   const measurable = m => MEASURES[m].views.includes(view);
-  const { position, reps, faults = [] } = exercise.tracking;
+  const { position, reps, faults = [], feet_optional: feetOptional = false } = exercise.tracking;
   const checks = position.filter(c => !c.view || c.view === view);
   const limitOf = v => (typeof v !== 'string' ? v : v[0] === '-' ? -limits[v.slice(1)] : limits[v]);
   const watched = faults.filter(f => measurable(f.measure)).map(f => ({
     ...f, isBad: 'over' in f ? v => v > limitOf(f.over) : v => v < limitOf(f.under),
   }));
-  const read = createReader([...checks, ...watched, ...(reps ? [reps[view]] : [])].map(x => x.measure));
+  const read = createReader([...checks, ...watched, ...(reps ? [reps[view]] : [])].map(x => x.measure), feetOptional);
   let side = null, since = null, last = null, inView = 0, stuckFor = 0;
   const near = []; // which side looked nearer lately, as single frames can be wrong
 
@@ -115,7 +119,7 @@ function createTracking(exercise, view, limits, wantSide = null) {
 
   function place(landmarks, t, aspect) {
     if (!landmarks) return 'Step fully into frame';
-    const frame = framing(landmarks, view, aspect, !reps);
+    const frame = framing(landmarks, view, aspect, !reps, feetOptional);
     near.push({ t, side: frame.nearSide });
     while (near[0].t < t - NEAR_MS) near.shift();
     side = near.filter(n => n.side === 'left').length * 2 >= near.length ? 'left' : 'right';

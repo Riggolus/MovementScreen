@@ -18,6 +18,7 @@
  *
  * tracking.position  what must be true to start (and to stay in a hold): [{ measure, min?, max?, say, view?, if_seen? }]
  *                    if_seen: skip the check while that part of the body is hidden
+ * tracking.feet_optional  true when a side-on hold can be judged without seeing the feet
  * tracking.reps      per view: { measure, down_at, up_at, tried_at }, where a bigger value is deeper
  * tracking.faults    most important first: { id, name, cue, measure, over | under, during }
  *                    `now` is an optional cue of a few words, said during the rep
@@ -98,6 +99,7 @@ export function problemsIn(ex) {
   need(!dose.each_side || own(dose, 'seconds'), 'each_side is only supported for timed exercises so far');
   const track = part('tracking'), measureIn = (m, view) => own(MEASURES, m) && MEASURES[m].views.includes(view);
   need(isText(track.start_say), 'tracking.start_say is missing');
+  need(track.feet_optional === undefined || (typeof track.feet_optional === 'boolean' && own(dose, 'seconds')), 'tracking.feet_optional is only for holds');
   list(track.position, c => isObject(c) && own(MEASURES, c.measure) && isText(c.say) && (isNumber(c.min) || isNumber(c.max))
     && (c.view === undefined ? views : [c.view]).every(v => measureIn(c.measure, v)), 'tracking.position has a check this app cannot make');
   if (own(dose, 'reps')) {

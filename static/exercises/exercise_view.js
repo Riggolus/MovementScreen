@@ -87,7 +87,7 @@ export function createExerciseView(root, app) {
         <h2 class="section-title">Set up the phone</h2>
         <ol class="exercise-steps">
           <li>Stand it upright at about knee height, such as on a chair seat, with the screen facing you.</li>
-          <li>Go 2.5 to 3 m away. All of you should fit both standing up and lying down side-on.</li>
+          <li>Go 2.5 to 3 m away. All of you should fit when standing. Lying down, it's fine if your feet are cut off.</li>
           <li>Turn the volume up. To skip a rest, hold one hand above your head.</li>
         </ol>
         <p class="guided-note"><strong>Stop if anything hurts.</strong> ${escape(items.some(i => i.exercise.planning.equipment.includes('mat')) ? 'You need a mat or a soft floor.' : '')}</p>

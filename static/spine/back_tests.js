@@ -35,31 +35,36 @@ const angleAt = (a, b, c) => {
   return turn > 180 ? 360 - turn : turn;
 };
 
+export const LOOSE = 0.35; // joints near the edge of the picture are less certain, but still well placed
+
 /**
  * Joint angles of the side nearest the camera, or null if part of it is hidden.
  * @param {number} aspect - picture width / height
  * @param {string} [nearSide] - 'left' or 'right' when already known
+ * @param {boolean} [feetOptional] - also accept a body whose feet are out of the picture. The line of
+ *   the body then goes through the knee, which is the same while the legs are straight, and knee is null
  * @returns {{side, lean, hip, knee, sag, armDrop, kneeDrop}|null} lean is 0 upright and 90 level;
  *   sag is how far the hips are below (+) or above (-) a straight body, in degrees; drops are in torso lengths
  */
-export function postureOf(landmarks, aspect, nearSide = null) {
+export function postureOf(landmarks, aspect, nearSide = null, feetOptional = false) {
   if (!landmarks) return null;
   const z = s => landmarks[LM[`${s}_SHOULDER`]].z + landmarks[LM[`${s}_HIP`]].z;
   const side = nearSide?.toUpperCase() ?? (z('LEFT') < z('RIGHT') ? 'LEFT' : 'RIGHT'); // smaller z is closer
-  const at = name => { const l = landmarks[LM[`${side}_${name}`]]; return { x: l.x * aspect, y: l.y, seen: l.visibility > 0.5 }; };
+  const at = name => { const l = landmarks[LM[`${side}_${name}`]]; return { x: l.x * aspect, y: l.y, seen: l.visibility > (feetOptional ? LOOSE : 0.5) }; };
   const [shoulder, hip, knee, ankle, elbow, wrist] = ['SHOULDER', 'HIP', 'KNEE', 'ANKLE', 'ELBOW', 'WRIST'].map(at);
-  if (![shoulder, hip, knee, ankle].every(p => p.seen)) return null;
+  if (![shoulder, hip, knee].every(p => p.seen) || !(ankle.seen || feetOptional)) return null;
+  const end = ankle.seen ? ankle : knee;
   const torso = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y);
   if (torso < 0.05) return null;
   // Where a straight line from shoulder to ankle passes the hip
-  const along = (hip.x - shoulder.x) / (ankle.x - shoulder.x || 1e-6);
-  const below = hip.y > shoulder.y + (ankle.y - shoulder.y) * along;
+  const along = (hip.x - shoulder.x) / (end.x - shoulder.x || 1e-6);
+  const below = hip.y > shoulder.y + (end.y - shoulder.y) * along;
   return {
     side: side.toLowerCase(),
     lean: Math.atan2(Math.abs(shoulder.x - hip.x), hip.y - shoulder.y) * DEGREES,
     hip: angleAt(shoulder, hip, knee),
-    knee: angleAt(hip, knee, ankle),
-    sag: (180 - angleAt(shoulder, hip, ankle)) * (below ? 1 : -1),
+    knee: ankle.seen ? angleAt(hip, knee, ankle) : null,
+    sag: (180 - angleAt(shoulder, hip, end)) * (below ? 1 : -1),
     armDrop: (Math.max(elbow.y, wrist.y) - shoulder.y) / torso,
     kneeDrop: (knee.y - hip.y) / torso,
   };

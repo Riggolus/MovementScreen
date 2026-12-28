@@ -1819,8 +1819,8 @@ body {
 /* The demo stays in the corner while they work. Text is large, to be read from across the room */
 .workout .movement-demo { margin: 0; background: none; border: 0; }
 .workout .demo-label, .workout .demo-toggle { display: none; }
-.workout-pip { position: absolute; right: 10px; bottom: 10px; width: 28%; max-width: 150px; background: #f0ede8; border-radius: 12px; overflow: hidden; opacity: .92; }
-.workout.no-camera .workout-pip { left: 10px; top: 130px; width: auto; max-width: none; display: grid; align-items: center; }
+.workout-pip { position: absolute; right: 10px; top: 150px; width: 28%; max-width: 150px; background: #f0ede8; border-radius: 12px; overflow: hidden; opacity: .92; }
+.workout.no-camera .workout-pip { left: 10px; top: 130px; bottom: 10px; width: auto; max-width: none; display: grid; align-items: center; }
 .workout-rest { position: absolute; inset: 0; padding: 112px 18px 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; background: #141414; color: #fff; overflow-y: auto; }
 .workout-rest h3 { font-size: 17px; line-height: 1.3; opacity: .8; font-weight: 600; margin-bottom: 4px; }
 .workout-rest p { font-size: 19px; line-height: 1.35; margin-top: 8px; }
@@ -1855,3 +1855,4 @@ body {
 }
 /* The entrance animation would make "fixed" mean this view instead of the screen */
 #view-exercise { animation: none; transform: none; }
+@media (orientation: landscape) and (max-height: 500px) { .workout-pip { top: 56px; } }

@@ -57,7 +57,7 @@ export const MEASURES = {
   /** Shoulders leaning to the person's left (+) or right (-), in degrees */
   side_lean:  sinceStanding(sideLean),
   /** Degrees away from a straight leg */
-  knee_bend:  fromPosture(p => 180 - p.knee),
+  knee_bend:  fromPosture(p => (p.knee === null ? null : 180 - p.knee)),
   /** Degrees away from a straight line at the hip */
   hip_bend:   fromPosture(p => 180 - p.hip),
   /** 0 upright, 90 level with the floor */
@@ -77,10 +77,10 @@ export const MEASURES = {
 };
 
 /** One reader per measure, so those that remember earlier frames are fed every frame. */
-export function createReader(names) {
+export function createReader(names, feetOptional = false) {
   const readers = [...new Set(names)].map(name => [name, MEASURES[name].create()]);
   return (landmarks, t, side) => {
-    const frame = { landmarks, t, side, angles: computeJointAngles(landmarks), posture: postureOf(landmarks, 1, side) };
+    const frame = { landmarks, t, side, angles: computeJointAngles(landmarks), posture: postureOf(landmarks, 1, side, feetOptional) };
     return Object.fromEntries(readers.map(([name, read]) => [name, read(frame)]));
   };
 }
