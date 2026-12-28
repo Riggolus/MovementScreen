@@ -72,7 +72,8 @@ function focusOf(findings, usable) {
     .sort((a, b) => b.points - a.points || inBothLegTests(b) - inBothLegTests(a) || a.age_days - b.age_days)
     .slice(0, R.FOCUS.most);
 }
-const seenText = ({ code, side }) => CODES.get(code).seen.replace('{side}', side ? `${side} ` : '');
+/** What a finding looked like, in the person's words. */
+export const seenText = ({ code, side }) => CODES.get(code).seen.replace('{side}', side ? `${side} ` : '');
 
 // ── Which exercises are open to them ──────────────────────
 /** @returns {{kind: 'pain'|'posture'|'locked'|'level'|'equipment', say: string}|null} why not, or null when it's fine */
@@ -295,4 +296,4 @@ export function makePlan(request, library) {
 function playable({ ex, dose: { sets, reps, seconds, rest_s } }) {
   return { exercise: { ...ex, dose: { sets, ...(reps ? { reps } : { seconds }), ...(ex.dose.each_side && { each_side: true }), rest_s } } };
 }
-export const workoutItems = (plan, library) => plan.items.map(({ exercise, views, ...dose }) => ({ ...playable({ ex: library.find(e => e.id === exercise), dose }), ...(views && { views }) }));
+export const workoutItems = (plan, library) => plan.items.map(({ exercise, views, first_side, effort, ...dose }) => ({ ...playable({ ex: library.find(e => e.id === exercise), dose }), ...(views && { views }), ...(first_side && { first_side }), ...(effort && { effort }) }));

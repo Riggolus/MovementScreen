@@ -41,13 +41,28 @@ export function doseText({ sets, reps, seconds, each_side }) {
   return `${plural(sets, 'set')} of ${reps ? plural(reps, 'rep') : `${seconds} seconds`}${each_side ? ' on each side' : ''}`;
 }
 
+export const SET_UP_HTML = `
+        <h2 class="section-title">Set up the phone</h2>
+        <ol class="exercise-steps">
+          <li>Stand it upright at about knee height, such as on a chair seat, with the screen facing you.</li>
+          <li>Go 2.5 to 3 m away. All of you should fit when standing. Lying down, it's fine if your feet are cut off.</li>
+          <li>Turn the volume up. To skip a rest, hold one hand above your head.</li>
+        </ol>`;
+export function needsText(items) {
+  const needs = items.flatMap(i => i.exercise.planning.equipment).map(e => [e].flat().join(' or '));
+  return needs.length ? `You need: ${[...new Set(needs)].map(n => (n === 'mat' ? 'a mat or soft floor' : `a ${n}`)).join(', ')}.` : '';
+}
+
 /** Rows for the home screen. Shows nothing if the list can't be loaded. */
-export async function mountExerciseList(root, open) {
+export async function mountExerciseList(root, open, openPlan) {
   let exercises;
   try { exercises = await listExercises(); } catch { return; }
   root.innerHTML = `
     <h2 class="section-title">Exercises (preview)</h2>
-    <button type="button" class="exercise-row is-workout" data-workout>
+    <button type="button" class="exercise-row is-workout" data-plan>
+      <span><strong>My plan</strong><small>A workout chosen from your screening results, goals, time and equipment</small></span>${icon('chevronRight', 16)}
+    </button>
+    <button type="button" class="exercise-row" data-workout>
       <span><strong>${escape(STARTER.name)}</strong><small>Warm-up, strength, core and a stretch. Set the phone down once, and it talks you through</small></span>${icon('chevronRight', 16)}
     </button>
     <details class="exercise-list"${isListOpen() ? ' open' : ''}>
@@ -61,6 +76,7 @@ export async function mountExerciseList(root, open) {
     </details>`;
   root.querySelector('.exercise-list').addEventListener('toggle', e => { try { localStorage.setItem(LIST_KEY, e.target.open ? 'open' : 'closed'); } catch { /* it just opens closed next time */ } });
   root.querySelectorAll('[data-exercise]').forEach(b => b.addEventListener('click', () => open({ name: exercises[b.dataset.exercise].name, items: [exercises[b.dataset.exercise]] })));
+  root.querySelector('[data-plan]').addEventListener('click', openPlan);
   root.querySelector('[data-workout]').addEventListener('click', () => open({
     name: STARTER.name, items: STARTER.items.map(({ id, ...how }) => ({ ...exercises.find(e => e.id === id), ...how })).filter(i => i.version),
   }));
@@ -108,12 +124,7 @@ export function createExerciseView(root, app) {
           const rows = items.map((item, i) => (item.exercise.planning.phase === phase ? row(item, i) : '')).join('');
           return rows && `<h2 class="section-title">${title}</h2><ul class="exercise-sets">${rows}</ul>`;
         }).join('')}
-        <h2 class="section-title">Set up the phone</h2>
-        <ol class="exercise-steps">
-          <li>Stand it upright at about knee height, such as on a chair seat, with the screen facing you.</li>
-          <li>Go 2.5 to 3 m away. All of you should fit when standing. Lying down, it's fine if your feet are cut off.</li>
-          <li>Turn the volume up. To skip a rest, hold one hand above your head.</li>
-        </ol>
+        ${SET_UP_HTML}
         <p class="guided-note"><strong>Stop if anything hurts.</strong> <span data-needs></span></p>
         <div class="guided-actions">
           <button class="btn-primary" data-go="start">Start workout</button>
@@ -122,9 +133,9 @@ export function createExerciseView(root, app) {
         ${draftNote(items)}
       </div>`;
     const update = () => {
-      const plan = chosen(), needs = plan.flatMap(i => i.exercise.planning.equipment).map(e => [e].flat().join(' or '));
+      const plan = chosen();
       $('.workout-time').textContent = plan.length ? `About ${plural(minutesOf(plan), 'minute')}. Untick anything you want to leave out.` : 'Tick at least one exercise.';
-      $('[data-needs]').textContent = needs.length ? `You need: ${[...new Set(needs)].map(n => (n === 'mat' ? 'a mat or soft floor' : `a ${n}`)).join(', ')}.` : '';
+      $('[data-needs]').textContent = needsText(plan);
       $('[data-go=start]').disabled = !plan.length;
     };
     root.querySelectorAll('[data-item]').forEach(b => b.addEventListener('change', () => {
@@ -388,5 +399,5 @@ export function createExerciseView(root, app) {
     saveAndCompare(plan, done);
   }
 
-  return { open, close };
+  return { open, close, run };
 }

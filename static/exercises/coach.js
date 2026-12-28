@@ -36,8 +36,8 @@ const median = values => {
 export const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, '0')}`;
 
 /** Every set to do, in order. */
-export function roundsOf({ sets, each_side, rest_s }) {
-  const sides = each_side ? ['left', 'right'] : [null];
+export function roundsOf({ sets, each_side, rest_s, first_side = 'left' }) {
+  const sides = !each_side ? [null] : first_side === 'right' ? ['right', 'left'] : ['left', 'right'];
   return Array.from({ length: sets }, (_, i) => sides.map((side, j) => ({
     set: i + 1, side, rest_s: i === 0 && j === 0 ? 0 : j > 0 ? Math.min(rest_s, 8) : rest_s,
   }))).flat();

@@ -40,10 +40,10 @@ export const doseOf = ({ exercise, views, sets }) => ({ ...exercise.dose, sets: 
 
 const isWarmUp = e => e.planning.phase === 'warm-up';
 
-/** Every set of every exercise, in order. items: [{ exercise, view?, views?, sets? }] */
+/** Every set of every exercise, in order. items: [{ exercise, view?, views?, sets?, first_side?, effort? }] */
 export function stepsOf(items) {
-  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views, sets }, item) => roundsOf(doseOf({ exercise, views, sets })).map((round, i) => ({
-    ...round, sets: doseOf({ exercise, views, sets }).sets, item, exercise: forSide(exercise, round.side), view: views?.[round.set - 1] ?? view, first: i === 0, rest_s: i === 0 && item > 0 ? (isWarmUp(exercise) && isWarmUp(items[item - 1].exercise) ? BETWEEN_WARM_UPS_S : BETWEEN_S) : round.rest_s,
+  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views, sets, first_side, effort }, item) => roundsOf({ ...doseOf({ exercise, views, sets }), first_side }).map((round, i) => ({
+    ...round, sets: doseOf({ exercise, views, sets }).sets, item, exercise: forSide(exercise, round.side), view: views?.[round.set - 1] ?? view, effort, first: i === 0, rest_s: i === 0 && item > 0 ? (isWarmUp(exercise) && isWarmUp(items[item - 1].exercise) ? BETWEEN_WARM_UPS_S : BETWEEN_S) : round.rest_s,
   })));
 }
 
@@ -114,7 +114,7 @@ export function createWorkout(items, limits, baseline = null) {
     } else rest.handSince = null;
     if (!rest.explained && now - rest.from > EXPLAIN_AFTER_MS) {
       rest.explained = true;
-      say = [facingWords(next), next.view === 'lateral' && !next.side && 'Either side is fine.', ...next.exercise.guide.steps].filter(Boolean).join(' ');
+      say = [facingWords(next), next.view === 'lateral' && !next.side && 'Either side is fine.', ...next.exercise.guide.steps, next.effort].filter(Boolean).join(' ');
     }
     if (left <= 3 && left > 0 && left !== rest.counted) { rest.counted = left; say = `${left}`; }
     if (now >= rest.until) { rest = null; return null; }

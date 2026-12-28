@@ -1,7 +1,7 @@
 # Plan rules and plan format (draft 4, now built)
 
 How the app turns screening results, goals, time, equipment and skill level into a workout plan.
-The rules are built and tested in `static/plans/`, but **the app doesn't show plans yet**. See sample-plans.md for ten examples. Change anything you disagree with; the **Decide** notes are where your judgement matters most.
+The rules are built and tested in `static/plans/`, and the app shows them under **My plan**. See sample-plans.md for ten examples. Change anything you disagree with; the **Decide** notes are where your judgement matters most.
 
 **Where each rule comes from**
 
@@ -358,7 +358,8 @@ It gets back:
 ```
 
 - `status` can also be `see_professional` (S1, S3), `nothing_fits` or `invalid`, each with a message or a list of problems instead of items.
-- New for the app to learn: which side goes first, a dose set by the plan, the reasons, and what was left out.
+- The app asks about health and pain before every session, and never saves those answers. The other answers are kept on the device.
+- Findings the person turned off or marked as wrong are left out of the request.
 - Saving the plan with its `rules_version` means we can always tell which rules produced it.
 
 ### Choices made while building (C)
@@ -370,7 +371,7 @@ It gets back:
 - **Timed exercises keep their length.** Their voice prompts depend on it, so a plan changes only their sets and rest.
 - **A blocked exercise stays blocked** until a newer screen is mild or better, however old the first one is.
 
-**Not built yet:** matching the weaker side's reps, and grouping floor exercises together.
+**Not built yet:** asking how many more reps they could have done, matching the weaker side's reps, and grouping floor exercises together.
 
 ## 8. What the library covers now
 

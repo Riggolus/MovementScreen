@@ -62,6 +62,10 @@ export function historyOf(workouts, library) {
   return [...history].map(([exercise, recent]) => ({ exercise, recent }));
 }
 
+/** Plan workouts are saved under this name, which is how the next one knows whose turn it is. */
+export const planName = session => `My plan, session ${session}`;
+export const nextSession = workouts => (newestFirst(workouts).find(w => /^My plan, session [12]$/.test(w.name))?.name.endsWith('1') ? 2 : 1);
+
 /** @param {{health_ok, goals, minutes, days_per_week, equipment, level, pain?, session?, core_first?, core_first_sets?}} answers */
 export function requestFrom({ assessments, workouts, library, answers, now = new Date() }) {
   const { health_ok, goals, minutes, days_per_week, equipment, level, pain = recentPain(assessments, now), session = 1, core_first = false, core_first_sets = 2 } = answers;

@@ -49,6 +49,7 @@ import { startSpineScan } from './spine/spine_scan.js';
 import { GAIT_ENABLED, isOffered } from './features.js';
 import { createGuidedView, fullCardHtml, wholeBodyHtml } from './guided/guided_view.js';
 import { createExerciseView, mountExerciseList } from './exercises/exercise_view.js';
+import { createPlanView } from './plans/plan_view.js';
 import { PAIN_AREAS } from './exercises/schema.js';
 import { mountWorkouts } from './exercises/history.js';
 import { FULL_TESTS, getExcluded, setIncluded, getSession, markStep, groupFull } from './guided/plan.js';
@@ -4092,7 +4093,13 @@ document.getElementById('full-slot').addEventListener('click', e => { if (e.targ
 
 // ── Exercises ─────────────────────────────────────────────
 const exerciseView = createExerciseView(views.exercise, { home: () => showView('setup'), getLimits: getThresholds, getSpine });
-mountExerciseList(document.getElementById('exercise-slot'), plan => { showView('exercise'); exerciseView.open(plan); });
+const planView = createPlanView(views.exercise, {
+  home: () => showView('setup'), run: exerciseView.run,
+  // Findings they turned off or marked as wrong shouldn't choose exercises
+  getAssessments: async () => (await getAssessments(Infinity)).filter(isOffered).map(applyDisabledFindings)
+    .map(a => ({ ...a, findings: (a.findings ?? []).filter(f => !isDisputed(f.name, a.recorded_at)) })),
+});
+mountExerciseList(document.getElementById('exercise-slot'), plan => { showView('exercise'); exerciseView.open(plan); }, () => { exerciseView.close(); showView('exercise'); planView.open(); });
 
 // ── Boot ─────────────────────────────────────────────────
 initDisabledFindings();

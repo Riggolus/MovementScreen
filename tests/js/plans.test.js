@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { makePlan, workoutItems, problemsInRequest, PLAN_GOALS } from '../../static/plans/plan.js';
-import { requestFrom, findingsOf, recentPain, historyOf } from '../../static/plans/request.js';
+import { requestFrom, findingsOf, recentPain, historyOf, nextSession, planName } from '../../static/plans/request.js';
+import { readAnswers } from '../../static/plans/questions.js';
 import * as R from '../../static/plans/rules.js';
 import { problemsIn, EQUIPMENT, PAIN_AREAS } from '../../static/exercises/schema.js';
 import { stepsOf, minutesOf } from '../../static/exercises/workout.js';
@@ -193,4 +194,26 @@ test('a request is made from what the app has saved, and holds nothing personal'
   assert.deepEqual(problemsInRequest(request), []);
   assert.ok(!/Private|Mine|Someone|2026/.test(JSON.stringify(request)));
   assert.equal(makePlan(request, library).status, 'ok');
+});
+
+test('the workout plays what the plan says', () => {
+  const p = plan({ level: 2, equipment: ['mat', 'dumbbell'], core_first: true, findings: [finding('knee_valgus', 'severe', { side: 'right' })] }), items = workoutItems(p, library), steps = stepsOf(items);
+  const split = steps.filter(s => s.exercise.id === 'split-squat');
+  assert.deepEqual(split.slice(0, 3).map(s => [s.set, s.side, s.view]), [[1, 'right', 'anterior'], [1, 'left', 'anterior'], [2, 'right', 'lateral']]);
+  assert.ok(split[1].rest_s <= 8, 'changing side is quick');
+  assert.equal(split.length, dose(p, 'split-squat').sets * 2);
+  assert.ok(steps.some(s => /still have some left/.test(s.effort)));
+  // Without a plan, sides start on the left as before
+  assert.equal(stepsOf([{ exercise: get('split-squat') }])[0].side, 'left');
+});
+
+test('sessions take turns, and old answers are checked', () => {
+  const done = (name, day) => ({ name, recorded_at: `2026-06-${day}T10:00:00Z`, sets: [] });
+  assert.equal(nextSession([]), 1);
+  assert.equal(nextSession([done(planName(1), 10), done('Hands-free workout', 12)]), 2);
+  assert.equal(nextSession([done(planName(1), 10), done(planName(2), 11)]), 1);
+  const good = { goals: ['power'], level: 2, minutes: 25, days_per_week: 3, equipment: [], core: 0 };
+  assert.deepEqual(readAnswers(JSON.stringify({ ...good, pain: ['Knee'], health_ok: true })), good);
+  assert.deepEqual(readAnswers(JSON.stringify({ ...good, minutes: 7, goals: [], equipment: ['rocket'] })), { level: 2, days_per_week: 3, core: 0 });
+  for (const bad of [null, 'null', '[', '5']) assert.deepEqual(readAnswers(bad), {});
 });

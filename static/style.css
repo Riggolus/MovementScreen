@@ -1871,3 +1871,17 @@ body {
 .exercise-sets strong { text-align: right; }
 .exercise-sets strong small { display: block; font-weight: 400; color: var(--text-2); }
 .workout-time { font-weight: 600; margin-top: 12px; }
+
+/* Plans */
+.plan-question { border: 0; padding: 0; margin: 24px 0 0; min-width: 0; }
+.plan-question legend { padding: 0; font-size: 17px; font-weight: 700; }
+#view-exercise .plan-question .guided-note { margin-top: 4px; }
+.plan-question .ob-chip-row { margin-top: 12px; }
+.plan-question .ob-chip { min-height: 44px; }
+.plan-missing { margin-top: 20px; font-weight: 600; color: var(--severe); }
+.plan-missing:empty { display: none; }
+.plan-today .link-card { margin-top: 16px; }
+.plan-today .guided-outcome { margin: 16px 0 0; }
+.plan-today label small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.plan-today label small.plan-effort { color: var(--text); font-weight: 600; }
+.plan-today .exercise-sets strong { flex: 0 0 34%; }
