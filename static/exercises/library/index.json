@@ -1,7 +1,16 @@
 {
   "exercises": [
-    { "id": "squat", "version": 4, "name": "Bodyweight squat", "summary": "Leg strength, with your form checked on every rep", "coaching": "coached" },
-    { "id": "plank", "version": 4, "name": "Forearm plank", "summary": "Core endurance, with your hips and back checked as you hold", "coaching": "coached" },
-    { "id": "hip-flexor-stretch", "version": 2, "name": "Kneeling hip flexor stretch", "summary": "Loosens the front of your hips, with your position checked on each side", "coaching": "coached" }
+    { "id": "squat", "version": 5, "name": "Bodyweight squat", "summary": "Leg strength, with your form checked on every rep", "coaching": "coached", "phase": "main" },
+    { "id": "plank", "version": 5, "name": "Forearm plank", "summary": "Core endurance, with your hips and back checked as you hold", "coaching": "coached", "phase": "main" },
+    { "id": "hip-flexor-stretch", "version": 3, "name": "Kneeling hip flexor stretch", "summary": "Loosens the front of your hips, with your position checked on each side", "coaching": "coached", "phase": "cool-down" },
+    { "id": "march", "version": 1, "name": "March on the spot", "summary": "Warms you up and gets your heart going", "coaching": "guided", "phase": "warm-up" },
+    { "id": "arm-circles", "version": 1, "name": "Arm circles", "summary": "Loosens your shoulders before push-ups and rows", "coaching": "guided", "phase": "warm-up" },
+    { "id": "hip-hinge", "version": 1, "name": "Hip hinge", "summary": "Practises bending at the hips before squats and rows", "coaching": "coached", "phase": "warm-up" },
+    { "id": "cat-cow", "version": 1, "name": "Cat-cow", "summary": "Gets your spine moving before you load it", "coaching": "guided", "phase": "warm-up" },
+    { "id": "glute-bridge", "version": 1, "name": "Glute bridge", "summary": "Wakes up and strengthens your glutes", "coaching": "coached", "phase": "main" },
+    { "id": "split-squat", "version": 1, "name": "Split squat", "summary": "Leg strength, one side at a time, so differences show", "coaching": "coached", "phase": "main" },
+    { "id": "single-arm-row", "version": 1, "name": "Single-arm bent-over row", "summary": "Upper back strength, one arm at a time, with a dumbbell or kettlebell", "coaching": "coached", "phase": "main" },
+    { "id": "push-up", "version": 1, "name": "Push-up", "summary": "Chest, shoulders and arms, with your body line checked", "coaching": "coached", "phase": "main" },
+    { "id": "side-plank", "version": 1, "name": "Side plank", "summary": "Side core strength, compared between sides", "coaching": "coached", "phase": "main" }
   ]
 }

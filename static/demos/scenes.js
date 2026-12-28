@@ -257,11 +257,15 @@ export function movementScene(screen, { view = 'anterior', nearSide = 'left', le
   }));
 }
 
-/** A demo made from two poses in an exercise file, drawn facing right, moving between them. */
-export function poseScene({ poses: [a, b], seconds }, nearSide = 'right') {
-  const at = k => Object.fromEntries(['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'].map(l => [l, a[l].map((p, i) => mix2(p, b[l][i], k))]).concat([['head', mix2(a.head, b.head, k)]]));
+/** A demo made from poses in an exercise file, drawn facing right: back and forth between two, or round and round. */
+export function poseScene({ poses, seconds }, nearSide = 'right') {
+  const between = (a, b, k) => Object.fromEntries(['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'].map(l => [l, a[l].map((p, i) => mix2(p, b[l][i], k))]).concat([['head', mix2(a.head, b.head, k)]]));
+  if (poses.length > 2) {
+    const at = t => { const p = (t / seconds) * poses.length, i = Math.floor(p) % poses.length; return between(poses[i], poses[(i + 1) % poses.length], p % 1); };
+    return { duration: seconds, still: seconds / poses.length, label: () => '', draw: t => floor() + facing(nearSide, drawPose(at(t))) };
+  }
   const slow = seconds / REP;
-  return { duration: seconds, still: REP_BOTTOM * slow, label: () => '', draw: t => floor() + facing(nearSide, drawPose(at(rep(t / slow)))) };
+  return { duration: seconds, still: REP_BOTTOM * slow, label: () => '', draw: t => floor() + facing(nearSide, drawPose(between(poses[0], poses[1], rep(t / slow)))) };
 }
 
 export const describe = screen => `Animated demo of a ${NAME[screen]}`;

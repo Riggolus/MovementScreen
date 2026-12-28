@@ -1,0 +1,109 @@
+{
+  "format": 1,
+  "id": "split-squat",
+  "version": 1,
+  "name": "Split squat",
+  "summary": "Leg strength, one side at a time, so differences show",
+  "coaching": "coached",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "phase": "main",
+    "goals": ["strength", "balance"],
+    "equipment": [],
+    "muscles": ["quads", "glutes"],
+    "level": 1,
+    "easier": ["squat"],
+    "harder": [],
+    "avoid_with_pain": ["Knee", "Hip"],
+    "helps": ["Knee Valgus", "Reduced Squat Depth"]
+  },
+  "guide": {
+    "demo": { "scene": "lunge" },
+    "steps": [
+      "Take a long step, with your {side} foot in front and your back heel up.",
+      "Drop straight down until your back knee is just above the floor.",
+      "Push through your front foot to stand up."
+    ],
+    "camera": "Phone between knee and hip height, about 2.5 m away, with your whole body in view.",
+    "views": ["anterior", "lateral"],
+    "safety": "Hold on to something if you feel unsteady."
+  },
+  "dose": { "sets": 2, "reps": 8, "each_side": true, "rest_s": 45 },
+  "tracking": {
+    "start_say": "Go. Straight down and up.",
+    "loose_angle": true,
+    "one_leg": true,
+    "position": [
+      { "view": "anterior", "measure": "foot_ahead_front_{side}", "min": 0.15, "say": "Step your {side} foot forward" },
+      { "view": "lateral", "measure": "foot_ahead_side_{side}", "min": 0.3, "say": "Step your {side} foot forward" },
+      { "view": "lateral", "measure": "knee_bend", "max": 45, "say": "Stand up tall" }
+    ],
+    "reps": {
+      "anterior": { "measure": "hip_drop_{side}", "tried_at": 0.07, "up_at": 0.11, "down_at": 0.15 },
+      "lateral": { "measure": "knee_bend", "tried_at": 45, "up_at": 52, "down_at": 65 }
+    },
+    "faults": [
+      {
+        "id": "knee-in",
+        "name": "{Side} knee moved inward",
+        "cue": "Push your {side} knee out over your toes.",
+        "now": "Knee out",
+        "measure": "knee_inside_{side}",
+        "over": 0.12,
+        "during": "bottom"
+      },
+      {
+        "id": "lean-left",
+        "name": "Leaned to your left",
+        "cue": "Keep your shoulders level. You leaned to your left.",
+        "now": "Shoulders level",
+        "measure": "side_lean",
+        "over": "lateral_flexion_moderate",
+        "during": "bottom"
+      },
+      {
+        "id": "lean-right",
+        "name": "Leaned to your right",
+        "cue": "Keep your shoulders level. You leaned to your right.",
+        "now": "Shoulders level",
+        "measure": "side_lean",
+        "under": "-lateral_flexion_moderate",
+        "during": "bottom"
+      },
+      {
+        "id": "chest-down",
+        "name": "Chest dropped forward",
+        "cue": "Keep your chest up.",
+        "now": "Chest up",
+        "measure": "trunk_lean",
+        "over": "trunk_lean_moderate",
+        "during": "bottom"
+      },
+      {
+        "id": "heel-up",
+        "name": "Front heel came up",
+        "cue": "Keep your front heel down.",
+        "now": "Heel down",
+        "measure": "heel_rise",
+        "over": "heel_rise_mild",
+        "during": "bottom"
+      },
+      {
+        "id": "shallow-front",
+        "name": "Stopped high",
+        "cue": "A little lower, if it's comfortable.",
+        "measure": "hip_drop_{side}",
+        "under": 0.2,
+        "during": "peak"
+      },
+      {
+        "id": "shallow-side",
+        "name": "Stopped high",
+        "cue": "A little lower, if it's comfortable.",
+        "measure": "knee_bend",
+        "under": 75,
+        "during": "peak"
+      }
+    ]
+  }
+}

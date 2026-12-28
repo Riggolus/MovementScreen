@@ -9,7 +9,7 @@
  */
 import { computeJointAngles, LM } from '../analysis/joint_angles.js';
 import { createHipDrop } from '../analysis/depth.js';
-import { postureOf } from '../spine/back_tests.js';
+import { postureOf, LOOSE } from '../spine/back_tests.js';
 
 const FRONT = ['anterior'], SIDE = ['lateral'];
 const simple = (views, read) => ({ views, create: () => read });
@@ -22,9 +22,10 @@ const median = v => [...v].sort((a, b) => a - b)[v.length >> 1];
 const sinceStanding = pick => ({
   views: FRONT,
   create: () => {
-    const drop = createHipDrop(['LEFT', 'RIGHT']), standing = [];
+    // In a split stance the back foot is often hidden, so one foot is enough
+    const drops = [['LEFT', 'RIGHT'], ['LEFT'], ['RIGHT']].map(createHipDrop), standing = [];
     return f => {
-      const v = pick(f), d = drop(f.landmarks, f.t);
+      const v = pick(f), d = drops.map(drop => drop(f.landmarks, f.t)).find(x => x !== null) ?? null;
       if (v == null) return null;
       if (d === null || d < STANDING) { standing.push(v); if (standing.length > KEEP) standing.shift(); }
       return standing.length ? v - median(standing) : null;
@@ -58,6 +59,52 @@ const backChange = {
   },
 };
 
+/** Lying on one side: how far the shoulders, hips and feet are from what a side plank needs. */
+const sidePlank = pick => simple(FRONT, ({ landmarks: l }) => {
+  const at = n => l[LM[n]], ok = n => at(n).visibility > LOOSE;
+  if (!['LEFT_SHOULDER', 'RIGHT_SHOULDER', 'LEFT_HIP', 'RIGHT_HIP', 'LEFT_KNEE', 'RIGHT_KNEE'].every(ok)) return null;
+  const feet = ok('LEFT_ANKLE') && ok('RIGHT_ANKLE') ? 'ANKLE' : 'KNEE';
+  const [[sx, sy], [hx, hy], [fx, fy]] = [middle(l, 'SHOULDER'), middle(l, 'HIP'), middle(l, feet)];
+  return pick({ at, sx, sy, hx, hy, fx, fy, torso: Math.hypot(sx - hx, sy - hy) });
+});
+function lineSag({ sx, sy, hx, hy, fx, fy }) {
+  const turn = Math.abs(Math.atan2(sy - hy, sx - hx) - Math.atan2(fy - hy, fx - hx)) * DEG, bend = 180 - (turn > 180 ? 360 - turn : turn);
+  return hy > sy + ((fy - sy) * (hx - sx)) / (fx - sx || 1e-6) ? bend : -bend;
+}
+
+/** Which foot is in front in a split stance, in torso lengths from the side. */
+const footAheadSide = s => simple(SIDE, ({ landmarks: l, posture }) => {
+  if (!posture) return null;
+  const x = n => l[LM[n]].x, toes = x('LEFT_FOOT_INDEX') + x('RIGHT_FOOT_INDEX') - x('LEFT_HEEL') - x('RIGHT_HEEL');
+  const torso = Math.hypot(...['x', 'y'].map((_, i) => middle(l, 'SHOULDER')[i] - middle(l, 'HIP')[i]));
+  return ((x('LEFT_ANKLE') - x('RIGHT_ANKLE')) * Math.sign(toes || 1) * (s === 'left' ? 1 : -1)) / torso;
+});
+/** How far a knee is inside its own foot, in torso lengths. For lunges: with the thigh pointing at the phone, a line from hip to foot says little. */
+const kneeInside = s => simple(FRONT, ({ landmarks: l }) => {
+  const S = s.toUpperCase(), knee = l[LM[`${S}_KNEE`]], ankle = l[LM[`${S}_ANKLE`]];
+  if (knee.visibility < LOOSE || ankle.visibility < LOOSE) return null;
+  const [[sx, sy], [hx, hy]] = [middle(l, 'SHOULDER'), middle(l, 'HIP')], outward = Math.sign(l[LM[`${S}_HIP`]].x - hx);
+  return ((ankle.x - knee.x) * outward) / Math.hypot(sx - hx, sy - hy);
+});
+/** From the front the nearer foot is lower in the picture, in hip widths. */
+const footAheadFront = s => simple(FRONT, ({ landmarks: l }) => {
+  const y = n => l[LM[n]].y, wide = Math.abs(l[LM.LEFT_HIP].x - l[LM.RIGHT_HIP].x);
+  return wide > 0.01 ? ((y('LEFT_ANKLE') - y('RIGHT_ANKLE')) * (s === 'left' ? 1 : -1)) / wide : null;
+});
+
+/** How much more upright the trunk is than while the arm hung down. */
+const trunkRise = {
+  views: SIDE,
+  create: () => {
+    const hanging = [];
+    return ({ posture: p }) => {
+      if (!p || p.elbowUp === null) return null;
+      if (p.elbowUp < 0.25) { hanging.push(p.lean); if (hanging.length > KEEP) hanging.shift(); }
+      return hanging.length ? median(hanging) - p.lean : null;
+    };
+  },
+};
+
 /** One leg from the side, for kneeling. `forward` is the way the person faces. */
 const legFrom = pick => simple(SIDE, ({ landmarks, side, posture }) => {
   if (!posture) return null;
@@ -69,9 +116,13 @@ const legFrom = pick => simple(SIDE, ({ landmarks, side, posture }) => {
 export const MEASURES = {
   /** How far the hips have come down, as a share of standing hip height */
   hip_drop:   { views: FRONT, create: () => { const drop = createHipDrop(['LEFT', 'RIGHT']); return f => drop(f.landmarks, f.t); } },
+  hip_drop_left:  { views: FRONT, create: () => { const drop = createHipDrop(['LEFT']); return f => drop(f.landmarks, f.t); } },
+  hip_drop_right: { views: FRONT, create: () => { const drop = createHipDrop(['RIGHT']); return f => drop(f.landmarks, f.t); } },
   /** How far a knee has moved inward, in hip widths: the left, the right, or whichever moved less */
   knee_cave_left:  simple(FRONT, f => f.angles.leftKneeFrontalAngle),
   knee_cave_right: simple(FRONT, f => f.angles.rightKneeFrontalAngle),
+  knee_inside_left:  kneeInside('left'),
+  knee_inside_right: kneeInside('right'),
   knee_cave_both:  simple(FRONT, ({ angles: a }) => (a.leftKneeFrontalAngle == null || a.rightKneeFrontalAngle == null ? null : Math.min(a.leftKneeFrontalAngle, a.rightKneeFrontalAngle))),
   /** Hips moved to the person's left (+) or right (-) over their feet, in hip widths */
   hip_shift:  sinceStanding(f => f.angles.hipLateralShift),
@@ -89,6 +140,30 @@ export const MEASURES = {
   arm_drop:   fromPosture(p => p.armDrop),
   /** The same for the elbow alone. About 0 lying down, even when the hands reach towards the camera, and over 0.5 in a plank */
   elbow_drop: fromPosture(p => p.elbowDrop),
+  /** 0 with the upper arm hanging straight down, 1 with the elbow level with the shoulder. For push-ups and rows */
+  elbow_up:   fromPosture(p => p.elbowUp),
+  /**
+   * Rows: 0 with the arm hanging straight down, 1 once the upper arm is level with the trunk. How high that is
+   * depends on how far they lean, so the height of the elbow alone would call a good pull to the hip short.
+   */
+  arm_pull:   fromPosture(p => (p.armBack === null ? null : p.armBack / Math.max(30, p.lean))),
+  /** Hips above (+) the line from shoulders to ankles, in degrees. Lying with bent knees is about 8 to 18 */
+  hip_lift:   fromPosture(p => -p.sag),
+  trunk_rise: trunkRise,
+  foot_ahead_side_left:   footAheadSide('left'),
+  foot_ahead_side_right:  footAheadSide('right'),
+  foot_ahead_front_left:  footAheadFront('left'),
+  foot_ahead_front_right: footAheadFront('right'),
+  /** Side plank, facing the camera. Lean of the trunk: 0 upright, 90 level */
+  side_lying: sidePlank(({ sx, sy, hx, hy }) => Math.atan2(Math.abs(sx - hx), hy - sy) * DEG),
+  /** How far that shoulder is below the other, in torso lengths, so + is the side they lie on */
+  lower_shoulder_left:  sidePlank(({ at, torso }) => (at('LEFT_SHOULDER').y - at('RIGHT_SHOULDER').y) / torso),
+  lower_shoulder_right: sidePlank(({ at, torso }) => (at('RIGHT_SHOULDER').y - at('LEFT_SHOULDER').y) / torso),
+  /** How far that elbow is below its shoulder, in torso lengths. Near 0 when not propped up */
+  prop_left:  sidePlank(({ at, torso }) => (at('LEFT_ELBOW').y - at('LEFT_SHOULDER').y) / torso),
+  prop_right: sidePlank(({ at, torso }) => (at('RIGHT_ELBOW').y - at('RIGHT_SHOULDER').y) / torso),
+  /** Hips below (+) or above (-) the line from shoulders to feet, in degrees */
+  side_sag:   sidePlank(lineSag),
   /** How far the back has rounded (+) or sunk (-) since the hold began, in degrees */
   back_change: backChange,
   /** Height of the nearer knee, and the further one, above its ankle, in torso lengths. Near 0 is kneeling */

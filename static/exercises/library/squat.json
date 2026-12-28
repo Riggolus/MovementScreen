@@ -1,18 +1,19 @@
 {
   "format": 1,
   "id": "squat",
-  "version": 4,
+  "version": 5,
   "name": "Bodyweight squat",
   "summary": "Leg strength, with your form checked on every rep",
   "coaching": "coached",
-  "review": { "status": "draft", "by": null },
+  "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
+    "phase": "main",
     "goals": ["strength", "mobility"],
     "equipment": [],
     "muscles": ["quads", "glutes"],
     "level": 1,
     "easier": [],
-    "harder": [],
+    "harder": ["split-squat"],
     "avoid_with_pain": ["Knee", "Hip", "Lower back"],
     "helps": ["Knee Valgus", "Reduced Squat Depth"]
   },

@@ -55,7 +55,7 @@ export function backLine(back) {
   if (back.problem) return `Back not measured: ${back.problem}`;
   if (back.kind === 'hold') {
     if (back.change === undefined) return null; // too short to compare
-    return Math.abs(back.change) < STEADY_DEG ? 'Back kept its shape' : `Back ${back.change > 0 ? 'rounded' : 'sank'} by ${Math.abs(back.change)}° as you held`;
+    return Math.abs(back.change) < STEADY_DEG ? 'Back kept its shape' : `Back ${back.change > 0 ? 'rounded' : 'sank'} by ${Math.abs(back.change)}° during the set`;
   }
   if (back.percent !== undefined) return `Back up to ${back.percent}% rounded at the bottom`;
   if (back.change === undefined) return `Back at the bottom: ${bendText(back.bend)}`;

@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "cat-cow",
+  "version": 1,
+  "name": "Cat-cow",
+  "summary": "Gets your spine moving before you load it",
+  "coaching": "guided",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "phase": "warm-up",
+    "goals": ["mobility"],
+    "equipment": ["mat"],
+    "muscles": ["back", "abdominals"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": [],
+    "helps": []
+  },
+  "guide": {
+    "demo": { "scene": "catcow" },
+    "steps": ["Get onto your hands and knees.", "Slowly round your back up, then let it sink down."],
+    "safety": "Only move as far as is comfortable."
+  },
+  "dose": { "sets": 1, "seconds": 40, "rest_s": 20 },
+  "prompts": [
+    { "at_s": 0, "say": "Round your back up as you breathe out." },
+    { "at_s": 5, "say": "Let it sink down as you breathe in." },
+    { "at_s": 10, "say": "Round." },
+    { "at_s": 15, "say": "And sink." },
+    { "at_s": 20, "say": "Round." },
+    { "at_s": 25, "say": "And sink." },
+    { "at_s": 30, "say": "Round." },
+    { "at_s": 35, "say": "And sink." }
+  ]
+}

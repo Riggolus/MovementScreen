@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "hip-hinge",
+  "version": 1,
+  "name": "Hip hinge",
+  "summary": "Practises bending at the hips before squats and rows",
+  "coaching": "coached",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "phase": "warm-up",
+    "goals": ["mobility"],
+    "equipment": [],
+    "muscles": ["hamstrings", "glutes"],
+    "level": 1,
+    "easier": [],
+    "harder": ["single-arm-row"],
+    "avoid_with_pain": ["Lower back"],
+    "helps": []
+  },
+  "guide": {
+    "demo": { "scene": "hinge" },
+    "steps": [
+      "Stand side-on with your feet hip-width apart and your knees soft.",
+      "Push your hips back and let your chest come forward, with your back flat.",
+      "Stop when you feel your hamstrings, then stand tall."
+    ],
+    "camera": "Phone between knee and hip height, about 2.5 m away. Let your arms hang in front, clear of your back.",
+    "views": ["lateral"],
+    "safety": "Only go as far as you can with a flat back."
+  },
+  "dose": { "sets": 1, "reps": 8, "rest_s": 30 },
+  "tracking": {
+    "start_say": "Go. Push your hips back.",
+    "position": [{"measure": "trunk_lean", "max": 20, "say": "Stand up tall"}, {"measure": "knee_bend", "max": 35, "say": "Straighten your legs a little"}],
+    "reps": { "lateral": {"measure": "trunk_lean", "tried_at": 28, "up_at": 32, "down_at": 42} },
+    "missed_say": "Not far enough to count. Push your hips further back.",
+    "faults": [
+      {
+        "id": "squatting",
+        "name": "Knees bent too much",
+        "cue": "Push your hips back instead of bending your knees.",
+        "now": "Hips back",
+        "measure": "knee_bend",
+        "over": 50,
+        "during": "bottom"
+      },
+      {
+        "id": "shallow",
+        "name": "Stopped early",
+        "cue": "Hinge a little further, if it's comfortable.",
+        "measure": "trunk_lean",
+        "under": 50,
+        "during": "peak"
+      }
+    ]
+  }
+}

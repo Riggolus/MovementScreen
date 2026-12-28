@@ -1,12 +1,13 @@
 {
   "format": 1,
   "id": "hip-flexor-stretch",
-  "version": 2,
+  "version": 3,
   "name": "Kneeling hip flexor stretch",
   "summary": "Loosens the front of your hips, with your position checked on each side",
   "coaching": "coached",
-  "review": { "status": "draft", "by": null },
+  "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
+    "phase": "cool-down",
     "goals": ["mobility"],
     "equipment": ["mat"],
     "muscles": ["hip flexors"],

@@ -33,7 +33,7 @@ export function totalsOf(record, exercise) {
   const faults = new Map();
   for (const f of sets.flatMap(s => s.faults)) faults.set(f.name, (faults.get(f.name) ?? 0) + f.count);
   return {
-    name, unit, sets: sets.length, value: unit === 'reps' ? sum(s => s.done) : Math.max(...sets.map(s => s.done)),
+    name, unit, checked: sets.some(s => s.checked), sets: sets.length, value: unit === 'reps' ? sum(s => s.done) : Math.max(...sets.map(s => s.done)),
     good: counted.length ? { reps: sum(s => s.good), of: counted.reduce((n, s) => n + s.done, 0) } : null,
     faults: [...faults].map(([fault, count]) => ({ name: fault, count })),
     backs: sets.map(s => backLine(s.back)).filter(Boolean),
@@ -44,7 +44,7 @@ const valueText = t => (t.unit === 'reps' ? plural(t.value, 'rep') : `${t.sets >
 /** @param {Object[]} earlier - newest first */
 export function comparison(record, earlier, exercise) {
   const now = totalsOf(record, exercise), before = earlier.map(r => totalsOf(r, exercise)).find(Boolean);
-  if (!now || !before || now.unit !== before.unit) return null;
+  if (!now || !before || now.unit !== before.unit || !now.checked) return null; // a timer always runs its full time
   const good = t => (t.good ? `, ${t.good.reps} with good form` : '');
   return `Last time: ${valueText(before)}${good(before)}. Now: ${valueText(now)}${good(now)}.`;
 }

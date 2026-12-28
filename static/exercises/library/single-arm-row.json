@@ -1,0 +1,85 @@
+{
+  "format": 1,
+  "id": "single-arm-row",
+  "version": 1,
+  "name": "Single-arm bent-over row",
+  "summary": "Upper back strength, one arm at a time, with a dumbbell or kettlebell",
+  "coaching": "coached",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "phase": "main",
+    "goals": ["strength"],
+    "equipment": [["dumbbell", "kettlebell"]],
+    "muscles": ["lats", "upper back", "biceps"],
+    "level": 2,
+    "easier": ["hip-hinge"],
+    "harder": [],
+    "avoid_with_pain": ["Lower back", "Shoulder"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 4,
+      "poses": [
+        {
+          "head": [40.7, -107.3],
+          "trunk": [[-22, -78], [23.7, -98.3]],
+          "nearArm": [[23.7, -98.3], [23.7, -69.3], [24.5, -44.4]],
+          "farArm": [[23.7, -98.3], [1.5, -79.7], [4.7, -54.9]],
+          "nearLeg": [[-22, -78], [-14.4, -35.7], [-46, -8], [-32, -1]],
+          "farLeg": [[-22, -78], [8.7, -47.9], [12, -6], [27, -1]]
+        },
+        {
+          "head": [40.7, -107.3],
+          "trunk": [[-22, -78], [23.7, -98.3]],
+          "nearArm": [[23.7, -98.3], [-5.0, -102.4], [-1.6, -77.6]],
+          "farArm": [[23.7, -98.3], [1.5, -79.7], [4.7, -54.9]],
+          "nearLeg": [[-22, -78], [-14.4, -35.7], [-46, -8], [-32, -1]],
+          "farLeg": [[-22, -78], [8.7, -47.9], [12, -6], [27, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Hold the weight in your {side} hand and step that foot back.",
+      "Push your hips back and lean forward with a flat back. Rest your other hand on your front thigh or a chair.",
+      "Pull your elbow up towards your hip, then lower it slowly."
+    ],
+    "camera": "Phone at about knee height, 2.5 m away. Stand side-on, with the weight on the side nearest the phone.",
+    "views": ["lateral"],
+    "safety": "Pick a weight you can lift without twisting. Stop if your back hurts."
+  },
+  "dose": { "sets": 2, "reps": 10, "each_side": true, "rest_s": 45 },
+  "tracking": {
+    "start_say": "Go. Pull your elbow up.",
+    "loose_angle": true,
+    "back": "steady",
+    "missed_say": "Not high enough to count. Pull your elbow up further.",
+    "position": [
+      { "measure": "trunk_lean", "min": 35, "max": 115, "say": "Push your hips back and lean forward" },
+      { "measure": "elbow_up", "max": 0.25, "say": "Let your {side} arm hang straight down" }
+    ],
+    "reps": { "lateral": {"measure": "arm_pull", "tried_at": 0.45, "up_at": 0.55, "down_at": 0.75} },
+    "faults": [
+      {
+        "id": "back-rounding",
+        "name": "Back rounded",
+        "cue": "Flatten your back before the next pull.",
+        "now": "Flat back",
+        "measure": "back_change",
+        "over": 14,
+        "during": "bottom"
+      },
+      {
+        "id": "swinging",
+        "name": "Body lifted with the weight",
+        "cue": "Keep your body still and let your arm do the work.",
+        "now": "Body still",
+        "measure": "trunk_rise",
+        "over": 20,
+        "during": "bottom"
+      },
+      { "id": "upright", "name": "Stood too upright", "cue": "Lean further forward.", "measure": "trunk_lean", "under": 30, "during": "bottom" },
+      { "id": "short-pull", "name": "Short pull", "cue": "Pull your elbow a little higher.", "measure": "arm_pull", "under": 0.85, "during": "peak" }
+    ]
+  }
+}

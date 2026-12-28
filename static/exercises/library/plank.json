@@ -1,18 +1,19 @@
 {
   "format": 1,
   "id": "plank",
-  "version": 4,
+  "version": 5,
   "name": "Forearm plank",
   "summary": "Core endurance, with your hips and back checked as you hold",
   "coaching": "coached",
-  "review": { "status": "draft", "by": null },
+  "review": { "status": "reviewed", "by": "Certified coach" },
   "planning": {
+    "phase": "main",
     "goals": ["core", "endurance"],
     "equipment": ["mat"],
     "muscles": ["abdominals", "shoulders", "glutes"],
     "level": 1,
     "easier": [],
-    "harder": [],
+    "harder": ["push-up", "side-plank"],
     "avoid_with_pain": ["Lower back", "Shoulder"],
     "helps": ["Short Plank Hold"]
   },

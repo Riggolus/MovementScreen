@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "id": "push-up",
+  "version": 1,
+  "name": "Push-up",
+  "summary": "Chest, shoulders and arms, with your body line checked",
+  "coaching": "coached",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "phase": "main",
+    "goals": ["strength", "core"],
+    "equipment": ["mat"],
+    "muscles": ["chest", "shoulders", "triceps"],
+    "level": 2,
+    "easier": ["plank"],
+    "harder": [],
+    "avoid_with_pain": ["Shoulder", "Lower back"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 4,
+      "poses": [
+        {
+          "head": [65.6, -62],
+          "trunk": [[-0.6, -38.7], [46.6, -55]],
+          "nearArm": [[46.6, -55], [45.1, -26.0], [52, -2]],
+          "farArm": [[46.6, -55], [45.1, -26.0], [52, -2]],
+          "nearLeg": [[-0.6, -38.7], [-41.4, -24.6], [-81, -11], [-77, 0]],
+          "farLeg": [[-0.6, -38.7], [-41.4, -24.6], [-81, -11], [-77, 0]]
+        },
+        {
+          "head": [72.9, -24],
+          "trunk": [[4.0, -14.8], [53.9, -17]],
+          "nearArm": [[53.9, -17], [27.2, -5.5], [52, -2]],
+          "farArm": [[53.9, -17], [27.2, -5.5], [52, -2]],
+          "nearLeg": [[4.0, -14.8], [-39.2, -12.9], [-81, -11], [-77, 0]],
+          "farLeg": [[4.0, -14.8], [-39.2, -12.9], [-81, -11], [-77, 0]]
+        }
+      ]
+    },
+    "steps": [
+      "Get into a high plank, roughly side-on to the phone, with your hands under your shoulders.",
+      "Lower your chest towards the floor, keeping one straight line.",
+      "Push back up until your arms are straight."
+    ],
+    "camera": "Phone between floor and knee height, about 2.5 m away. It's fine if your feet are cut off.",
+    "views": ["lateral"],
+    "safety": "Stop when your hips start to sag, or if your wrists or shoulders hurt."
+  },
+  "dose": { "sets": 2, "reps": 8, "rest_s": 60 },
+  "tracking": {
+    "start_say": "Go. Lower slowly.",
+    "on_floor": true,
+    "feet_optional": true,
+    "back": "steady",
+    "position": [
+      { "measure": "trunk_lean", "min": 55, "max": 125, "say": "Get into a high plank" },
+      { "measure": "knee_bend", "max": 45, "if_seen": true, "say": "Straighten your legs" },
+      { "measure": "elbow_up", "max": 0.3, "say": "Push up until your arms are straight" },
+      { "measure": "hip_bend", "max": 50, "say": "Lower your hips into a straight line" }
+    ],
+    "reps": { "lateral": {"measure": "elbow_up", "tried_at": 0.45, "up_at": 0.55, "down_at": 0.75} },
+    "faults": [
+      {
+        "id": "hips-low",
+        "name": "Hips dropped",
+        "cue": "Keep your hips in line. They dropped.",
+        "now": "Hips up",
+        "measure": "hip_sag",
+        "over": 16,
+        "during": "bottom"
+      },
+      {
+        "id": "hips-high",
+        "name": "Hips lifted",
+        "cue": "Keep your hips in line. They lifted.",
+        "now": "Hips down",
+        "measure": "hip_sag",
+        "under": -25,
+        "during": "bottom"
+      },
+      { "id": "shallow", "name": "Stopped high", "cue": "A little lower, if it's comfortable.", "measure": "elbow_up", "under": 0.88, "during": "peak" }
+    ]
+  }
+}

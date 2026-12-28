@@ -8,17 +8,25 @@
  *   format, id, version, name, summary,
  *   coaching: 'coached' | 'counted' | 'guided',
  *   review:   { status: 'draft' | 'reviewed', by },
- *   planning: { goals, equipment, muscles, level, easier, harder, avoid_with_pain, helps },
+ *   planning: { phase: 'warm-up' | 'main' | 'cool-down', goals, equipment, muscles, level, easier, harder, avoid_with_pain, helps },
  *   guide:    { demo, steps, camera?, views?, safety },
  *   dose:     { sets, reps | seconds, each_side?, rest_s },
- *   tracking: { start_say, position, reps?, faults? }   coached and counted only
+ *   tracking: { start_say, position, reps?, faults?, ... }   coached and counted only
  *   prompts:  [{ at_s, say }]                           timed exercises and holds
- * Any words may use {side} and {other_side} when the dose is for each side.
+ * Anything may use {side}, {Side} and {other_side} when the dose is for each side, even the name of a measure.
+ * planning.equipment lists all that's needed. A list inside it means any one of those.
+ * guide.demo is { scene } for a built-in one, or { seconds, poses }: two to move between, or more to go round
  * }
  *
  * tracking.position  what must be true to start (and to stay in a hold): [{ measure, min?, max?, say, view?, if_seen? }]
  *                    if_seen: skip the check while that part of the body is hidden
- * tracking.feet_optional  true when a side-on hold can be judged without seeing the feet
+ * tracking.feet_optional  true when it can be judged without seeing the feet
+ * tracking.on_floor       true for reps done lying down or on hands and feet
+ * tracking.loose_angle    true when it can be judged a little away from side-on
+ * tracking.one_leg        true when, from the front, only the leg of that side has to be seen
+ * tracking.back           which moments show the shape of the back: 'bottom' of reps, 'steady' (between
+ *                         reps, or a whole hold) or 'none'
+ * tracking.missed_say     said after a rep that was too small to count
  * tracking.reps      per view: { measure, down_at, up_at, tried_at }, where a bigger value is deeper
  * tracking.faults    most important first: { id, name, cue, measure, over | under, during }
  *                    `now` is an optional cue of a few words, said during the rep
@@ -29,12 +37,14 @@
  */
 import { MEASURES } from './measures.js';
 import { DEFAULT_THRESHOLDS } from '../analysis/thresholds.js';
+import { forSide } from './coach.js';
 
 export const FORMAT = 1;
 export const COACHING = ['coached', 'counted', 'guided'];
 export const GOALS = ['strength', 'mobility', 'core', 'balance', 'endurance'];
 export const EQUIPMENT = ['mat', 'chair', 'bench', 'band', 'dumbbell', 'kettlebell', 'barbell', 'pull-up bar'];
 export const PAIN_AREAS = ['Foot or ankle', 'Knee', 'Hip', 'Lower back', 'Upper back or neck', 'Shoulder', 'Other'];
+export const PHASES = ['warm-up', 'main', 'cool-down'];
 export const SCENES = ['squat', 'lunge', 'overhead', 'hinge', 'plank', 'catcow'];
 const VIEWS = ['anterior', 'lateral'], DURING = ['bottom', 'peak', 'hold'];
 const LIMBS = ['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'];
@@ -47,8 +57,9 @@ const isPoint = p => Array.isArray(p) && p.length === 2 && p.every(isNumber);
 export const isId = v => typeof v === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v);
 
 /** @returns {string[]} what is wrong with it; empty when it's fine */
-export function problemsIn(ex) {
-  if (!isObject(ex)) return ['not an exercise'];
+export function problemsIn(file) {
+  if (!isObject(file)) return ['not an exercise'];
+  const ex = file.dose?.each_side ? forSide(file, 'left') : file;
   if (ex.format !== FORMAT) return [`format must be ${FORMAT}`];
   const problems = [], need = (ok, what) => { if (!ok) problems.push(what); return !!ok; };
   const part = name => (need(isObject(ex[name]), `${name} is missing`) ? ex[name] : {});
@@ -64,8 +75,9 @@ export function problemsIn(ex) {
   need(review.status === 'draft' || (review.status === 'reviewed' && isText(review.by)), 'review must be draft, or reviewed with who reviewed it');
 
   const plan = part('planning');
+  need(PHASES.includes(plan.phase), `planning.phase must be one of ${PHASES.join(', ')}`);
   list(plan.goals, g => GOALS.includes(g), 'planning.goals has an unknown goal', 1);
-  list(plan.equipment, e => EQUIPMENT.includes(e), 'planning.equipment has unknown equipment');
+  list(plan.equipment, e => EQUIPMENT.includes(e) || (Array.isArray(e) && e.length > 1 && e.every(x => EQUIPMENT.includes(x))), 'planning.equipment has unknown equipment');
   list(plan.muscles, isText, 'planning.muscles is missing', 1);
   need(count(plan.level, 3), 'planning.level must be 1, 2 or 3');
   for (const k of ['easier', 'harder']) list(plan[k], isId, `planning.${k} must list exercise ids`);
@@ -76,9 +88,9 @@ export function problemsIn(ex) {
   list(guide.steps, isText, 'guide.steps is missing', 1);
   need(isText(guide.safety), 'guide.safety is missing');
   const demo = guide.demo;
-  need(isObject(demo) && (SCENES.includes(demo.scene) || (isNumber(demo.seconds) && demo.seconds >= 1 && Array.isArray(demo.poses) && demo.poses.length === 2
+  need(isObject(demo) && (SCENES.includes(demo.scene) || (isNumber(demo.seconds) && demo.seconds >= 1 && Array.isArray(demo.poses) && demo.poses.length >= 2 && demo.poses.length <= 12
     && demo.poses.every(p => isObject(p) && isPoint(p.head) && LIMBS.every(l => Array.isArray(p[l]) && p[l].every(isPoint)))
-    && LIMBS.every(l => demo.poses[0][l].length === demo.poses[1][l].length))), 'guide.demo needs a known scene, or two matching poses');
+    && LIMBS.every(l => demo.poses.every(p => p[l].length === demo.poses[0][l].length)))), 'guide.demo needs a known scene, or matching poses');
 
   const dose = part('dose');
   need(count(dose.sets, 10), 'dose.sets must be 1 to 10');
@@ -96,10 +108,12 @@ export function problemsIn(ex) {
   // ── Tracked by the camera ──
   need(isText(guide.camera), 'guide.camera is missing');
   const views = list(guide.views, v => VIEWS.includes(v), 'guide.views is missing', 1) ? guide.views : [];
-  need(!dose.each_side || own(dose, 'seconds'), 'each_side is only supported for timed exercises so far');
   const track = part('tracking'), measureIn = (m, view) => own(MEASURES, m) && MEASURES[m].views.includes(view);
   need(isText(track.start_say), 'tracking.start_say is missing');
-  need(track.feet_optional === undefined || (typeof track.feet_optional === 'boolean' && own(dose, 'seconds')), 'tracking.feet_optional is only for holds');
+  need(track.feet_optional === undefined || typeof track.feet_optional === 'boolean', 'tracking.feet_optional must be true or false');
+  for (const k of ['on_floor', 'loose_angle', 'one_leg']) need(track[k] === undefined || typeof track[k] === 'boolean', `tracking.${k} must be true or false`);
+  need(track.back === undefined || ['steady', 'none', ...(own(dose, 'reps') ? ['bottom'] : [])].includes(track.back), 'tracking.back is not known');
+  need(track.missed_say === undefined || isText(track.missed_say), 'tracking.missed_say must be words');
   list(track.position, c => isObject(c) && own(MEASURES, c.measure) && isText(c.say) && (isNumber(c.min) || isNumber(c.max))
     && (c.view === undefined ? views : [c.view]).every(v => measureIn(c.measure, v)), 'tracking.position has a check this app cannot make');
   if (own(dose, 'reps')) {

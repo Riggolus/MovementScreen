@@ -43,7 +43,7 @@ export const LOOSE = 0.35; // joints near the edge of the picture are less certa
  * @param {string} [nearSide] - 'left' or 'right' when already known
  * @param {boolean} [feetOptional] - also accept a body whose feet are out of the picture. The line of
  *   the body then goes through the knee, which is the same while the legs are straight, and knee is null
- * @returns {{side, lean, hip, knee, sag, armDrop, elbowDrop, kneeDrop}|null} lean is 0 upright and 90 level;
+ * @returns {{side, lean, hip, knee, sag, armDrop, elbowDrop, elbowUp, armBack, kneeDrop}|null} lean is 0 upright and 90 level;
  *   sag is how far the hips are below (+) or above (-) a straight body, in degrees; drops are in torso lengths
  */
 export function postureOf(landmarks, aspect, nearSide = null, feetOptional = false) {
@@ -57,6 +57,7 @@ export function postureOf(landmarks, aspect, nearSide = null, feetOptional = fal
   const torso = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y);
   if (torso < 0.05) return null;
   // Where a straight line from shoulder to ankle passes the hip
+  const upperArm = Math.hypot(elbow.x - shoulder.x, elbow.y - shoulder.y);
   const along = (hip.x - shoulder.x) / (end.x - shoulder.x || 1e-6);
   const below = hip.y > shoulder.y + (end.y - shoulder.y) * along;
   return {
@@ -67,6 +68,8 @@ export function postureOf(landmarks, aspect, nearSide = null, feetOptional = fal
     sag: (180 - angleAt(shoulder, hip, end)) * (below ? 1 : -1),
     armDrop: (Math.max(elbow.y, wrist.y) - shoulder.y) / torso,
     elbowDrop: (elbow.y - shoulder.y) / torso,
+    elbowUp: elbow.seen && upperArm > 0.01 ? 1 - (elbow.y - shoulder.y) / upperArm : null,
+    armBack: elbow.seen ? Math.atan2((elbow.x - shoulder.x) * Math.sign(hip.x - shoulder.x || 1), elbow.y - shoulder.y) * (180 / Math.PI) : null,
     kneeDrop: (knee.y - hip.y) / torso,
   };
 }

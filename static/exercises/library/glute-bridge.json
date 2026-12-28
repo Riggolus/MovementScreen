@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "id": "glute-bridge",
+  "version": 1,
+  "name": "Glute bridge",
+  "summary": "Wakes up and strengthens your glutes",
+  "coaching": "coached",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "phase": "main",
+    "goals": ["strength"],
+    "equipment": ["mat"],
+    "muscles": ["glutes", "hamstrings"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": [],
+    "helps": ["Knee Valgus"]
+  },
+  "guide": {
+    "demo": {
+      "seconds": 4,
+      "poses": [
+        {
+          "head": [-68, -10],
+          "trunk": [[2, -9], [-48, -9]],
+          "nearArm": [[-48, -9], [-20, -5], [5, -3]],
+          "farArm": [[-48, -9], [-20, -5], [5, -3]],
+          "nearLeg": [[2, -9], [28.2, -43.1], [48, -6], [63, -1]],
+          "farLeg": [[2, -9], [28.2, -43.1], [48, -6], [63, -1]]
+        },
+        {
+          "head": [-68, -10],
+          "trunk": [[-2.3, -29.2], [-48, -9]],
+          "nearArm": [[-48, -9], [-20, -5], [5, -3]],
+          "farArm": [[-48, -9], [-20, -5], [5, -3]],
+          "nearLeg": [[-2.3, -29.2], [37.1, -46.6], [48, -6], [63, -1]],
+          "farLeg": [[-2.3, -29.2], [37.1, -46.6], [48, -6], [63, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Lie on your back, side-on to the phone, with your knees bent and feet flat.",
+      "Push through your heels and lift your hips into a straight line.",
+      "Squeeze your glutes at the top, then lower slowly."
+    ],
+    "camera": "Phone between floor and knee height, about 2.5 m away, with all of you in the picture.",
+    "views": ["lateral"],
+    "safety": "Stop if your lower back hurts or your hamstrings cramp."
+  },
+  "dose": { "sets": 2, "reps": 12, "rest_s": 45 },
+  "tracking": {
+    "start_say": "Go. Lift your hips.",
+    "on_floor": true,
+    "back": "none",
+    "missed_say": "Not high enough to count. Lift your hips further.",
+    "position": [
+      { "measure": "trunk_lean", "min": 65, "max": 125, "say": "Lie on your back" },
+      { "measure": "knee_bend", "min": 55, "say": "Bend your knees, with your feet flat" },
+      { "measure": "knee_height", "min": 0.35, "say": "Put your feet flat on the floor" }
+    ],
+    "reps": { "lateral": {"measure": "hip_lift", "tried_at": 27, "up_at": 29, "down_at": 34} },
+    "faults": [
+      {
+        "id": "hips-short",
+        "name": "Hips not all the way up",
+        "cue": "Lift your hips until your body is straight.",
+        "now": "Higher",
+        "measure": "hip_bend",
+        "over": 18,
+        "during": "bottom"
+      },
+      {
+        "id": "feet-far",
+        "name": "Feet too far away",
+        "cue": "Bring your feet a little closer.",
+        "measure": "knee_bend",
+        "under": 60,
+        "during": "bottom"
+      }
+    ]
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "id": "march",
+  "version": 1,
+  "name": "March on the spot",
+  "summary": "Warms you up and gets your heart going",
+  "coaching": "guided",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "phase": "warm-up",
+    "goals": ["mobility", "endurance"],
+    "equipment": [],
+    "muscles": ["hip flexors", "calves"],
+    "level": 1,
+    "easier": [],
+    "harder": [],
+    "avoid_with_pain": [],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 2,
+      "poses": [
+        {
+          "head": [2, -160],
+          "trunk": [[0, -90.5], [1, -140]],
+          "nearArm": [[1, -140], [1.0, -111.0], [11.6, -88.3]],
+          "farArm": [[1, -140], [1.0, -111.0], [11.6, -88.3]],
+          "nearLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]],
+          "farLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]]
+        },
+        {
+          "head": [2, -160],
+          "trunk": [[0, -90.5], [1, -140]],
+          "nearArm": [[1, -140], [-13.5, -114.9], [-1.0, -93.2]],
+          "farArm": [[1, -140], [17.6, -116.2], [42.5, -118.4]],
+          "nearLeg": [[0, -90.5], [42.1, -81.6], [39.1, -39.7], [53.1, -32.7]],
+          "farLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]]
+        },
+        {
+          "head": [2, -160],
+          "trunk": [[0, -90.5], [1, -140]],
+          "nearArm": [[1, -140], [1.0, -111.0], [11.6, -88.3]],
+          "farArm": [[1, -140], [1.0, -111.0], [11.6, -88.3]],
+          "nearLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]],
+          "farLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]]
+        },
+        {
+          "head": [2, -160],
+          "trunk": [[0, -90.5], [1, -140]],
+          "nearArm": [[1, -140], [17.6, -116.2], [42.5, -118.4]],
+          "farArm": [[1, -140], [-13.5, -114.9], [-1.0, -93.2]],
+          "nearLeg": [[0, -90.5], [4.6, -47.7], [0, -6], [15, -1]],
+          "farLeg": [[0, -90.5], [42.1, -81.6], [39.1, -39.7], [53.1, -32.7]]
+        }
+      ]
+    },
+    "steps": ["Stand tall and march on the spot.", "Swing your arms, and lift your knees as high as is comfortable."],
+    "safety": "Keep it easy. Hold on to something if you feel unsteady."
+  },
+  "dose": { "sets": 1, "seconds": 40, "rest_s": 20 },
+  "prompts": [
+    { "at_s": 0, "say": "Start marching. Easy pace." },
+    { "at_s": 15, "say": "Lift your knees a little higher." },
+    { "at_s": 30, "say": "Ten more seconds." }
+  ]
+}

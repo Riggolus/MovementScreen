@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "id": "side-plank",
+  "version": 1,
+  "name": "Side plank",
+  "summary": "Side core strength, compared between sides",
+  "coaching": "coached",
+  "review": { "status": "draft", "by": null },
+  "planning": {
+    "phase": "main",
+    "goals": ["core", "endurance"],
+    "equipment": ["mat"],
+    "muscles": ["obliques", "hips"],
+    "level": 2,
+    "easier": ["plank"],
+    "harder": [],
+    "avoid_with_pain": ["Shoulder"],
+    "helps": []
+  },
+  "guide": {
+    "demo": {
+      "seconds": 5,
+      "poses": [
+        {
+          "head": [57.9, -49],
+          "trunk": [[-3.1, -14], [38.9, -41]],
+          "nearArm": [[38.9, -41], [41.9, -12], [64.9, -3]],
+          "farArm": [[36.9, -44], [8.0, -46.0], [0.9, -22]],
+          "nearLeg": [[-3.1, -14], [-46.1, -11.5], [-88, -9], [-94, -1]],
+          "farLeg": [[-3.1, -14], [-46.1, -11.5], [-88, -9], [-94, -1]]
+        },
+        {
+          "head": [62.2, -49],
+          "trunk": [[-5.4, -29], [43.2, -41]],
+          "nearArm": [[43.2, -41], [46.2, -12], [69.2, -3]],
+          "farArm": [[41.2, -44], [14.8, -56.1], [-1.4, -37]],
+          "nearLeg": [[-5.4, -29], [-47.2, -18.9], [-88, -9], [-94, -1]],
+          "farLeg": [[-5.4, -29], [-47.2, -18.9], [-88, -9], [-94, -1]]
+        }
+      ]
+    },
+    "steps": [
+      "Lie on your {side} side, facing the phone, with your elbow under your shoulder.",
+      "Stack your feet, then lift your hips into one straight line.",
+      "Keep breathing. The time starts and stops by itself."
+    ],
+    "camera": "Phone between floor and knee height, about 2.5 m away, with all of you in the picture.",
+    "views": ["anterior"],
+    "safety": "Come down if your shoulder hurts, or when your hips start to drop."
+  },
+  "dose": { "sets": 2, "seconds": 20, "each_side": true, "rest_s": 30 },
+  "tracking": {
+    "start_say": "Go. Hold it there.",
+    "feet_optional": true,
+    "position": [
+      { "measure": "side_lying", "min": 40, "say": "Lie on your {side} side" },
+      { "measure": "lower_shoulder_{side}", "min": 0.2, "say": "Turn onto your {side} side" },
+      { "measure": "prop_{side}", "min": 0.15, "say": "Prop yourself up on your {side} elbow" },
+      { "measure": "side_sag", "max": 28, "say": "Lift your hips off the floor" }
+    ],
+    "faults": [
+      { "id": "hips-low", "name": "Hips dropped", "cue": "Lift your hips.", "measure": "side_sag", "over": 14, "during": "hold" },
+      {
+        "id": "hips-high",
+        "name": "Hips too high",
+        "cue": "Lower your hips into a straight line.",
+        "measure": "side_sag",
+        "under": -16,
+        "during": "hold"
+      }
+    ]
+  }
+}

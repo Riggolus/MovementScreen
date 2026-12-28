@@ -3,7 +3,7 @@
  * Runs one or more exercises back to back without anyone touching the phone:
  * sets, rests, what to say, and how each set went. It draws nothing.
  */
-import { createCoach, roundsOf, clock } from './coach.js';
+import { createCoach, roundsOf, backModeOf, forSide, clock } from './coach.js';
 import { backLine } from './back_log.js';
 import { createGuide } from '../voice.js';
 import { LM } from '../analysis/joint_angles.js';
@@ -14,24 +14,36 @@ import { LM } from '../analysis/joint_angles.js';
  */
 export const STARTER = {
   name: 'Hands-free workout',
-  items: [{ id: 'squat', views: ['anterior', 'anterior', 'lateral'] }, { id: 'plank' }, { id: 'hip-flexor-stretch' }],
+  items: [
+    { id: 'march' }, { id: 'arm-circles' }, { id: 'hip-hinge' }, { id: 'cat-cow' },
+    { id: 'glute-bridge' },
+    { id: 'squat', views: ['anterior', 'lateral'] }, { id: 'split-squat', views: ['anterior', 'lateral'] }, { id: 'single-arm-row' },
+    { id: 'push-up' }, { id: 'plank', sets: 1 }, { id: 'side-plank', sets: 1 },
+    { id: 'hip-flexor-stretch', sets: 1 },
+  ],
 };
 
-const BETWEEN_S = 40;       // to get from one exercise to the next
+const BETWEEN_S = 40, BETWEEN_WARM_UPS_S = 20; // to get from one exercise to the next
+const REP_S = 3.5, SET_UP_S = 6;               // only for estimating how long it takes
 const EXPLAIN_AFTER_MS = 7000; // lets the end-of-set message finish first
 const HAND_AFTER_MS = 3000, HAND_MS = 1200;
 const CUE_MS = 3000;
 const FACING = { anterior: 'Face the phone.', lateral: 'Turn side-on to the phone.' };
 
 /** The sets to do of one item, which can differ from what the exercise suggests. */
-export const doseOf = ({ exercise, views }) => ({ ...exercise.dose, sets: views?.length ?? exercise.dose.sets });
+export const doseOf = ({ exercise, views, sets }) => ({ ...exercise.dose, sets: views?.length ?? sets ?? exercise.dose.sets });
 
-/** Every set of every exercise, in order. items: [{ exercise, view?, views? }] */
+const isWarmUp = e => e.planning.phase === 'warm-up';
+
+/** Every set of every exercise, in order. items: [{ exercise, view?, views?, sets? }] */
 export function stepsOf(items) {
-  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views }, item) => roundsOf(doseOf({ exercise, views })).map((round, i) => ({
-    ...round, sets: doseOf({ exercise, views }).sets, item, exercise, view: views?.[round.set - 1] ?? view, first: i === 0, rest_s: i === 0 && item > 0 ? BETWEEN_S : round.rest_s,
+  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views, sets }, item) => roundsOf(doseOf({ exercise, views, sets })).map((round, i) => ({
+    ...round, sets: doseOf({ exercise, views, sets }).sets, item, exercise: forSide(exercise, round.side), view: views?.[round.set - 1] ?? view, first: i === 0, rest_s: i === 0 && item > 0 ? (isWarmUp(exercise) && isWarmUp(items[item - 1].exercise) ? BETWEEN_WARM_UPS_S : BETWEEN_S) : round.rest_s,
   })));
 }
+
+/** Roughly how long it takes, in minutes. */
+export const minutesOf = items => Math.round(stepsOf(items).reduce((s, x) => s + x.rest_s + SET_UP_S + (x.exercise.dose.seconds ?? x.exercise.dose.reps * REP_S), 0) / 60);
 
 export const stepName = s => [`Set ${s.set} of ${s.sets}`, s.side && `${s.side} side`].filter(Boolean).join(', ');
 
@@ -81,7 +93,7 @@ export function createWorkout(items, limits, baseline = null) {
     const next = steps[index], last = done.at(-1), changes = next.item !== last.step.item;
     rest = { from: now, until: now + next.rest_s * 1000, next, changes, report: last.report, explained: !changes, counted: null, handSince: null };
     if (changes) return `${last.step.exercise.name} done. Rest for ${next.rest_s} seconds. Next: ${next.exercise.name}.`;
-    if (next.side && next.side !== last.step.side && next.rest_s <= 8) return `Switch to your ${next.side} side.${next.view ? ' Turn around, so it is nearest the phone.' : ''}`;
+    if (next.side && next.side !== last.step.side && next.rest_s <= 8) return `Switch to your ${next.side} side.${next.view === 'lateral' ? ' Turn around, so it is nearest the phone.' : ''}`;
     if (next.view !== last.step.view) return `Set done. Rest for ${next.rest_s} seconds. For the next set, ${FACING[next.view].replace('T', 't').replace('F', 'f')}${next.view === 'lateral' ? ' Keep your arms out in front, clear of your back.' : ''}`;
     const focus = next.exercise.tracking?.faults?.find(f => f.id === last.result.focus);
     return `Set done. Rest for ${next.rest_s} seconds.${focus ? ` Next set: ${focus.cue}` : ''}`;
@@ -108,7 +120,7 @@ export function createWorkout(items, limits, baseline = null) {
     steps,
     get done() { return done; },
     /** True while the shape of the back is worth reading. */
-    get wantsBack() { return !over && !rest && steps[index].view === 'lateral'; },
+    get wantsBack() { return !over && !rest && steps[index].view === 'lateral' && backModeOf(steps[index].exercise) !== 'none'; },
     get step() { return steps[Math.min(index, steps.length - 1)]; },
     /** What to say when the first set begins. */
     get opening() {

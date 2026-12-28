@@ -5,7 +5,7 @@ import { problemsIn } from '../../static/exercises/schema.js';
 import { createCoach, roundsOf } from '../../static/exercises/coach.js';
 import { DEFAULT_THRESHOLDS as limits } from '../../static/analysis/thresholds.js';
 import { LM } from '../../static/analysis/joint_angles.js';
-import { createWorkout, stepsOf, reportOf, STARTER } from '../../static/exercises/workout.js';
+import { createWorkout, stepsOf, reportOf, minutesOf, STARTER } from '../../static/exercises/workout.js';
 import { recordOf, readWorkout, totalsOf, comparison, workoutsHtml } from '../../static/exercises/history.js';
 import { backLine } from '../../static/exercises/back_log.js';
 import { poseScene } from '../../static/demos/scenes.js';
@@ -13,7 +13,7 @@ import { poseScene } from '../../static/demos/scenes.js';
 const DIR = new URL('../../static/exercises/library/', import.meta.url);
 const load = id => JSON.parse(fs.readFileSync(new URL(`${id}.json`, DIR), 'utf8'));
 const { exercises: index } = load('index');
-const [squat, plank, stretch] = ['squat', 'plank', 'hip-flexor-stretch'].map(load);
+const [squat, plank, stretch, hinge, bridge, split, row, pushUp, sidePlank] = ['squat', 'plank', 'hip-flexor-stretch', 'hip-hinge', 'glute-bridge', 'split-squat', 'single-arm-row', 'push-up', 'side-plank'].map(load);
 /** No exercise in the library is timer-only at the moment, but the format allows it. */
 const timerOnly = structuredClone(stretch);
 delete timerOnly.tracking;
@@ -24,9 +24,9 @@ test('every exercise file is valid, and the list matches the files', () => {
   const findings = ['analysis/compensation.js', 'analysis/aggregator.js', 'analysis/overhead.js', 'spine/back_ratings.js']
     .map(f => fs.readFileSync(new URL(`../../static/${f}`, import.meta.url), 'utf8')).join('');
   for (const entry of index) {
-    const ex = load(entry.id), { id, version, name, summary, coaching } = ex;
+    const ex = load(entry.id), { id, version, name, summary, coaching, planning: { phase } } = ex;
     assert.deepEqual(problemsIn(ex), [], id);
-    assert.deepEqual({ id, version, name, summary, coaching }, entry);
+    assert.deepEqual({ id, version, name, summary, coaching, phase }, entry);
     for (const other of [...ex.planning.easier, ...ex.planning.harder]) assert.ok(index.some(e => e.id === other), `${id} links to ${other}`);
     for (const f of ex.planning.helps) assert.ok(findings.includes(f), `${id}: "${f}" is not a finding`);
   }
@@ -42,7 +42,7 @@ test('bad exercise files are refused', () => {
     [squat, e => { e.tracking.reps.lateral.measure = 'hip_drop'; }], [squat, e => { delete e.tracking.reps.anterior; }],
     [squat, e => { e.tracking.reps.anterior.up_at = 0.5; }], [squat, e => { e.tracking.faults[1].id = 'knees-in'; }],
     [squat, e => { e.tracking.faults[0].now = 'far too many words to say during a rep'; }], [squat, e => { e.tracking.faults.at(-1).now = 'Lower'; }], [squat, e => { e.tracking.faults = null; }], [squat, e => { e.tracking.faults = [null]; }], [squat, e => { e.tracking = 'x'; }],
-    [squat, e => { e.tracking.faults[1].unless = 'shift-left'; }], [squat, e => { e.dose.each_side = true; }], [squat, e => { e.tracking.faults[0].over = '--knee_valgus_mild'; }], [plank, e => { e.tracking.position = []; }], [plank, e => { e.tracking.faults[0].during = 'bottom'; }],
+    [squat, e => { e.tracking.faults[1].unless = 'shift-left'; }], [squat, e => { e.planning.phase = 'later'; }], [row, e => { e.planning.equipment = [['dumbbell', 'sofa']]; }], [row, e => { e.tracking.back = 'always'; }], [split, e => { e.tracking.faults[0].measure = 'knee_cave_{other}'; }], [plank, e => { e.tracking.back = 'bottom'; }], [squat, e => { e.tracking.faults[0].over = '--knee_valgus_mild'; }], [plank, e => { e.tracking.position = []; }], [plank, e => { e.tracking.faults[0].during = 'bottom'; }],
     [stretch, e => { e.prompts[0].at_s = 99; }], [stretch, e => { e.guide.demo.poses[0].head = ['0"/><script>', 0]; }], [stretch, e => { e.guide.demo.poses[1].trunk.pop(); }],
   ]) assert.ok(broken(from, change).length > 0, change.toString());
   assert.deepEqual(problemsIn(timerOnly), []);
@@ -285,6 +285,12 @@ test('a guided stretch runs on time alone, for each side', () => {
 });
 
 test('a demo made from poses keeps limbs the same length', () => {
+  for (const ex of index.map(e => load(e.id)).filter(e => e.guide.demo.poses)) {
+    const { poses } = ex.guide.demo, long = (p, l, i) => Math.hypot(p[l][i][0] - p[l][i + 1][0], p[l][i][1] - p[l][i + 1][1]);
+    for (const p of poses) for (const l of ['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg']) for (let i = 0; i + 1 < p[l].length; i++) assert.ok(Math.abs(long(p, l, i) - long(poses[0], l, i)) < 4, `${ex.id} ${l} ${i}`);
+    const s = poseScene(ex.guide.demo);
+    for (let t = 0; t < s.duration; t += 0.1) assert.ok(!/NaN|undefined/.test(s.draw(t)), ex.id);
+  }
   const [a, b] = stretch.guide.demo.poses, length = (p, l, i) => Math.hypot(p[l][i][0] - p[l][i + 1][0], p[l][i][1] - p[l][i + 1][1]);
   for (const l of ['trunk', 'nearArm', 'nearLeg', 'farLeg']) for (let i = 0; i + 1 < a[l].length; i++) assert.ok(Math.abs(length(a, l, i) - length(b, l, i)) < 3, `${l} ${i}`);
   const scene = poseScene(stretch.guide.demo);
@@ -293,7 +299,7 @@ test('a demo made from poses keeps limbs the same length', () => {
 });
 
 test('a whole workout runs without touching the phone', () => {
-  const files = { squat, plank, 'hip-flexor-stretch': stretch }, items = STARTER.items.map(({ id, ...views }) => ({ exercise: files[id], ...views }));
+  const files = { squat, plank, 'hip-flexor-stretch': stretch }, items = [['squat', { views: ['anterior', 'anterior', 'lateral'] }], ['plank'], ['hip-flexor-stretch']].map(([id, how]) => ({ exercise: files[id], ...how }));
   assert.equal(stepsOf(items).length, 3 + 3 + 4);
   const workout = createWorkout(items, limits), said = [], rests = [];
   let s, t = 0, began = null, key = null;
@@ -302,8 +308,8 @@ test('a whole workout runs without touching the phone', () => {
     if (key !== s?.rest && s?.mode === 'rest') { rests.push(s.rest); key = s.rest; }
     began = s?.mode === 'work' && s.look === 'good' && /of 8/.test(s.message) ? began ?? t : null;
     const k = began === null ? 0 : (1 - Math.cos((((t - began) % 2600) / 2600) * 2 * Math.PI)) / 2;
-    const pose = exercise === squat && view === 'lateral' ? squatSide(k) : exercise === squat ? squatFront(k, workout.done.length ? {} : { cave: 8, only: 'left' }) : exercise === plank ? plankPose() : kneelPose(side);
-    s = workout.tick(pose, t, Infinity, workout.wantsBack ? back(exercise === squat ? 25 * k : 0) : null);
+    const pose = exercise.id === 'squat' && view === 'lateral' ? squatSide(k) : exercise.id === 'squat' ? squatFront(k, workout.done.length ? {} : { cave: 8, only: 'left' }) : exercise.id === 'plank' ? plankPose() : kneelPose(side);
+    s = workout.tick(pose, t, Infinity, workout.wantsBack ? back(exercise.id === 'squat' ? 25 * k : 0) : null);
     if (s.say) said.push(s.say);
     if (s.mode === 'done') break;
   }
@@ -379,4 +385,112 @@ test('a raised hand skips the rest, and a set can be compared with the one befor
   assert.ok(t - start > 3500 && t - start < 5000, `${t - start}`);
   const step = stepsOf([{ exercise: squat }])[0], result = f => ({ reps: [{ faults: [] }], faults: f });
   assert.equal(reportOf(step, result({ 'left-knee-in': 2 }), result({ 'left-knee-in': 5 })).faults[0].was, 5);
+});
+
+// ── The rest of the library, with simulated people ──
+const both = p => [p, [p[0] + 1, p[1]]];
+/** Reps of any exercise. pose(k, options) with k from 0 at the start to 1. */
+function train(exercise, view, side, pose, reps) {
+  const coach = createCoach(exercise, { view, side, limits }), said = [];
+  let s;
+  for (let t = 0; t < 1500 + reps.length * 3000 + 600; t += 33) {
+    const i = Math.max(0, Math.min(reps.length - 1, Math.floor((t - 1500) / 3000)));
+    s = coach.update(pose(t < 1500 || t > 1500 + reps.length * 3000 ? 0 : (1 - Math.cos((((t - 1500) % 3000) / 3000) * 2 * Math.PI)) / 2, reps[i]), t, 3 / 4);
+    if (s.say) said.push(s.say);
+    if (s.phase === 'done') break;
+  }
+  return { ...coach.finish(), said, message: s.message };
+}
+/** On their back, hips lifting from the floor to a straight line. */
+function bridgePose(k, { top = 1, far = 0 } = {}) {
+  const sh = [-50, 9], an = [46 + far, 6], hip = [mix(0, -4, k * top), mix(9, 28, k * top)];
+  const d = Math.hypot(an[0] - hip[0], an[1] - hip[1]), h = Math.sqrt(Math.max(0, 43 * 43 - (d / 2) ** 2)), ux = (an[0] - hip[0]) / d, uy = (an[1] - hip[1]) / d;
+  return place([['SHOULDER', ...both(sh)], ['ELBOW', ...both([-24, 5])], ['WRIST', ...both([0, 4])], ['HIP', ...both(hip)], ['KNEE', ...both([(hip[0] + an[0]) / 2 - uy * h, (hip[1] + an[1]) / 2 + ux * h])], ['ANKLE', ...both(an)], ['HEEL', ...both([an[0], 1])], ['FOOT_INDEX', ...both([an[0] + 14, 1])], ['EAR', ...both([-68, 10])]], 'left');
+}
+const mix = (a, b, k) => a + (b - a) * k;
+function pushUpPose(k, { depth = 1, sag = 0 } = {}) {
+  const sh = [48, mix(55, 15, k * depth)], hand = [50, 2], up = mix(0.05, 1.05, k * depth), elbow = [sh[0] - 29 * Math.sin(Math.acos(1 - Math.min(1, up))), sh[1] - 29 * (1 - up)];
+  const on = f => [-81 + (sh[0] + 81) * f, 11 + (sh[1] - 11) * f], hip = on(0.63);
+  return place([['SHOULDER', ...both(sh)], ['ELBOW', ...both(elbow)], ['WRIST', ...both(hand)], ['HIP', ...both([hip[0], hip[1] - sag * k])], ['KNEE', ...both(on(0.31))], ['ANKLE', ...both(on(0))], ['HEEL', ...both([-86, 6])], ['FOOT_INDEX', ...both([-77, 0])], ['EAR', ...both([sh[0] + 18, sh[1] + 5])]], 'left');
+}
+/** Bent over with the `side` arm nearest the phone. rise: how far the chest comes up with the weight. */
+function rowPose(side) {
+  return (k, { pull = 1, rise = 0 } = {}) => {
+    const a = rad(65 - rise * k), hip = [-15, 80], sh = [hip[0] + 50 * Math.sin(a), hip[1] + 50 * Math.cos(a)], up = k * pull, ang = up * 1.6, e = [sh[0] - 29 * Math.sin(ang), sh[1] - 29 * Math.cos(ang)];
+    const far = [[sh[0] - 8, sh[1] - 27], [10, 52]], sides = (n, f) => (side === 'left' ? [n, f] : [f, n]);
+    return place([['SHOULDER', ...both(sh)], ['ELBOW', ...sides(e, far[0])], ['WRIST', ...sides([e[0], e[1] - 25], far[1])], ['HIP', ...both(hip)], ['KNEE', ...sides([-10, 42], [8, 46])], ['ANKLE', ...sides([-34, 8], [8, 5])], ['HEEL', ...sides([-38, 4], [4, 0])], ['FOOT_INDEX', ...sides([-24, 0], [22, 0])], ['EAR', ...both([sh[0] + 16, sh[1] + 9])]], side);
+  };
+}
+/** Split stance. From the front the back foot is hidden. */
+function splitFront(side, k, { cave = 0 } = {}) {
+  const l = squatFront(k, { depth: 35, cave, only: side }), s = side.toUpperCase(), o = side === 'left' ? 'RIGHT' : 'LEFT';
+  for (const j of ['ANKLE', 'HEEL', 'FOOT_INDEX']) { l[LM[`${o}_${j}`]] = { ...l[LM[`${o}_${j}`]], y: l[LM[`${s}_${j}`]].y - 0.05, visibility: 0.1 }; }
+  l[LM[`${o}_KNEE`]] = { ...l[LM[`${o}_KNEE`]], visibility: 0.4 };
+  return l;
+}
+function splitSide(side, k) {
+  const hip = [-6, mix(82, 52, k)], leg = (ax, ay) => { const d = Math.hypot(ax - hip[0], ay - hip[1]), h = Math.sqrt(Math.max(0, 43 * 43 - (d / 2) ** 2)); return [(hip[0] + ax) / 2 + ((hip[1] - ay) / d) * h, (hip[1] + ay) / 2 + ((ax - hip[0]) / d) * h]; };
+  const sides = (n, f) => (side === 'left' ? [n, f] : [f, n]);
+  return place([['SHOULDER', ...both([-3, hip[1] + 50])], ['ELBOW', ...both([2, hip[1] + 22])], ['WRIST', ...both([4, hip[1]])], ['HIP', ...both(hip)], ['KNEE', ...sides(leg(30, 6), leg(-50, 17))], ['ANKLE', ...sides([30, 6], [-50, 17])], ['HEEL', ...sides([26, 2], [-54, 14])], ['FOOT_INDEX', ...sides([44, 1], [-41, 2])], ['EAR', ...both([0, hip[1] + 68])]], side);
+}
+/** On their side facing the phone, propped on that elbow. */
+function sidePlankPose(side, sag = 0) {
+  const m = side === 'left' ? 1 : -1, at = (x, y) => [x * m, y], sides = (low, high) => (side === 'left' ? [low, high] : [high, low]);
+  return place([['SHOULDER', ...sides(at(46, 32), at(38, 62))], ['ELBOW', ...sides(at(48, 5), at(24, 80))], ['WRIST', ...sides(at(70, 3), at(4, 58))], ['HIP', ...sides(at(-2, 24 - sag), at(-4, 42 - sag))], ['KNEE', ...sides(at(-44, 14 - sag / 2), at(-46, 26 - sag / 2))], ['ANKLE', ...sides(at(-86, 5), at(-88, 14))], ['HEEL', ...sides(at(-90, 2), at(-92, 12))], ['FOOT_INDEX', ...sides(at(-92, 6), at(-94, 16))], ['EAR', ...both(at(60, 56))]], null);
+}
+
+test('every new rep exercise counts, and corrects what it says it does', () => {
+  const cases = [
+    [bridge, 'lateral', null, bridgePose, [[{ top: 0.72 }, 'hips-short'], [{ far: 24 }, 'feet-far']]],
+    [pushUp, 'lateral', null, pushUpPose, [[{ sag: 14 }, 'hips-low'], [{ sag: -24 }, 'hips-high'], [{ depth: 0.8 }, 'shallow']]],
+    ...['left', 'right'].map(side => [row, 'lateral', side, rowPose(side), [[{ rise: 28 }, 'swinging'], [{ pull: 0.58 }, 'short-pull']]]),
+    ...['left', 'right'].map(side => [split, 'anterior', side, (k, o) => splitFront(side, k, o), [[{ cave: 8 }, 'knee-in']]]),
+    ...['left', 'right'].map(side => [split, 'lateral', side, k => splitSide(side, k), []]),
+    [hinge, 'lateral', null, (k, o) => squatSide(k, { knee: 165, lean: 65, ...o }), [[{ knee: 115 }, 'squatting'], [{ lean: 45 }, 'shallow']]],
+  ];
+  for (const [ex, view, side, pose, faults] of cases) {
+    const name = `${ex.id} ${view} ${side}`, good = train(ex, view, side, pose, Array(ex.dose.reps).fill({}));
+    assert.deepEqual([good.reps.length, good.faults, good.side], [ex.dose.reps, {}, side ?? good.side], `${name}: ${good.message}`);
+    for (const [change, id] of faults) assert.equal(train(ex, view, side, pose, [{}, change, {}]).faults[id], 1, `${name} ${id}`);
+    if (side) assert.equal(train(ex, view, side === 'left' ? 'right' : 'left', pose, [{}, {}]).reps.length, 0, `${name}: the wrong side isn't counted`);
+  }
+});
+
+test('words are for the side being worked', () => {
+  const [first, second] = stepsOf([{ exercise: split, sets: 1 }]);
+  assert.deepEqual([first.exercise.tracking.faults[0].name, second.exercise.tracking.faults[0].name], ['Left knee moved inward', 'Right knee moved inward']);
+  assert.ok(!JSON.stringify([first, second]).includes('{'+'side'));
+  assert.ok(train(split, 'anterior', 'right', (k, o) => splitFront('right', k, o), [{ cave: 8 }]).said.includes('Knee out'));
+});
+
+test('resting flat between push-ups is not a rep', () => {
+  const coach = createCoach(pushUp, { view: 'lateral', limits });
+  for (let t = 0; t < 1600; t += 33) coach.update(pushUpPose(0), t, 3 / 4);
+  // Down, then arms stretched out on the floor and back again, as in a hand-release push-up
+  for (let t = 1600; t < 9000; t += 33) {
+    const l = pushUpPose(Math.min(1, (t - 1600) / 800)), out = t > 4000 && t < 6000;
+    for (const s of ['LEFT', 'RIGHT']) if (out) { const at = l[LM[`${s}_SHOULDER`]]; l[LM[`${s}_ELBOW`]] = { ...at, x: at.x + 0.12, y: at.y + 0.005 }; l[LM[`${s}_WRIST`]] = { ...at, x: at.x + 0.23, y: at.y + 0.01 }; }
+    coach.update(l, t, 3 / 4);
+  }
+  assert.equal(coach.finish().reps.length, 0);
+});
+
+test('a side plank is held on the side that was asked for', () => {
+  for (const side of ['left', 'right']) {
+    const run = (sagAt, who = side) => { const c = createCoach(sidePlank, { view: 'anterior', side, limits }); let s; for (let t = 0; t < 29000; t += 33) { s = c.update(sidePlankPose(who, sagAt(t)), t, 3 / 4); if (s.phase === 'done') break; } return { ...c.finish(), message: s.message }; };
+    const good = run(() => 0);
+    assert.deepEqual([good.held, good.faults, good.side], [20, {}, side], good.message);
+    assert.deepEqual(run(t => (t > 6000 && t < 9000 ? 16 : 0)).faults, { 'hips-low': 1 });
+    assert.equal(run(() => 0, side === 'left' ? 'right' : 'left').message, `Turn onto your ${side} side`);
+  }
+});
+
+test('the hands-free workout warms up first and ends with the stretch', () => {
+  const items = STARTER.items.map(({ id, ...how }) => ({ exercise: load(id), ...how })), steps = stepsOf(items);
+  const order = items.map(i => ['warm-up', 'main', 'cool-down'].indexOf(i.exercise.planning.phase));
+  assert.deepEqual(order, [...order].sort());
+  assert.equal(items.filter(i => i.exercise.planning.phase === 'warm-up').length, 4);
+  assert.deepEqual(steps.slice(1, 5).map(s => s.rest_s), [20, 20, 20, 40]);
+  assert.ok(minutesOf(items) >= 20 && minutesOf(items) <= 30, `${minutesOf(items)} minutes`);
+  for (const { exercise, views = [] } of items) for (const v of views) assert.ok(exercise.guide.views.includes(v));
 });
