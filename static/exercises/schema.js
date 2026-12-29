@@ -15,7 +15,8 @@
  *   prompts:  [{ at_s, say }]                           timed exercises and holds
  * Anything may use {side}, {Side} and {other_side} when the dose is for each side, even the name of a measure.
  * planning.equipment lists all that's needed. A list inside it means any one of those.
- * guide.demo is { scene } for a built-in one, or { seconds, poses }: two to move between, or more to go round
+ * guide.demo is { scene } for a built-in one, or { seconds, poses }: two to move between, or more to go round.
+ *            props draws lines behind them, such as a chair
  * }
  *
  * tracking.position  what must be true to start (and to stay in a hold): [{ measure, min?, max?, say, view?, if_seen? }]
@@ -94,6 +95,7 @@ export function problemsIn(file) {
   need(isObject(demo) && (SCENES.includes(demo.scene) || (isNumber(demo.seconds) && demo.seconds >= 1 && Array.isArray(demo.poses) && demo.poses.length >= 2 && demo.poses.length <= 12
     && demo.poses.every(p => isObject(p) && isPoint(p.head) && LIMBS.every(l => Array.isArray(p[l]) && p[l].every(isPoint)))
     && LIMBS.every(l => demo.poses.every(p => p[l].length === demo.poses[0][l].length)))), 'guide.demo needs a known scene, or matching poses');
+  need(!isObject(demo) || demo.props === undefined || (Array.isArray(demo.props) && demo.props.length <= 6 && demo.props.every(l => Array.isArray(l) && l.length >= 2 && l.length <= 12 && l.every(isPoint))), 'guide.demo.props must be lines');
 
   const dose = part('dose');
   need(count(dose.sets, 10), 'dose.sets must be 1 to 10');

@@ -38,3 +38,12 @@ export const saveDraft = async record => (await call('baselines', { method: 'POS
 export const publish = (exercise, version) => call(`baselines/${exercise}/${version}/publish`, { method: 'POST' });
 export const withdraw = exercise => call(`baselines/${exercise}/withdraw`, { method: 'POST' });
 export const exportAll = () => call('export');
+
+// Exercises waiting for approval
+export const listDrafts = async () => (await call('drafts')).drafts;
+export const getDraft = id => call(`drafts/${id}`);
+/** @returns {Promise<Object>} the exercise as it was saved */
+export const changeDraft = async exercise => (await call(`drafts/${exercise.id}`, { method: 'PUT', body: exercise })).exercise;
+export const approveDraft = id => call(`drafts/${id}/approve`, { method: 'POST' });
+export const rejectDraft = (id, note) => call(`drafts/${id}/reject`, { method: 'POST', body: { note } });
+export const reopenDraft = id => call(`drafts/${id}/reopen`, { method: 'POST' });

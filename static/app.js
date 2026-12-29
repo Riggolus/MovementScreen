@@ -49,6 +49,7 @@ import { startSpineScan } from './spine/spine_scan.js';
 import { GAIT_ENABLED, isOffered } from './features.js';
 import { createGuidedView, fullCardHtml, wholeBodyHtml } from './guided/guided_view.js';
 import { createExerciseView, mountExerciseList } from './exercises/exercise_view.js';
+import { createDraftView } from './reference/draft_view.js';
 import { createPlanView } from './plans/plan_view.js';
 import { PAIN_AREAS } from './exercises/schema.js';
 import { mountWorkouts } from './exercises/history.js';
@@ -176,7 +177,7 @@ const debugOverlay   = document.getElementById('debug-overlay');
 function showView(name) {
   if (name !== 'body') bodyView.close(); // releases the camera if a scan is running
   if (name !== 'backtest') { stopBackTest?.(); stopBackTest = null; }
-  if (name !== 'exercise') exerciseView.close();
+  if (name !== 'exercise') { exerciseView.close(); draftView.close(); }
   if (name === 'setup') document.getElementById('full-slot').innerHTML = fullCardHtml();
   Object.values(views).forEach(v => v.classList.remove('active'));
   views[name].classList.add('active');
@@ -3962,7 +3963,7 @@ function loadSettings(activeTab = 'profile') {
   }
 
   wireTrackingSettings();
-  mountDataPanel(document.getElementById('stab-data'), { thresholds: getThresholds(), visible: applyDisabledFindings });
+  mountDataPanel(document.getElementById('stab-data'), { thresholds: getThresholds(), visible: applyDisabledFindings, adminChanged: showExerciseList });
 
   const replayBtn = document.getElementById('s-replay-tutorial');
   if (replayBtn) {
@@ -4099,7 +4100,16 @@ const planView = createPlanView(views.exercise, {
   getAssessments: async () => (await getAssessments(Infinity)).filter(isOffered).map(applyDisabledFindings)
     .map(a => ({ ...a, findings: (a.findings ?? []).filter(f => !isDisputed(f.name, a.recorded_at)) })),
 });
-mountExerciseList(document.getElementById('exercise-slot'), plan => { showView('exercise'); exerciseView.open(plan); }, () => { exerciseView.close(); showView('exercise'); planView.open(); });
+const draftView = createDraftView(views.exercise, {
+  home: () => { showView('setup'); showExerciseList(); }, // approved ones are in the list now
+  tryIt: exerciseView.tryDraft, open: item => exerciseView.open({ name: item.name, items: [item] }),
+});
+/** Only one of them may write to the page. */
+const openExercisePage = then => { exerciseView.close(); draftView.close(); showView('exercise'); then(); };
+function showExerciseList() {
+  mountExerciseList(document.getElementById('exercise-slot'), plan => openExercisePage(() => exerciseView.open(plan)), () => openExercisePage(planView.open), () => openExercisePage(draftView.open));
+}
+showExerciseList();
 
 // ── Boot ─────────────────────────────────────────────────
 initDisabledFindings();

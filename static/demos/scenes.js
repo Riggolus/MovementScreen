@@ -270,14 +270,15 @@ export function movementScene(screen, { view = 'anterior', nearSide = 'left', le
 }
 
 /** A demo made from poses in an exercise file, drawn facing right: back and forth between two, or round and round. */
-export function poseScene({ poses, seconds }, nearSide = 'right') {
+export function poseScene({ poses, seconds, props = [] }, nearSide = 'right') {
+  const drawAll = p => floor() + facing(nearSide, props.map(points => line(points, 'd-floor')).join('') + drawPose(p)); // props: a chair, bench, bar or wall
   const between = (a, b, k) => Object.fromEntries(['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'].map(l => [l, a[l].map((p, i) => mix2(p, b[l][i], k))]).concat([['head', mix2(a.head, b.head, k)]]));
   if (poses.length > 2) {
     const at = t => { const p = (t / seconds) * poses.length, i = Math.floor(p) % poses.length; return between(poses[i], poses[(i + 1) % poses.length], p % 1); };
-    return { duration: seconds, still: seconds / poses.length, label: () => '', draw: t => floor() + facing(nearSide, drawPose(at(t))) };
+    return { duration: seconds, still: seconds / poses.length, label: () => '', draw: t => drawAll(at(t)) };
   }
   const slow = seconds / REP;
-  return { duration: seconds, still: REP_BOTTOM * slow, label: () => '', draw: t => floor() + facing(nearSide, drawPose(between(poses[0], poses[1], rep(t / slow)))) };
+  return { duration: seconds, still: REP_BOTTOM * slow, label: () => '', draw: t => drawAll(between(poses[0], poses[1], rep(t / slow))) };
 }
 
 /** The same scene in a mirror, to match the picture from a front camera. Words stay readable. */

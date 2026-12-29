@@ -12,12 +12,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from backend.baselines import BadRecording, for_everyone, is_usable, read_recording
 from backend.db import Database
+from backend.drafts import BadDraft, with_changes
 
 log = logging.getLogger("movementscreen.api")
 MIN_PASSPHRASE = 20
 MAX_BODY = 2_000_000
 KEEP_S = 60  # readers share an answer this long, so a busy day doesn't keep the free database awake
 WRONG_WAIT_S = 1.0
+REVIEWER = "Certified coach"
 _LISTED = ("id", "version", "name", "summary", "coaching")
 
 
@@ -54,8 +56,10 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
     @router.get("/exercises")
     async def exercises(response: Response):
         async def query(p):
-            rows = await p.fetch("SELECT content FROM exercises WHERE position IS NOT NULL ORDER BY position")
-            return [{**{k: r["content"][k] for k in _LISTED}, **{k: r["content"]["planning"][k] for k in ("phase", "pattern")}} for r in rows]
+            rows = await p.fetch("SELECT content, source FROM exercises WHERE position IS NOT NULL ORDER BY position")
+            # The rules for "My plan" were made and tested with the exercises in the files only
+            return [{**{k: r["content"][k] for k in _LISTED}, **{k: r["content"]["planning"][k] for k in ("phase", "pattern")},
+                     **({} if r["source"] == "file" else {"in_plans": False})} for r in rows]
         response.headers["Cache-Control"] = "no-cache"
         return {"exercises": await shared("exercises", query)}
 
@@ -93,13 +97,13 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
         async for chunk in request.stream():
             body += chunk
             if len(body) > MAX_BODY:
-                raise HTTPException(413, "That recording is too big.")
+                raise HTTPException(413, "That is too big.")
         def refuse(_):
             raise ValueError
         try:
             return json.loads(body, parse_constant=refuse)
         except (ValueError, RecursionError):
-            raise HTTPException(400, "That isn't a recording.") from None
+            raise HTTPException(400, "That can't be read.") from None
 
     @admin.get("/check", status_code=204)
     async def check() -> None:
@@ -161,6 +165,83 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
             changed = await retire(conn, exercise)
         kept.pop("baselines", None)
         return {"withdrawn": changed}
+
+    # Exercises waiting for approval
+    @admin.get("/drafts")
+    async def drafts():
+        rows = await (await pool()).fetch(
+            """SELECT id, status, edited, content, EXISTS (SELECT 1 FROM baselines b WHERE b.exercise = d.id AND b.status = 'published') AS recorded
+               FROM exercise_drafts d ORDER BY position""")
+        return {"drafts": [{**{k: r[k] for k in ("id", "status", "edited", "recorded")}, **{k: r["content"][k] for k in ("name", "summary", "coaching")},
+                            **{k: r["content"]["planning"][k] for k in ("pattern", "level")}} for r in rows]}
+
+    @admin.get("/drafts/{exercise}")
+    async def one_draft(exercise: str):
+        p = await pool()
+        row = await p.fetchrow("SELECT id, status, edited, note, based_on, content FROM exercise_drafts WHERE id = $1", exercise)
+        if row is None:
+            raise HTTPException(404, "No such draft.")
+        version = await p.fetchval("SELECT max(version) FROM exercises WHERE id = $1 AND position IS NOT NULL", exercise)
+        return {**dict(row), "offered_version": version}
+
+    async def draft_in(conn, exercise: str, undecided: bool, otherwise: str) -> dict:
+        """Locks it, so two decisions at the same moment take turns."""
+        row = await conn.fetchrow("SELECT status, position, content FROM exercise_drafts WHERE id = $1 FOR UPDATE", exercise)
+        if row is None:
+            raise HTTPException(404, "No such draft.")
+        if (row["status"] == "draft") != undecided:
+            raise HTTPException(409, otherwise)
+        return dict(row)
+
+    DECIDED = "This one has already been approved or rejected. Move it back to drafts first."
+
+    @admin.put("/drafts/{exercise}")
+    async def change_draft(exercise: str, request: Request):
+        sent = await read_body(request)
+        async with (await pool()).acquire() as conn, conn.transaction():
+            row = await draft_in(conn, exercise, True, DECIDED)
+            try:
+                content = with_changes(row["content"], sent)
+            except BadDraft as err:
+                raise HTTPException(422, f"This can't be saved: {err}.") from None
+            if content != row["content"]:
+                await conn.execute("UPDATE exercise_drafts SET content = $2, edited = true, updated_at = now() WHERE id = $1", exercise, content)
+        return {"exercise": content}
+
+    @admin.post("/drafts/{exercise}/approve")
+    async def approve(exercise: str):
+        """Everyone can open it from now on."""
+        async with (await pool()).acquire() as conn, conn.transaction():
+            row = await draft_in(conn, exercise, True, DECIDED)
+            if await conn.fetchval("SELECT EXISTS (SELECT 1 FROM exercises WHERE id = $1 AND source = 'file' AND position IS NOT NULL)", exercise):
+                raise HTTPException(409, "The library already has this exercise.")
+            version = 1 + (await conn.fetchval("SELECT max(version) FROM exercises WHERE id = $1", exercise) or 0)
+            content = {**row["content"], "version": version, "review": {"status": "reviewed", "by": REVIEWER}}
+            await conn.execute("INSERT INTO exercises (id, version, position, content, source) VALUES ($1, $2, $3, $4, 'admin')", exercise, version, row["position"], content)
+            await conn.execute("UPDATE exercise_drafts SET status = 'approved', note = '', updated_at = now() WHERE id = $1", exercise)
+        kept.pop("exercises", None)
+        return {"version": version}
+
+    @admin.post("/drafts/{exercise}/reject")
+    async def reject(exercise: str, request: Request):
+        sent = await read_body(request)
+        note = sent.get("note", "") if isinstance(sent, dict) else None
+        if not isinstance(note, str) or len(note) > 600:
+            raise HTTPException(422, "The note must be 600 characters or fewer.")
+        async with (await pool()).acquire() as conn, conn.transaction():
+            await draft_in(conn, exercise, True, DECIDED)
+            await conn.execute("UPDATE exercise_drafts SET status = 'rejected', note = $2, updated_at = now() WHERE id = $1", exercise, note.strip())
+        return {"status": "rejected"}
+
+    @admin.post("/drafts/{exercise}/reopen")
+    async def reopen(exercise: str):
+        """Back to a draft. If it was approved, it's no longer offered to anyone."""
+        async with (await pool()).acquire() as conn, conn.transaction():
+            await draft_in(conn, exercise, False, "This one is already a draft.")
+            await conn.execute("UPDATE exercises SET position = NULL WHERE id = $1 AND source = 'admin'", exercise)
+            await conn.execute("UPDATE exercise_drafts SET status = 'draft', updated_at = now() WHERE id = $1", exercise)
+        kept.pop("exercises", None)
+        return {"status": "draft"}
 
     @admin.get("/export")
     async def export(response: Response):

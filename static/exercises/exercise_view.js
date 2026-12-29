@@ -66,8 +66,8 @@ export function needsText(items) {
   return needs.length ? `You need: ${[...new Set(needs)].map(n => (n === 'mat' ? 'a mat or soft floor' : `a ${n}`)).join(', ')}.` : '';
 }
 
-/** Rows for the home screen. Shows nothing if the list can't be loaded. */
-export async function mountExerciseList(root, open, openPlan) {
+/** Rows for the home screen. Can be called again when the list has changed. Shows nothing if the list can't be loaded. */
+export async function mountExerciseList(root, open, openPlan, openDrafts) {
   let exercises;
   try { exercises = await listExercises(); } catch { return; }
   root.innerHTML = `
@@ -78,6 +78,9 @@ export async function mountExerciseList(root, open, openPlan) {
     <button type="button" class="exercise-row" data-workout>
       <span><strong>${escape(STARTER.name)}</strong><small>Warm-up, strength, core and a stretch. Set the phone down once, and it talks you through</small></span>${icon('chevronRight', 16)}
     </button>
+    ${isAdmin() ? `<button type="button" class="exercise-row" data-drafts>
+      <span><strong>Check new exercises</strong><small>Only you see this. Approve, edit or reject the drafts</small></span>${icon('chevronRight', 16)}
+    </button>` : ''}
     <details class="exercise-list"${isListOpen() ? ' open' : ''}>
       <summary>One exercise at a time (${exercises.length})</summary>
       ${GROUPS.map(([title, patterns]) => `
@@ -90,6 +93,7 @@ export async function mountExerciseList(root, open, openPlan) {
   root.querySelector('.exercise-list').addEventListener('toggle', e => { try { localStorage.setItem(LIST_KEY, e.target.open ? 'open' : 'closed'); } catch { /* it just opens closed next time */ } });
   root.querySelectorAll('[data-exercise]').forEach(b => b.addEventListener('click', () => open({ name: exercises[b.dataset.exercise].name, items: [exercises[b.dataset.exercise]] })));
   root.querySelector('[data-plan]').addEventListener('click', openPlan);
+  root.querySelector('[data-drafts]')?.addEventListener('click', openDrafts);
   root.querySelector('[data-workout]').addEventListener('click', () => open({
     name: STARTER.name, items: STARTER.items.map(({ id, ...how }) => ({ ...exercises.find(e => e.id === id), ...how })).filter(i => i.version),
   }));
@@ -97,6 +101,8 @@ export async function mountExerciseList(root, open, openPlan) {
 
 /** @param {{home: () => void, getLimits: () => Object, getSpine: () => Object|null}} app */
 export function createExerciseView(root, app) {
+  const toHome = { name: 'Home', go: app.home };
+  let leave = toHome; // where the last button goes
   let stopRunning = null, visit = 0, facing = 'user', ultraWide = false;
   const $ = s => root.querySelector(s);
   loadPublished();
@@ -110,6 +116,7 @@ export function createExerciseView(root, app) {
   /** @param {{name: string, items: Array}} plan - items name exercises from the list, each with an optional view, or views for each set */
   async function open(plan) {
     close();
+    leave = toHome;
     const mine = visit;
     root.innerHTML = '<div class="guided"><p class="guided-lead" role="status">Getting ready…</p></div>';
     try {
@@ -120,9 +127,9 @@ export function createExerciseView(root, app) {
     } catch (err) {
       if (mine !== visit) return;
       root.innerHTML = `<div class="guided"><h1>${escape(plan.name)}</h1><p class="guided-lead" role="alert">${escape(err.message)}</p>
-        <div class="guided-actions"><button class="btn-primary" data-go="again">Try again</button><button class="guided-link" data-go="home">Home</button></div></div>`;
+        <div class="guided-actions"><button class="btn-primary" data-go="again">Try again</button><button class="guided-link" data-go="home">${leave.name}</button></div></div>`;
       $('[data-go=again]').addEventListener('click', () => open(plan));
-      $('[data-go=home]').addEventListener('click', app.home);
+      $('[data-go=home]').addEventListener('click', leave.go);
     }
   }
 
@@ -143,7 +150,7 @@ export function createExerciseView(root, app) {
         <p class="guided-note"><strong>Stop if anything hurts.</strong> <span data-needs></span></p>
         <div class="guided-actions">
           <button class="btn-primary" data-go="start">Start workout</button>
-          <button class="guided-link" data-go="home">Home</button>
+          <button class="guided-link" data-go="home">${leave.name}</button>
         </div>
         ${draftNote(items)}
       </div>`;
@@ -159,7 +166,7 @@ export function createExerciseView(root, app) {
     }));
     update();
     $('[data-go=start]').addEventListener('click', () => run({ name, items: chosen(), back: message => showWorkout(name, items, message, skipped) }));
-    $('[data-go=home]').addEventListener('click', app.home);
+    $('[data-go=home]').addEventListener('click', leave.go);
     window.scrollTo(0, 0);
   }
   const warning = note => (note ? `<div class="guided-outcome is-warn" role="alert"><p>${escape(note)}</p></div>` : '');
@@ -186,16 +193,17 @@ export function createExerciseView(root, app) {
         <p class="guided-note"><strong>${escape(guide.safety)}</strong></p>
         <div class="guided-actions">
           <button class="btn-primary" data-go="start">Start</button>
-          <button class="guided-link" data-go="home">Home</button>
+          <button class="guided-link" data-go="home">${leave.name}</button>
         </div>
         <div data-reference></div>
         ${draftNote([{ exercise }])}
       </div>`;
-    if (isAdmin() && canRecord(exercise)) mountReferenceCard($('[data-reference]'), exercise, { record: side => record(exercise, side), review: saved => review(exercise, saved) });
+    // A recording can only be saved for an exercise that has been approved
+    if (isAdmin() && canRecord(exercise) && exercise.review.status !== 'draft') mountReferenceCard($('[data-reference]'), exercise, { record: side => record(exercise, side), review: saved => review(exercise, saved) });
     demo($('.movement-demo'), exercise, view, dose.each_side ? 'left' : null);
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => showIntro(exercise, b.dataset.view)));
     $('[data-go=start]').addEventListener('click', () => run({ name: exercise.name, items: [{ exercise, view: view ?? undefined }], back: message => showIntro(exercise, view, message) }));
-    $('[data-go=home]').addEventListener('click', app.home);
+    $('[data-go=home]').addEventListener('click', leave.go);
     window.scrollTo(0, 0);
   }
 
@@ -428,17 +436,24 @@ export function createExerciseView(root, app) {
         <p class="guided-lead">${escape(plan.name)}</p>
         ${plan.items.map(exerciseHtml).join('')}
         <div class="guided-actions">
-          <button class="btn-primary" data-go="home">Home</button>
+          <button class="btn-primary" data-go="home">${leave.name}</button>
           <button class="guided-link" data-go="again">Do it again</button>
         </div>
         ${tooSlow ? '<p class="guided-note">Your back was not followed, because this device is too slow for it.</p>' : ''}
         <p class="guided-note" role="status" data-saved>Saving…</p>
       </div>`;
-    $('[data-go=home]').addEventListener('click', app.home);
+    $('[data-go=home]').addEventListener('click', leave.go);
     $('[data-go=again]').addEventListener('click', () => plan.back(''));
     window.scrollTo(0, 0);
     saveAndCompare(plan, done);
   }
 
-  return { open, close, run };
+  /** The admin trying a draft before deciding. */
+  function tryDraft(exercise, back) {
+    close();
+    leave = { name: 'Back to the draft', go: () => { close(); leave = toHome; back(); } };
+    showIntro(exercise);
+  }
+
+  return { open, close, tryDraft, run: plan => { leave = toHome; run(plan); } };
 }

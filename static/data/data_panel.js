@@ -32,7 +32,7 @@ const today = () => new Date().toLocaleDateString('en-CA'); // 2026-12-26
  * @param {HTMLElement} root
  * @param {{thresholds: Object, visible: (a: Object) => Object}} opts - visible() hides findings that are turned off
  */
-export function mountDataPanel(root, { thresholds, visible }) {
+export function mountDataPanel(root, { thresholds, visible, adminChanged }) {
   root.innerHTML = `
     <div class="settings-section">
       <p class="settings-section-title">Backup</p>
@@ -57,7 +57,7 @@ export function mountDataPanel(root, { thresholds, visible }) {
     <div id="d-calib"></div>
     <div id="d-admin"></div>`;
   mountCalibrationPanel(root.querySelector('#d-calib'), (pieces, type, name) => download(pieces, type, name));
-  mountAdminPanel(root.querySelector('#d-admin'), download);
+  mountAdminPanel(root.querySelector('#d-admin'), download, adminChanged);
   const $ = id => root.querySelector(`#${id}`);
   const status = $('d-status'), confirmBox = $('d-confirm'), file = $('d-file');
 

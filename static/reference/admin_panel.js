@@ -5,7 +5,8 @@
 import { icon } from '../icons.js';
 import { exportAll, isAdmin, signIn, signOut } from './admin.js';
 
-export function mountAdminPanel(root, download) {
+/** @param {() => void} changed - after signing in or out */
+export function mountAdminPanel(root, download, changed = () => {}) {
   const show = (message = '') => {
     root.innerHTML = isAdmin() ? `
       <div class="settings-section">
@@ -36,9 +37,9 @@ export function mountAdminPanel(root, download) {
     };
     root.querySelector('form')?.addEventListener('submit', e => {
       e.preventDefault();
-      job(root.querySelector('[type=submit]'), 'Signing in. This can take a minute if the server was asleep…', async () => { await signIn(root.querySelector('#a-pass').value); show(); });
+      job(root.querySelector('[type=submit]'), 'Signing in. This can take a minute if the server was asleep…', async () => { await signIn(root.querySelector('#a-pass').value); show('To check new exercises, go to the home screen.'); changed(); });
     });
-    root.querySelector('#a-out')?.addEventListener('click', () => { signOut(); show(); });
+    root.querySelector('#a-out')?.addEventListener('click', () => { signOut(); show(); changed(); });
     root.querySelector('#a-export')?.addEventListener('click', e => job(e.currentTarget, 'Getting them…', async () => {
       const all = await exportAll();
       download([JSON.stringify(all)], 'application/json', `movementscreen-baselines-${new Date().toLocaleDateString('en-CA')}.json`);

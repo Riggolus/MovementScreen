@@ -93,7 +93,7 @@ export function createPlanView(root, app) {
   async function make() {
     root.innerHTML = '<div class="guided"><p class="guided-lead" role="status">Choosing your exercises…</p></div>';
     try {
-      const list = await listExercises(), files = await Promise.allSettled(list.map(getExercise));
+      const list = (await listExercises()).filter(e => e.in_plans !== false), files = await Promise.allSettled(list.map(getExercise));
       const library = files.filter(f => f.status === 'fulfilled').map(f => f.value), workouts = await getWorkouts().catch(() => []);
       if (!isHere()) return;
       if (!library.length) throw new Error('The exercises could not be downloaded. Connect to the internet and try again.');

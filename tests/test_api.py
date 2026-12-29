@@ -15,7 +15,8 @@ from fastapi.testclient import TestClient
 from backend import api as api_module
 from backend import baselines
 from backend.baselines import BadRecording, for_everyone, is_usable, read_recording
-from backend.db import Database, clean_dsn
+from backend.db import DRAFTS, Database, clean_dsn
+from backend.drafts import BadDraft, with_changes
 
 LIBRARY = Path(__file__).parent.parent / "static" / "exercises" / "library"
 PASS = "a long passphrase for tests"
@@ -84,6 +85,42 @@ def test_neon_addresses_are_understood():
     assert clean_dsn("postgresql://u:p%40@h/db?sslmode=require&channel_binding=require\n") == "postgresql://u:p%40@h/db?sslmode=require"
 
 
+# ── Changing a draft ──────────────────────────────────────
+WRITTEN = [d["exercise"] for f in sorted(DRAFTS.glob("*.json")) for d in json.loads(f.read_text(encoding="utf-8"))["drafts"]]
+
+
+def written(exercise):
+    return copy.deepcopy(next(e for e in WRITTEN if e["id"] == exercise))
+
+
+def test_only_the_coachs_parts_of_a_draft_change():
+    assert all(with_changes(e, copy.deepcopy(e)) == e for e in WRITTEN)
+    sent = written("bent-over-row")
+    sent.update(name=" Row ", id="squat", version=9, review={"status": "reviewed", "by": "x"}, extra=1)
+    sent["tracking"]["reps"] = {}
+    sent["guide"]["demo"] = {"scene": "<b>"}
+    sent["tracking"]["faults"][3].update(under=0.8, id="x", measure="x")
+    new, old = with_changes(written("bent-over-row"), sent), written("bent-over-row")
+    old["name"] = "Row"
+    old["tracking"]["faults"][3]["under"] = 0.8
+    assert new == old
+
+
+@pytest.mark.parametrize("change", [
+    lambda e: e.update(name=""), lambda e: e.update(name=5), lambda e: e.update(summary="x" * 201), lambda e: e.pop("planning"), lambda e: e["planning"].update(level=4),
+    lambda e: e["planning"].update(level=True), lambda e: e["planning"].update(avoid_with_pain=["Ego"]), lambda e: e["planning"].update(avoid_with_pain=[["Knee"]]), lambda e: e["guide"].update(steps=[]), lambda e: e["guide"].update(steps=["a", None]),
+    lambda e: e["dose"].update(reps=0), lambda e: e["dose"].update(rest_s=1e9), lambda e: e["tracking"].update(faults=[]), lambda e: e["tracking"]["faults"].__setitem__(0, 1),
+    lambda e: e["tracking"]["faults"][3].update(under="0.8"), lambda e: e["tracking"]["faults"][3].update(under=float("inf")),
+])
+def test_a_damaged_draft_is_refused(change):
+    sent = written("bent-over-row")
+    change(sent)
+    with pytest.raises(BadDraft):
+        with_changes(written("bent-over-row"), sent)
+    with pytest.raises(BadDraft):
+        with_changes(written("bent-over-row"), [])
+
+
 # ── Without a database ────────────────────────────────────
 def app_with(dsn, passphrase=PASS):
     app = FastAPI()
@@ -111,7 +148,7 @@ def client(monkeypatch):
     async def wipe():
         import asyncpg
         conn = await asyncpg.connect(dsn)
-        await conn.execute("DROP TABLE IF EXISTS baselines, exercises, schema_migrations")
+        await conn.execute("DROP TABLE IF EXISTS baselines, exercises, exercise_drafts, schema_migrations")
         await conn.close()
     asyncio.run(wipe())
     with TestClient(app_with(dsn)) as c:
@@ -127,7 +164,8 @@ def test_the_library_is_the_same_as_the_files(client):
 
 
 def test_only_the_admin_gets_in(client):
-    paths = [("GET", "check"), ("GET", "export"), ("GET", "baselines/squat"), ("GET", "baselines/squat/1"), ("POST", "baselines"), ("POST", "baselines/squat/1/publish"), ("POST", "baselines/squat/withdraw")]
+    paths = [("GET", "check"), ("GET", "export"), ("GET", "baselines/squat"), ("GET", "baselines/squat/1"), ("POST", "baselines"), ("POST", "baselines/squat/1/publish"), ("POST", "baselines/squat/withdraw"),
+             ("GET", "drafts"), ("GET", "drafts/wall-sit"), ("PUT", "drafts/wall-sit"), ("POST", "drafts/wall-sit/approve"), ("POST", "drafts/wall-sit/reject"), ("POST", "drafts/wall-sit/reopen")]
     for headers in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": PASS}, {"Authorization": "Bearer "}):
         assert {client.request(m, f"/api/admin/{p}", headers=headers, json=recording()).status_code for m, p in paths} == {401}
     assert client.get("/api/admin/check", headers=AUTH).status_code == 204
@@ -165,3 +203,69 @@ def test_starting_again_keeps_what_is_there(client):
     with TestClient(app_with(os.environ["TEST_DATABASE_URL"])) as again:
         assert len(again.get("/api/admin/baselines/squat", headers=AUTH).json()["versions"]) == 1
         assert len(again.get("/api/exercises").json()["exercises"]) == 38
+
+
+# ── Drafts ────────────────────────────────────────────────
+def admin(c, method, path, **how):
+    return c.request(method, f"/api/admin/{path}", headers=AUTH, **how)
+
+
+def listed(c):
+    return {e["id"]: e for e in c.get("/api/exercises").json()["exercises"]}
+
+
+def test_a_draft_reaches_users_only_once_approved(client):
+    drafts = admin(client, "GET", "drafts").json()["drafts"]
+    assert [d["id"] for d in drafts] == [e["id"] for e in WRITTEN] and {d["status"] for d in drafts} == {"draft"}
+    assert "wall-sit" not in listed(client) and client.get("/api/exercises/wall-sit?v=1").status_code == 404
+    assert admin(client, "POST", "drafts/wall-sit/approve").json() == {"version": 1}
+    assert listed(client)["wall-sit"]["in_plans"] is False and "in_plans" not in listed(client)["squat"]
+    assert list(listed(client))[-1] == "wall-sit"
+    content = client.get("/api/exercises/wall-sit?v=1").json()
+    assert content == {**written("wall-sit"), "review": {"status": "reviewed", "by": "Certified coach"}}
+    assert admin(client, "GET", "drafts/wall-sit").json()["offered_version"] == 1
+    assert [admin(client, m, f"drafts/{p}", json={}).status_code for m, p in (("POST", "wall-sit/approve"), ("POST", "wall-sit/reject"), ("PUT", "wall-sit"), ("POST", "sumo-squat/reopen"))] == [409] * 4
+    assert [admin(client, m, f"drafts/{p}", json={}).status_code for m, p in (("GET", "x"), ("PUT", "x"), ("POST", "x/approve"), ("POST", "x/reject"), ("POST", "x/reopen"))] == [404] * 5
+
+
+def test_taking_one_back_and_approving_it_again(client):
+    for version in (1, 2):
+        assert admin(client, "POST", "drafts/wall-sit/approve").json() == {"version": version} and listed(client)["wall-sit"]["version"] == version
+        assert admin(client, "POST", "drafts/wall-sit/reopen").status_code == 200 and "wall-sit" not in listed(client)
+    assert admin(client, "POST", "drafts/wall-sit/reject", json={"note": " Too long "}).status_code == 200
+    draft = admin(client, "GET", "drafts/wall-sit").json()
+    assert (draft["status"], draft["note"], draft["offered_version"]) == ("rejected", "Too long", None)
+    assert admin(client, "POST", "drafts/sumo-squat/reject", json={"note": 5}).status_code == 422
+
+
+def test_an_approved_exercise_can_have_a_baseline(client):
+    row = {**recording(), "exercise": "tempo-squat"}
+    assert client.post("/api/admin/baselines", json=row, headers=AUTH).status_code == 422, "not while it's a draft"
+    admin(client, "POST", "drafts/tempo-squat/approve")
+    assert client.post("/api/admin/baselines", json=row, headers=AUTH).json() == {"version": 1}
+    assert admin(client, "POST", "baselines/tempo-squat/1/publish").status_code == 200
+    assert {d["id"] for d in admin(client, "GET", "drafts").json()["drafts"] if d["recorded"]} == {"tempo-squat"}
+
+
+def test_edits_and_decisions_survive_a_restart(client):
+    changed = written("wall-sit")
+    changed["name"] = "Wall chair"
+    assert admin(client, "PUT", "drafts/wall-sit", json=changed).json()["exercise"] == changed
+    assert admin(client, "PUT", "drafts/sumo-squat", json=written("sumo-squat")).status_code == 200
+    assert admin(client, "PUT", "drafts/sumo-squat", json={}).status_code == 422
+    admin(client, "POST", "drafts/step-up/approve")
+    admin(client, "POST", "drafts/pull-up/reject", json={"note": ""})
+
+    async def older(exercise):
+        import asyncpg
+        conn = await asyncpg.connect(os.environ["TEST_DATABASE_URL"])
+        await conn.execute("UPDATE exercise_drafts SET content = jsonb_set(content, '{summary}', '\"Old words\"') WHERE id = ANY($1::text[])", exercise)
+        await conn.close()
+    asyncio.run(older(["sumo-squat", "wall-sit", "pull-up"]))
+    with TestClient(app_with(os.environ["TEST_DATABASE_URL"])) as again:
+        now = {d["id"]: d for d in admin(again, "GET", "drafts").json()["drafts"]}
+        assert (now["wall-sit"]["name"], now["wall-sit"]["edited"], now["wall-sit"]["summary"]) == ("Wall chair", True, "Old words")
+        assert now["sumo-squat"]["summary"] == written("sumo-squat")["summary"] and not now["sumo-squat"]["edited"], "untouched ones follow the file"
+        assert (now["step-up"]["status"], now["pull-up"]["status"], now["pull-up"]["summary"]) == ("approved", "rejected", "Old words")
+        assert "step-up" in listed(again) and len(listed(again)) == 39
+        assert again.get("/api/exercises").json()["exercises"][:38] == json.loads((LIBRARY / "index.json").read_text(encoding="utf-8"))["exercises"]

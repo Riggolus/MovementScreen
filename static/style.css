@@ -1897,3 +1897,21 @@ body {
 .link-card .exercise-sets small { display: block; color: var(--text-2); }
 .admin-sign-in summary { cursor: pointer; }
 .admin-sign-in input { display: block; width: 100%; max-width: 360px; margin: 6px 0 12px; padding: 12px; font: inherit; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-sm); }
+
+/* Checking new exercises */
+.draft-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.draft-actions > button { flex: 1 1 130px; min-height: 48px; justify-content: center; }
+.draft-actions .btn-ghost { font-size: 15px; font-weight: 600; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: 99px; }
+.draft-facts li span:first-child { flex: 0 0 34%; color: var(--text-2); }
+.draft-facts li span:last-child { text-align: right; }
+.draft-facts strong { font-weight: 600; }
+.draft-form[hidden] { display: none; }
+.draft-form label { display: block; margin-top: 14px; font-size: 14px; font-weight: 600; }
+.draft-form small { display: block; font-weight: 400; color: var(--text-2); }
+.draft-form input:not([type=checkbox]), .draft-form textarea, .draft-form select { display: block; width: 100%; margin-top: 6px; padding: 12px; font: inherit; font-size: 16px; font-weight: 400; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-sm); }
+.draft-form textarea { resize: vertical; }
+.draft-form fieldset { border: 1px solid var(--border); border-radius: var(--r); padding: 4px 14px 14px; margin: 18px 0 0; min-width: 0; }
+.draft-form legend { padding: 0 6px; font-size: 15px; font-weight: 700; }
+.draft-form .draft-tick { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: 8px; font-weight: 400; }
+.draft-tick input { width: 20px; height: 20px; accent-color: var(--primary); }
+.draft-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0 12px; }
