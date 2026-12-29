@@ -1,6 +1,7 @@
 """The API against a real Postgres. Set TEST_DATABASE_URL to an empty, throwaway database."""
 import asyncio
 import copy
+import re
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend import api as api_module
+from backend import baselines
 from backend.baselines import BadRecording, for_everyone, is_usable, read_recording
 from backend.db import Database, clean_dsn
 
@@ -65,6 +67,17 @@ def test_a_row_is_accepted_and_older_recordings_still_are():
     kept = read_recording(row)
     assert kept["margins"]["pull_height"] == 0.15 and kept["views"]["lateral"]["measure"] == "arm_pull"
     assert "pull_height" not in read_recording(recording())["margins"]
+
+
+def test_the_server_knows_every_measure_the_app_records():
+    app = (Path(__file__).parent.parent / "static" / "reference" / "reference.js").read_text(encoding="utf-8")
+    steps = dict(re.findall(r"(\w+): ([\d.]+)", re.search(r"const STEP = \{(.*?)\}", app).group(1)))
+    assert {k: float(v) for k, v in steps.items()} == baselines.STEP
+    families = re.findall(r"^  (\w+): +\{ label: .*?measures: \[(.*?)\] \},?$", app, re.M)
+    assert {name for name, _ in families} == set(baselines.FAMILIES)
+    # How far a rep goes is stored as its depth, not as one of these
+    measures = {m for name, listed in families if name not in ("pull_height", "press_height") for m in re.findall(r"'(\w+)'", listed)}
+    assert measures == baselines.MEASURES
 
 
 def test_neon_addresses_are_understood():

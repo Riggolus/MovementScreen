@@ -4,6 +4,7 @@
  */
 import { LM } from '../analysis/joint_angles.js';
 import { createReader, MEASURES } from '../exercises/measures.js';
+import { LOOSE } from '../spine/back_tests.js';
 import { label, line } from '../replay/curve_overlay.js';
 import { poseAt } from '../replay/replay_data.js';
 import { FAMILIES, amount, createTurn, familyOf, isCompared } from './reference.js';
@@ -34,7 +35,7 @@ const nearest = (frames, t) => frames.reduce((a, b) => (Math.abs(b.t - t) < Math
  */
 export function rangeOverlay({ frames, view, side, aspect, faults, reference }) {
   return (ctx, { pose, time, place }) => {
-    const range = reference(), frame = nearest(frames, time);
+    const range = reference(), measure = range?.measure, has = m => faults.some(f => f.measure === m), frame = nearest(frames, time);
     if (!range || frame.depth === null) return;
     const l = square(pose, aspect), at = n => l[LM[n]], put = ([x, y]) => place({ x: x / aspect, y });
     const limit = (measure) => range.limit(measure, frame.depth, frame.way);
@@ -50,6 +51,28 @@ export function rangeOverlay({ frames, view, side, aspect, faults, reference }) 
       return edge;
     };
 
+    /** Hinges and bridges: how much the knees bend, and for a bridge how far the hips open. */
+    function legs({ shoulder, hip, knee, ankle, bent }) {
+      const bad = isOut('knee_bend'), { knee_bend: now, hip_bend: hips } = frame.values;
+      if (bent === null || now == null) return;
+      for (const [a, b] of [[hip, knee], [knee, ankle]]) line(ctx, [put([a.x, a.y]), put([b.x, b.y])], bad ? OUT : OK, 4);
+      if (measure === 'trunk_lean') { label(ctx, `Knees bent ${Math.round(now)}°, up to ${Math.round(bent)}° allowed`, bad ? OUT : OK); return; }
+      const least = range.limit('knee_bend', frame.depth, frame.way, 'under'), most = range.atEnd('hip_bend');
+      if (hips != null) line(ctx, [put([shoulder.x, shoulder.y]), put([hip.x, hip.y]), put([knee.x, knee.y])], bad ? OUT : OK, 2, [5, 5]);
+      label(ctx, bad ? `Knees bent ${Math.round(now)}°, at least ${Math.round(least)}° needed` : most === null || hips == null ? 'Inside your range' : `Hips ${Math.round(hips)}° from straight, ${Math.round(most)}° or less needed at the top`, bad ? OUT : OK);
+    }
+    /** Push-ups: the hips may be anywhere between two points, below and above the line of the body. */
+    function straightBody({ hip, shoulder, end }) {
+      const name = has('hip_sag') ? 'hip_sag' : 'hip_sag_knees', now = frame.values[name];
+      const low = range.limit(name, frame.depth, frame.way), high = range.limit(name, frame.depth, frame.way, 'under');
+      if (low === null || now == null) return;
+      const front = Math.hypot(hip.x - shoulder.x, hip.y - shoulder.y), back = Math.hypot(hip.x - end.x, hip.y - end.y), bad = isOut('hip_line');
+      const offset = degrees => degrees * RAD * front * back / (front + back), straight = shoulder.y + (end.y - shoulder.y) * front / (front + back);
+      const lowest = [hip.x, straight + offset(low)], highest = [hip.x, straight + offset(high)], a = [shoulder.x, shoulder.y], b = [end.x, end.y];
+      area([a, lowest, b, highest], bad);
+      for (const p of [lowest, highest]) line(ctx, [put(a), put(p), put(b)], bad ? OUT : OK, 2, [5, 5]);
+      label(ctx, bad ? `Hips ${now > low ? 'too low' : 'too high'}` : 'Hips in line', bad ? OUT : OK);
+    }
     /** Rows: the trunk has to stay down, and the elbow has to come up to the dashed line. */
     function bentOver({ hip, shoulder, elbow, torso, way }) {
       const { trunk_lean: lean, trunk_rise: rise } = frame.values, arm = Math.hypot(elbow.x - shoulder.x, elbow.y - shoulder.y);
@@ -68,7 +91,10 @@ export function rangeOverlay({ frames, view, side, aspect, faults, reference }) 
     if (view === 'lateral') {
       const S = side === 'right' ? 'RIGHT' : 'LEFT', hip = at(`${S}_HIP`), shoulder = at(`${S}_SHOULDER`), most = limit('trunk_lean');
       const torso = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y), way = Math.sign(shoulder.x - hip.x) || 1;
-      if (range.reach !== null) { bentOver({ hip, shoulder, elbow: at(`${S}_ELBOW`), torso, way }); return; }
+      const bent = range.limit('knee_bend', frame.depth, frame.way), knee = at(`${S}_KNEE`), ankle = at(`${S}_ANKLE`);
+      if (measure === 'arm_pull') { bentOver({ hip, shoulder, elbow: at(`${S}_ELBOW`), torso, way }); return; }
+      if (measure === 'elbow_up') { straightBody({ hip, shoulder, end: has('hip_sag') && ankle.visibility > LOOSE ? ankle : knee }); return; }
+      if (measure === 'trunk_lean' || measure === 'hip_lift') { legs({ shoulder, hip, knee, ankle, bent }); return; }
       if (most === null) return;
       const bad = isOut('trunk_lean');
       const edge = fan([hip.x, hip.y], torso * 1.1, 0, most * way, bad);
@@ -79,13 +105,14 @@ export function rangeOverlay({ frames, view, side, aspect, faults, reference }) 
     }
     const mid = n => ['x', 'y'].map(k => (at(`LEFT_${n}`)[k] + at(`RIGHT_${n}`)[k]) / 2);
     const [sx, sy] = mid('SHOULDER'), [hx, hy] = mid('HIP'), torso = Math.hypot(sx - hx, sy - hy), hips = Math.abs(at('LEFT_HIP').x - at('RIGHT_HIP').x);
-    for (const S of ['LEFT', 'RIGHT']) {
+    // Only the legs this exercise is about: in a split squat that's the front one
+    for (const S of ['LEFT', 'RIGHT'].filter(x => has(`knee_outside_${x.toLowerCase()}`))) {
       const s = S.toLowerCase(), knee = at(`${S}_KNEE`), hip = at(`${S}_HIP`), ankle = at(`${S}_ANKLE`), toes = at(`${S}_FOOT_INDEX`), out = S === 'LEFT' ? 1 : -1;
-      const inward = limit(`knee_cave_${s}`), outward = limit(`knee_outside_${s}`), drop = ankle.y - hip.y;
+      const lunge = has(`knee_inside_${s}`), inward = limit(lunge ? `knee_inside_${s}` : `knee_cave_${s}`), outward = limit(`knee_outside_${s}`), drop = ankle.y - hip.y;
       if (inward === null || outward === null || Math.abs(drop) < 0.01) continue;
       // The same lines the measures use: hip to ankle for inward, and the outer edge of the foot for outward
       const straight = hip.x + (ankle.x - hip.x) * (knee.y - hip.y) / drop;
-      const a = straight - out * inward * hips, b = out * Math.max(out * ankle.x, out * toes.x) + out * outward * torso, h = torso * 0.09;
+      const a = lunge ? ankle.x - out * inward * torso : straight - out * inward * hips, b = out * Math.max(out * ankle.x, out * toes.x) + out * outward * torso, h = torso * 0.09;
       const bad = out * (knee.x - a) < 0 || out * (knee.x - b) > 0;
       area([[a, knee.y - h], [b, knee.y - h], [b, knee.y + h], [a, knee.y + h]], bad);
       for (const x of [a, b]) line(ctx, [put([x, knee.y - h]), put([x, knee.y + h])], bad ? OUT : OK, 2);
@@ -95,6 +122,10 @@ export function rangeOverlay({ frames, view, side, aspect, faults, reference }) 
       // Measured from how they stand, which is rarely perfectly upright
       const upright = Math.atan2(sx - hx, hy - sy) / RAD - measured;
       fan([hx, hy], torso, upright - lean, upright + lean, isOut('side_lean'));
+    }
+    if (range.reach !== null) for (const S of ['LEFT', 'RIGHT']) {
+      const shoulder = at(`${S}_SHOULDER`), wrist = at(`${S}_WRIST`), y = shoulder.y - range.reach * torso;
+      line(ctx, [put([wrist.x - torso * 0.2, y]), put([wrist.x + torso * 0.2, y])], OK, 2, [5, 5]);
     }
     label(ctx, outside.length ? `Outside: ${[...new Set(outside.map(o => FAMILIES[familyOf(o.fault.measure)].label.toLowerCase()))].join(', ')}` : 'Inside your range', outside.length ? OUT : OK);
   };

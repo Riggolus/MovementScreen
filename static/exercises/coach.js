@@ -14,7 +14,7 @@ import { createReader, MEASURES } from './measures.js';
 import { LOOSE } from '../spine/back_tests.js';
 import { createBackLog } from './back_log.js';
 import { repCall, numberWord } from '../voice.js';
-import { createTurn, pastReference, summariseRep } from '../reference/reference.js';
+import { createTurn, depthMeasure, pastReference, summariseRep } from '../reference/reference.js';
 
 const READY_MS = 1000, STALL_MS = 500, LOST_MS = 1500, NEAR_MS = 1000, TWITCH_MS = 400;
 const SLIP_MS = 300;            // tracking often slips for a frame or two, which shouldn't start the wait again
@@ -184,7 +184,7 @@ const withoutRepeats = found => found.filter(f => !found.some(o => o.id === f.un
 
 // ── Reps ──────────────────────────────────────────────────
 function createRepCoach(exercise, view, limits, wantSide, baseline, given, record) {
-  const reference = given?.measure === exercise.tracking.reps[view].measure ? given : null; // it may be for another version of the exercise
+  const reference = given?.measure === depthMeasure(exercise.tracking.reps[view].measure) ? given : null; // it may be for another version of the exercise
   const track = createTracking(exercise, view, limits, wantSide), rule = exercise.tracking.reps[view], target = exercise.dose.reps;
   const counter = createRepTracker(), reps = [], faults = {}, log = createBackLog(baseline);
   const compared = reference ? track.watched.filter(reference.covers) : [], turn = createTurn();

@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createCoach } from '../../static/exercises/coach.js';
+import { createCoach, forSide } from '../../static/exercises/coach.js';
 import { createWorkout } from '../../static/exercises/workout.js';
 import { problemsIn } from '../../static/exercises/schema.js';
 import { DEFAULT_THRESHOLDS as limits } from '../../static/analysis/thresholds.js';
-import { draftFrom, getReference, isReady, openReplay, outlineOf, readReference, recordingOf, referenceFor, saveReference, deleteReference } from '../../static/reference/reference.js';
-import { measureSegment, outsideAt } from '../../static/reference/range_overlay.js';
+import { STEP, canRecord, depthMeasure, draftFrom, getReference, isReady, openReplay, outlineOf, readReference, isCompared, recordingOf, referenceFor, saveReference, deleteReference } from '../../static/reference/reference.js';
+import { measureSegment, outsideAt, rangeOverlay } from '../../static/reference/range_overlay.js';
 import { createReplayRecorder } from '../../static/replay/replay_data.js';
 import { comparisonHtml } from '../../static/reference/reference_view.js';
-import { rowPose, squatFront, squatSide } from '../helpers/people.js';
+import { bridgePose, kneePushUpPose, pressPose, pushUpPose, rowPose, splitFront, splitSide, squatFront, squatSide } from '../helpers/people.js';
 
 const squat = JSON.parse(fs.readFileSync(new URL('../../static/exercises/library/squat.json', import.meta.url), 'utf8'));
 const POSE = { anterior: squatFront, lateral: squatSide };
@@ -222,4 +222,80 @@ test('recordings from before the row still open', () => {
   const old = structuredClone(coachReps);
   delete old.margins.trunk_rise; delete old.margins.pull_height;
   assert.deepEqual(readReference(old), coachReps);
+});
+
+// ── Every other exercise that counts reps ─────────────────
+const LIBRARY = new URL('../../static/exercises/library/', import.meta.url);
+const everyExercise = JSON.parse(fs.readFileSync(new URL('index.json', LIBRARY), 'utf8')).exercises.map(e => JSON.parse(fs.readFileSync(new URL(`${e.id}.json`, LIBRARY), 'utf8')));
+const file = id => everyExercise.find(e => e.id === id);
+const mirrored = l => l.map((_, i) => { const from = l[i < 11 ? i : i % 2 ? i + 1 : i - 1]; return { ...from, x: 1 - from.x }; });
+const hingeAt = (k, o) => squatSide(k, { knee: 160, lean: 65, ...o }), eitherLeg = (k, o, s) => (s === 'right' ? mirrored(hingeAt(k, o)) : hingeAt(k, o));
+/** Poses for each view, and a small change for each that only the recording should catch. */
+const CASES = {
+  'goblet-squat': [{ anterior: squatFront, lateral: squatSide }, [['lateral', { lean: 54 }, 'chest-down']]],
+  'split-squat': [{ anterior: (k, o, s) => splitFront(s, k, o), lateral: (k, o, s) => splitSide(s, k) }, [['anterior', { cave: 6.5 }, 'knee-in']]],
+  'hip-hinge': [{ lateral: hingeAt }, [['lateral', { knee: 138 }, 'squatting']]],
+  'romanian-deadlift': [{ lateral: hingeAt }, [['lateral', { knee: 138 }, 'squatting']]],
+  'single-leg-deadlift': [{ lateral: eitherLeg }, [['lateral', { knee: 138 }, 'squatting']]],
+  'glute-bridge': [{ lateral: bridgePose }, [['lateral', { top: 0.77 }, 'hips-short'], ['lateral', { far: 12 }, 'feet-far']]],
+  'push-up': [{ lateral: pushUpPose }, [['lateral', { sag: 8 }, 'hips-low'], ['lateral', { sag: -12 }, 'hips-high']]],
+  'knee-push-up': [{ lateral: kneePushUpPose }, [['lateral', { sag: 5.5 }, 'hips-low'], ['lateral', { sag: -10 }, 'hips-high']]],
+  'overhead-press': [{ anterior: (k, o) => pressPose(k, { top: 1.2, ...o }) }, [['anterior', { left: 0.83 }, 'left-behind'], ['anterior', { top: 0.9 }, 'short-press']]],
+};
+/** Each view is a set, as in the app. change: { view: [a change for each rep] } */
+function doWorkout(exercise, poses, s, change = {}, { record = false, reference = null, segments = null } = {}) {
+  const views = exercise.guide.views, each = exercise.dose.each_side;
+  const item = record ? { exercise: recordingOf(exercise), views, record: true, side: each ? s : null } : { exercise: { ...exercise, dose: { ...exercise.dose, each_side: false, reps: 3 } }, views, side: each ? s : null };
+  const workout = createWorkout([item], limits, null, (_, view) => reference && referenceFor(reference, view));
+  let from = null, i = -1;
+  for (let t = 0; t < 120000 && workout.done.length < views.length; t += 33) {
+    const { view } = workout.step, set = workout.done.length;
+    if (set !== i) { i = set; from = null; segments?.startSegment({ aspect: 1, mirrored: false, set }); }
+    const through = from === null ? 0 : ((t - from) % 2600) / 2600, rep = from === null ? 0 : Math.floor((t - from) / 2600), list = change[view] ?? [];
+    const l = poses[view]((1 - Math.cos(through * 2 * Math.PI)) / 2, list[rep] ?? {}, s);
+    segments?.add(t, l);
+    const state = workout.tick(l, t, 1);
+    if (from === null && state.mode === 'work' && /^0 of/.test(state.message ?? '')) from = t + 100;
+  }
+  return workout.done;
+}
+const quietCtx = () => { const words = []; return { words, ctx: new Proxy({ measureText: t => ({ width: t.length * 6 }), fillText: t => words.push(t) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true }) }; };
+
+test('everything that counts reps can be recorded, and holds cannot yet', () => {
+  const can = everyExercise.filter(canRecord);
+  assert.deepEqual(can.map(e => e.id).sort(), [...Object.keys(CASES), 'single-arm-row', 'squat'].sort());
+  for (const e of can) for (const [view, rule] of Object.entries(e.tracking.reps)) {
+    assert.ok(STEP[depthMeasure(rule.measure)] > 0, `${e.id} ${view}`);
+    assert.ok(e.tracking.faults.some(isCompared), e.id);
+    assert.deepEqual(problemsIn(forSide(recordingOf(e), e.dose.each_side ? 'left' : null)), []);
+  }
+});
+
+for (const [id, [poses, small]] of Object.entries(CASES)) test(`${id}: recorded once, and compared on every side`, () => {
+  const exercise = file(id), views = exercise.guide.views, segments = createReplayRecorder();
+  const record = draftFrom(exercise, doWorkout(exercise, poses, 'left', {}, { record: true, segments }), { segments: segments.finish().segments });
+  assert.deepEqual(Object.values(record.views).map(v => v.reps.length), views.map(() => 5));
+  assert.deepEqual(readReference(JSON.parse(JSON.stringify(record))), record);
+  for (const s of exercise.dose.each_side ? ['left', 'right'] : ['left']) {
+    const same = doWorkout(exercise, poses, s, {}, { reference: record });
+    assert.deepEqual(same.map(d => [d.result.reps.length, d.result.faults, d.result.compared]), views.map(() => [3, {}, true]), `${s} ${JSON.stringify(same.map(d => [d.result.reps, d.result.compared]))}`);
+    for (const [view, change, fault] of small) {
+      const how = { [view]: [{}, change, {}] }, set = done => done[views.indexOf(view)].result;
+      assert.deepEqual(set(doWorkout(exercise, poses, s, how)).faults, {}, `${fault} is inside the fixed limits`);
+      const r = set(doWorkout(exercise, poses, s, how, { reference: record }));
+      assert.deepEqual(r.reps.map(x => x.faults), [[], [fault], []], `${s} ${fault}`);
+      assert.match(comparisonHtml([{ step: { exercise: forSide(exercise, exercise.dose.each_side ? s : null), view }, result: r, report: { worked: true, set: 'Set 1' } }]), /rep 2: .* past what you allow \(only your recording/);
+    }
+  }
+  // Watching it back: never outside its own range, and something is drawn
+  for (const view of views) {
+    const named = forSide(exercise, exercise.dose.each_side ? 'left' : null), v = record.views[view], segment = openReplay(v), { faults, reps } = named.tracking;
+    const frames = measureSegment(segment, view, { ...v, measure: reps[view].measure }, faults), range = referenceFor(record, view);
+    assert.equal(frames.filter(f => f.depth !== null && outsideAt(range, f, faults).length).length, 0, view);
+    const draw = rangeOverlay({ frames, view, side: v.side, aspect: 1, faults, reference: () => range }), { ctx, words } = quietCtx();
+    const at = [...segment.t].findIndex(t => t >= v.reps[2].bottom);
+    draw(ctx, { pose: Array.from({ length: 33 }, (_, j) => ({ x: segment.xy[(at * 33 + j) * 2] / 10000, y: segment.xy[(at * 33 + j) * 2 + 1] / 10000, visibility: 1 })), time: segment.t[at], place: p => [p.x, p.y] });
+    assert.equal(words.length, 1, `${view}: ${words}`);
+    console.log(`  ${id} ${view}: "${words[0]}", depth ${v.reps[0].depth}`);
+  }
 });

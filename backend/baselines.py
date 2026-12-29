@@ -8,9 +8,11 @@ from datetime import datetime
 VERSION = 1
 MIN_REPS = 3
 MAX_REPS, MAX_LEVELS, MAX_TEXT = 40, 40, 600_000
-STEP = {"knee_bend": 8, "hip_drop": 0.04, "arm_pull": 0.1}
-FAMILIES = ("trunk_lean", "heel_rise", "knee_cave", "knee_outside", "hip_shift", "side_lean", "trunk_rise", "pull_height")
-MEASURES = {"trunk_lean", "heel_rise", "hip_shift", "side_lean", "trunk_rise"} | {f"{k}_{s}" for k in ("knee_cave", "knee_outside") for s in ("left", "right", "both")}
+STEP = {"knee_bend": 8, "hip_drop": 0.04, "arm_pull": 0.1, "trunk_lean": 5, "hip_lift": 2, "elbow_up": 0.1, "hands_up": 0.08}
+FAMILIES = ("trunk_lean", "heel_rise", "knee_cave", "knee_outside", "hip_shift", "side_lean", "trunk_rise", "pull_height",
+            "knee_inside", "knee_bend", "hip_line", "hip_bend", "hands_uneven", "press_height")
+MEASURES = {"trunk_lean", "heel_rise", "hip_shift", "side_lean", "trunk_rise", "knee_bend", "hip_sag", "hip_sag_knees", "hip_bend", "hands_uneven"} | {
+    f"{k}_{s}" for k in ("knee_cave", "knee_outside") for s in ("left", "right", "both")} | {"knee_inside_left", "knee_inside_right"}
 _ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _BASE64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 

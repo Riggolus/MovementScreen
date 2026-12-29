@@ -17,7 +17,12 @@ import { toBase64, fromBase64 } from '../data/binary.js';
 
 const VERSION = 1;
 export const MIN_REPS = 3;             // usable reps needed before a view is compared
-const STEP = { knee_bend: 8, hip_drop: 0.04, arm_pull: 0.1 };
+/** The measures of how deep a rep is, and the distance between levels. */
+export const STEP = { knee_bend: 8, hip_drop: 0.04, arm_pull: 0.1, trunk_lean: 5, hip_lift: 2, elbow_up: 0.1, hands_up: 0.08 };
+/** Beyond the coach's deepest rep of these, more lean may be right. In the others the body should stay as it was. */
+const OPEN_ENDED = ['knee_bend', 'hip_drop'];
+/** One leg's depth is the same thing on the other side: hip_drop_left is stored as hip_drop. */
+export const depthMeasure = measure => measure.replace(/_(left|right|\{side\})$/, '');
 const TURNED = 0.92;                   // this share of the deepest point or less is on the way up
 const BOTTOM = 0.8;                    // as in coach.js
 const MIN_FRAMES = 3, MAX_LEVELS = 40;
@@ -26,7 +31,10 @@ const MIN_FRAMES = 3, MAX_LEVELS = 40;
  * What can be compared, and how much difference is allowed until the coach changes it.
  * About the same as the screening limits, apart from trunk lean and heels, which are first guesses.
  * even: left and right should match, so the coach's own small lean or shift isn't taught to anyone.
- * reach: how far a rep goes is part of the technique, so stopping short of the coach's is a fault.
+ * reach: how far a rep goes is part of the technique, so stopping short of the coach's is a fault. Not used for
+ *        how low someone goes, which depends on their hips and ankles.
+ * end: only means something at the end of the movement, so it's compared there.
+ * pair: left and right are the same thing, so a recording of one side is used for both.
  * neutral: 0 is already good form, so a coach on the far side of 0 doesn't make the check stricter.
  */
 export const FAMILIES = {
@@ -36,25 +44,36 @@ export const FAMILIES = {
   knee_outside: { label: 'Knees drifting outward', unit: '% of torso length', scale: 100, margin: 0.1, neutral: true, pair: ['knee_outside_left', 'knee_outside_right'], measures: ['knee_outside_left', 'knee_outside_right', 'knee_outside_both'] },
   hip_shift:    { label: 'Weight shifting sideways', unit: '% of hip width', scale: 100, margin: 0.22, even: true, measures: ['hip_shift'] },
   side_lean:    { label: 'Shoulders leaning sideways', unit: '°', scale: 1, margin: 7, even: true, measures: ['side_lean'] },
+  knee_inside:  { label: 'Knee moving inward', unit: '% of torso length', scale: 100, margin: 0.08, neutral: true, pair: ['knee_inside_left', 'knee_inside_right'], measures: ['knee_inside_left', 'knee_inside_right'] },
+  knee_bend:    { label: 'Knee bend', unit: '°', scale: 1, margin: 15, measures: ['knee_bend'] },
+  hip_line:     { label: 'Hips dropping or lifting', unit: '°', scale: 1, margin: 10, measures: ['hip_sag', 'hip_sag_knees'] },
+  hip_bend:     { label: 'Hips stopping short', unit: '°', scale: 1, margin: 10, end: true, measures: ['hip_bend'] },
+  hands_uneven: { label: 'One hand lower', unit: '% of torso length', scale: 100, margin: 0.12, even: true, measures: ['hands_uneven'] },
+  press_height: { label: 'Hands stopping lower', unit: '% of torso length', scale: 100, margin: 0.2, reach: true, measures: ['hands_up'] },
   trunk_rise:   { label: 'Body lifting with the weight', unit: '°', scale: 1, margin: 10, neutral: true, measures: ['trunk_rise'] },
   pull_height:  { label: 'Elbow stopping lower', unit: '%', scale: 100, margin: 0.15, reach: true, measures: ['arm_pull'] },
 };
 const isReach = fault => fault.during === 'peak' && !!FAMILIES[familyOf(fault.measure)]?.reach;
+const isEnd = fault => !!FAMILIES[familyOf(fault.measure)]?.end;
 /** Which faults a recording says something about. */
-export const isCompared = fault => (fault.during === 'bottom' && familyOf(fault.measure) !== null) || isReach(fault);
+export const isCompared = fault => (fault.during === 'bottom' && familyOf(fault.measure) !== null && !FAMILIES[familyOf(fault.measure)].reach) || isReach(fault);
 const DEFAULT_MARGINS = Object.freeze(Object.fromEntries(Object.entries(FAMILIES).map(([k, f]) => [k, f.margin])));
 /** How far to lean over a row is partly preference, so it starts looser. */
 const START_WITH = { 'single-arm-row': { trunk_lean: 15 } };
 export const familyOf = measure => Object.keys(FAMILIES).find(k => FAMILIES[k].measures.includes(measure)) ?? null;
 /** What the parts of a rep are called, for each measure of depth. The middle ones are for halfway there and back. */
 const DOWN_UP = { down: 'going down', bottom: 'at the bottom', up: 'coming up', halfDown: 'halfway down', halfUp: 'halfway up' };
-const PARTS = { arm_pull: { down: 'while pulling', bottom: 'at the top', up: 'while lowering', halfDown: 'halfway through the pull', halfUp: 'halfway back down' } };
-export const partsOf = measure => PARTS[measure] ?? DOWN_UP;
+const PARTS = {
+  hip_lift: { down: 'while lifting', bottom: 'at the top', up: 'while lowering', halfDown: 'halfway up', halfUp: 'halfway back down' },
+  hands_up: { down: 'while pressing', bottom: 'at the top', up: 'while lowering', halfDown: 'halfway up', halfUp: 'halfway back down' },
+  arm_pull: { down: 'while pulling', bottom: 'at the top', up: 'while lowering', halfDown: 'halfway through the pull', halfUp: 'halfway back down' },
+};
+export const partsOf = measure => PARTS[depthMeasure(measure)] ?? DOWN_UP;
 
 const isNumber = v => typeof v === 'number' && Number.isFinite(v);
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const median = v => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-const round = v => Math.round(v * 1000) / 1000;
+const round = v => Math.round(v * 1000) / 1000 + 0; // never -0
 
 /** Tells the way down from the way up, one frame at a time. */
 export function createTurn() {
@@ -68,7 +87,7 @@ export function createTurn() {
 // ── Recording ─────────────────────────────────────────────
 /** @param {{t, depth, way: 'down' | 'up', values}[]} path - every frame of one rep */
 export function summariseRep(path, rule, faults = []) {
-  const step = STEP[rule.measure], depth = Math.max(...path.map(f => f.depth));
+  const step = STEP[depthMeasure(rule.measure)], depth = Math.max(...path.map(f => f.depth));
   const levels = Math.min(MAX_LEVELS, Math.floor((depth - rule.tried_at) / step) + 1);
   const measures = Object.keys(path[0].values).filter(m => familyOf(m) && m !== rule.measure);
   const along = way => Object.fromEntries(measures.map(m => {
@@ -91,7 +110,8 @@ export function recordingOf(exercise, reps = 5) {
   return { ...exercise, dose: { sets: exercise.guide.views.length, reps, rest_s: 20 },
     tracking: { ...exercise.tracking, start_say: 'Recording. Use your best technique, at a steady pace.', back: 'none' } };
 }
-export const canRecord = exercise => ['squat', 'single-arm-row'].includes(exercise.id) && !!exercise.tracking?.reps; // those tried so far
+/** Holds need another kind of recording. */
+export const canRecord = exercise => !!exercise.tracking?.reps;
 
 const REPLAY = { t: Uint32Array, xy: Int16Array, vis: Uint8Array }, JOINTS = 33, AROUND_MS = 600;
 /** Only the reps, without the walk into place before them. */
@@ -116,7 +136,7 @@ export function openReplay(view) {
 export function draftFrom(exercise, done, { segments = [], leanAllowance = 0, now = new Date() } = {}) {
   const views = {};
   for (const [i, { step, result }] of done.entries()) {
-    const reps = (result.reps ?? []).map(r => r.path).filter(Boolean), { measure, tried_at } = exercise.tracking.reps[step.view];
+    const reps = (result.reps ?? []).map(r => r.path).filter(Boolean), { tried_at, ...rule } = exercise.tracking.reps[step.view], measure = depthMeasure(rule.measure);
     if (!reps.length) continue;
     const segment = segments.find(s => s.set === i), replay = segment && packReplay(segment, reps);
     views[step.view] = { measure, from: tried_at, step: STEP[measure], reps, side: result.side ?? null, ...(replay && { replay }) };
@@ -131,9 +151,10 @@ export const isReady = (record, view) => usable(record?.views[view]).length >= M
 
 /** The normal value at each level, over the reps in use. */
 function pathOf(view, way, measure) {
-  const family = FAMILIES[familyOf(measure)], reps = usable(view), levels = Math.max(0, ...reps.map(r => r[way][measure]?.length ?? 0));
+  const family = FAMILIES[familyOf(measure)], reps = usable(view), same = family.pair ?? [measure];
+  const levels = Math.max(0, ...reps.flatMap(r => same.map(m => r[way][m]?.length ?? 0)));
   return Array.from({ length: levels }, (_, i) => {
-    const at = (family.pair ?? [measure]).flatMap(m => {
+    const at = same.flatMap(m => {
       const seen = reps.map(r => r[way][m]?.[i]).filter(isNumber);
       return seen.length * 2 >= reps.length && seen.length > 0 ? [median(seen)] : [];
     });
@@ -145,12 +166,12 @@ function pathOf(view, way, measure) {
 }
 
 /**
- * Between levels it blends. Past the deepest one it knows nothing, apart from the first step. A row is different:
- * the body shouldn't move however high the elbow goes, and lifting it makes the pull measure as higher than it was.
+ * Between levels it blends. Past the deepest one it knows nothing about a squat, apart from the first step. In a row the
+ * body shouldn't move however high the elbow goes, and lifting it makes the pull measure as higher than it was.
  */
 function valueAt(view, path, depth) {
   const k = (depth - view.from) / view.step, last = path.findLastIndex(v => v !== null);
-  if (k < 0 || last < 0 || (k > last + 1 && view.measure !== 'arm_pull')) return null;
+  if (k < 0 || last < 0 || (k > last + 1 && OPEN_ENDED.includes(view.measure))) return null;
   const lo = Math.min(last, Math.floor(k)), hi = Math.min(last, lo + 1), a = path[lo], b = path[hi];
   return a === null || b === null ? a ?? b : a + (b - a) * Math.min(1, k - lo);
 }
@@ -192,7 +213,7 @@ export function referenceFor(record, viewName, leanAllowance = 0) {
   const extra = { trunk_lean: Math.max(0, leanAllowance - (record.lean_allowance ?? 0)) };
   const normal = (measure, depth, way) => valueAt(view, path(way, measure), depth);
   const allowed = (measure, direction) => record.margins[familyOf(measure)] + (direction === 'over' ? extra[familyOf(measure)] ?? 0 : 0);
-  const enough = usualDepth(record, viewName) - record.margins.pull_height;
+  const usual = usualDepth(record, viewName), depthFamily = familyOf(view.measure), reach = FAMILIES[depthFamily]?.reach ? usual - record.margins[depthFamily] : null;
   return {
     measure: view.measure,
     /** The most a value may be at this depth, or with 'under' the least. Null when that isn't known. */
@@ -201,13 +222,23 @@ export function referenceFor(record, viewName, leanAllowance = 0) {
       return v === null ? null : direction === 'over' ? v + allowed(measure, 'over') : v - allowed(measure, 'under');
     },
     /** How far a rep has to go, where that is part of the technique. */
-    reach: familyOf(view.measure) ? enough : null,
-    /** How much too short a finished rep was, for a fault about that. Null for any other. */
-    short: (fault, deepest) => (isReach(fault) && fault.measure === view.measure ? enough - deepest : null),
+    reach,
+    /** The same for what's compared at the end of the movement: the most it may be there. */
+    atEnd(measure) {
+      const v = normal(measure, usual, 'down');
+      return v === null ? null : v + allowed(measure, 'over');
+    },
+    /** How much too short a finished rep was, for a fault about that. Null for any other. last: its deepest frames. */
+    short(fault, deepest, last) {
+      if (isReach(fault)) return fault.measure === view.measure ? reach - deepest : null;
+      if (!isEnd(fault)) return null;
+      const seen = last.map(f => f.values[fault.measure]).filter(isNumber), most = this.atEnd(fault.measure);
+      return seen.length >= MIN_FRAMES && most !== null ? median(seen) - most : null;
+    },
     covers: isCompared,
     /** How far past the allowed difference, or null when it can't be compared. Over 0 is a fault. */
     excess(fault, values, depth, way) {
-      if (isReach(fault)) return null; // only known once the rep is over
+      if (isReach(fault) || isEnd(fault)) return null; // only known once the rep is over
       const v = values[fault.measure], usual = v == null ? null : normal(fault.measure, depth, way);
       return usual === null ? null : 'over' in fault ? v - usual - allowed(fault.measure, 'over') : usual - v - allowed(fault.measure, 'under');
     },
@@ -224,7 +255,7 @@ export function pastReference(path, faults, reference) {
   const first = path.findIndex(low), last = path.findLastIndex(low);
   const parts = { down: path.slice(0, first), bottom: path.slice(first, last + 1), up: path.slice(last + 1) };
   return faults.flatMap(fault => {
-    const { id } = fault, short = reference.short(fault, deepest);
+    const { id } = fault, short = reference.short(fault, deepest, parts.bottom);
     if (short !== null) return short > 0 ? [{ id, part: null, by: round(short) }] : [];
     const worst = Object.entries(parts).map(([part, frames]) => {
       const seen = frames.map(f => f.past[id]).filter(v => v != null);

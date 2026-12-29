@@ -7,17 +7,26 @@ import { mountReplay } from '../replay/replay_view.js';
 import { measureSegment, rangeOverlay } from './range_overlay.js';
 import { getVersion, listVersions, publish, saveDraft, withdraw } from './admin.js';
 import { loadPublished } from './published.js';
+import { forSide } from '../exercises/coach.js';
 import { FAMILIES, MIN_REPS, amount, deleteReference, familyOf, getReference, isCompared, isReady, openReplay, outlineOf, partsOf, readReference, referenceFor, saveReference, usualDepth, variationIn } from './reference.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const VIEW = { anterior: 'From the front', lateral: 'From the side' };
 const shortDate = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const DEPTH = { knee_bend: d => `Knees bent ${Math.round(d)}°`, hip_drop: d => `Hips down ${Math.round(d * 100)}% of standing height`, arm_pull: d => `Elbow up ${Math.round(d * 100)}%` };
+const DEPTH = { knee_bend: d => `Knees bent ${Math.round(d)}°`, hip_drop: d => `Hips down ${Math.round(d * 100)}% of standing height`, arm_pull: d => `Elbow up ${Math.round(d * 100)}%`,
+  trunk_lean: d => `Leaning ${Math.round(d)}°`, hip_lift: d => `Hips lifted ${Math.round(d)}°`, elbow_up: d => `Down ${Math.round(d * 100)}%`, hands_up: d => `Hands up ${Math.round(d * 100)}%` };
 const depthText = (measure, depth) => DEPTH[measure](depth);
 const viewsOf = exercise => Object.entries(VIEW).filter(([v]) => exercise.guide.views.includes(v));
+const KNEES = "How far you lean isn't compared, as that depends on how flexible someone is.", PUSH = "100% is your elbow level with your shoulder. How low someone goes isn't compared with you. The app checks that by its own limit.";
 const NOTES = {
   squat: 'Heels and sideways shift are checked too, but only shown in words.',
+  'goblet-squat': 'Heels and sideways shift are checked too, but only shown in words.',
+  'split-squat': 'Only the front leg is checked. Its heel is checked too, but only shown in words.',
+  'hip-hinge': KNEES, 'romanian-deadlift': KNEES, 'single-leg-deadlift': `Only the leg you stand on is checked. ${KNEES}`,
+  'glute-bridge': 'How straight your hips are is only compared at the top.',
+  'push-up': PUSH, 'knee-push-up': PUSH,
+  'overhead-press': 'The dashed lines are how high your hands have to come. Percentages are of the length of your trunk, up from your shoulders.',
   'single-arm-row': "The dashed line from the shoulder is how high the elbow has to come. 100% is the upper arm level with your back. Rounding of the back isn't part of this. The app still checks it by its own limit.",
 };
 
@@ -82,14 +91,15 @@ export function mountReferenceCard(el, exercise, actions) {
 }
 
 /** Choose the reps to keep and how much difference to allow. Nothing is saved until they say so. */
-export function showReview(root, exercise, given, { done, record }) {
+export function showReview(root, file, given, { done, record }) {
+  const exercise = forSide(file, file.dose.each_side ? Object.values(given.views)[0].side : null); // named after the side that was recorded
   const draft = structuredClone(given), faults = exercise.tracking.faults;
   const nameOf = id => faults.find(f => f.id === id)?.name ?? id;
   const views = Object.keys(VIEW).filter(v => draft.views[v]);
   const watched = v => [...new Set(faults.filter(isCompared).map(f => familyOf(f.measure)))]
     .filter(k => FAMILIES[k].reach || draft.views[v].reps.some(r => FAMILIES[k].measures.some(m => r.down[m]?.some(x => x !== null))));
   const repRow = (view, v) => (r, i) => {
-    const lean = view === 'lateral' ? r.down.trunk_lean?.findLast(x => x !== null) : null;
+    const lean = watched(view).includes('trunk_lean') ? r.down.trunk_lean?.findLast(x => x !== null) : null;
     return `<li><label><input type="checkbox" data-rep="${view} ${i}" ${r.use ? 'checked' : ''}><span>Rep ${i + 1}</span></label>
       <strong>${depthText(v.measure, r.depth)}${lean == null ? '' : `, leaning ${Math.round(lean)}°`}<small>${r.seconds} s${r.faults.length ? `. The app's own limits would flag: ${escape(r.faults.map(nameOf).join(', ').toLowerCase())}` : ''}</small></strong></li>`;
   };
@@ -123,7 +133,7 @@ export function showReview(root, exercise, given, { done, record }) {
   const replay = () => {
     if (!played.length) return;
     const overlays = played.map(p => rangeOverlay({
-      frames: measureSegment(p.segment, p.v, p, faults), view: p.v, side: p.side, aspect: p.segment.aspect, faults, reference: () => ranges[p.v],
+      frames: measureSegment(p.segment, p.v, { ...p, measure: exercise.tracking.reps[p.v].measure }, faults), view: p.v, side: p.side, aspect: p.segment.aspect, faults, reference: () => ranges[p.v],
     }));
     const data = { findings: [], worst_severity: 'measured', views: played.map((p, i) => ({ label: VIEW[p.v], angle: p.v, near_side: p.side, index: i, reps: p.reps.map(r => ({ start: r.start, end: r.end, bottom: r.bottom, findings: [], of: r })) })) };
     mountReplay($('[data-replay]'), data, { segments: played.map(p => p.segment) }, {
@@ -136,9 +146,9 @@ export function showReview(root, exercise, given, { done, record }) {
     ranges = Object.fromEntries(views.map(v => [v, referenceFor(draft, v, draft.lean_allowance)]));
     for (const v of views) $(`[data-short=${v}]`).textContent = isReady(draft, v) ? '' : `Fewer than ${MIN_REPS} reps, so this view won't be compared.`;
     root.querySelectorAll('[data-path]').forEach(p => {
-      const [v, k] = p.dataset.path.split(' '), family = FAMILIES[k], measure = (family.pair ?? family.measures)[0];
+      const [v, k] = p.dataset.path.split(' '), family = FAMILIES[k], measure = family.measures.find(m => draft.views[v].reps.some(r => r.down[m])) ?? family.measures[0];
       const ready = isReady(draft, v), path = ready && !family.even && !family.neutral && !family.reach ? outlineOf(draft, v, measure) : null, parts = partsOf(draft.views[v].measure), spread = variationIn(draft, k);
-      p.textContent = [family.reach ? ready && `You: ${Math.round(usualDepth(draft, v) * family.scale)}, where 100 is level with your back.` : family.even ? 'Measured from level.' : k === 'trunk_rise' ? 'Measured from where your body is while your arm hangs, or from yours if it lifts.' : family.neutral ? 'Measured from knees in line with the feet, or from yours if they go further.' : path && `You: ${path.map((x, i) => `${Math.round(x * family.scale)} ${[parts.halfDown, parts.bottom, parts.halfUp][i]}`).join(', ')}.`,
+      p.textContent = [family.reach ? ready && `You: ${Math.round(usualDepth(draft, v) * family.scale)}${k === 'pull_height' ? ', where 100 is level with your back' : ' above your shoulders'}.` : family.end ? path && `You: ${Math.round(path[1] * family.scale)} at the top, where 0 is a straight body.` : family.even ? 'Measured from level.' : k === 'knee_inside' ? 'Measured from your knee over your foot, or from yours if it goes further in.' : k === 'trunk_rise' ? 'Measured from where your body is while your arm hangs, or from yours if it lifts.' : family.neutral ? 'Measured from knees in line with the feet, or from yours if they go further.' : path && `You: ${path.map((x, i) => `${Math.round(x * family.scale)} ${[parts.halfDown, parts.bottom, parts.halfUp][i]}`).join(', ')}.`,
         spread !== null && `Your reps differed by up to ${Math.round(spread * family.scale)}.`].filter(Boolean).join(' ');
     });
     $('[data-go=save]').disabled = $('[data-go=publish]').disabled = !views.some(v => isReady(draft, v)) || [...root.querySelectorAll('[data-margin]')].some(i => !i.checkValidity() || !i.value);
