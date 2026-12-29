@@ -1,0 +1,84 @@
+/**
+ * range_overlay.js
+ * Draws how much difference a coach allows over the replay of their own reps.
+ */
+import { LM } from '../analysis/joint_angles.js';
+import { createReader, MEASURES } from '../exercises/measures.js';
+import { label, line } from '../replay/curve_overlay.js';
+import { poseAt } from '../replay/replay_data.js';
+import { FAMILIES, amount, createTurn, familyOf } from './reference.js';
+
+const OK = '#34d399', OUT = '#f87171', RAD = Math.PI / 180;
+const square = (pose, aspect) => pose.map(p => ({ ...p, z: 0, x: p.x * aspect }));
+
+/** Measures every stored frame once, with the same code that judges reps. */
+export function measureSegment(segment, view, { side, measure, from }, faults) {
+  const names = [measure, ...faults.map(f => f.measure)].filter(m => MEASURES[m].views.includes(view));
+  const read = createReader(names), turn = createTurn();
+  return Array.from(segment.t, t => {
+    const values = read(square(poseAt(segment, t), segment.aspect), t, side), depth = values[measure];
+    if (depth === null || depth < from) turn.reset();
+    return { t, values, depth, way: depth === null ? 'down' : turn.next(depth) };
+  });
+}
+
+/** @returns {{fault, by}[]} what is outside the range at this moment */
+export const outsideAt = (reference, frame, faults) => (frame.depth === null ? [] : faults.filter(reference.covers)
+  .map(fault => ({ fault, by: reference.excess(fault, frame.values, frame.depth, frame.way) })).filter(o => o.by > 0));
+
+const nearest = (frames, t) => frames.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+
+/**
+ * @param {{frames, view, side, aspect, faults, reference: () => Object|null}} what
+ * @returns {(ctx, {pose, time, place}) => void} for mountReplay()
+ */
+export function rangeOverlay({ frames, view, side, aspect, faults, reference }) {
+  return (ctx, { pose, time, place }) => {
+    const range = reference(), frame = nearest(frames, time);
+    if (!range || frame.depth === null) return;
+    const l = square(pose, aspect), at = n => l[LM[n]], put = ([x, y]) => place({ x: x / aspect, y });
+    const limit = (measure) => range.limit(measure, frame.depth, frame.way);
+    const outside = outsideAt(range, frame, faults), isOut = family => outside.some(o => familyOf(o.fault.measure) === family);
+    const area = (points, bad) => {
+      ctx.fillStyle = `${bad ? OUT : OK}44`;
+      ctx.beginPath(); points.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...put(p))); ctx.closePath(); ctx.fill();
+    };
+    /** The trunk may be anywhere between two leans, in degrees from upright. */
+    const fan = ([x, y], length, a, b, bad) => {
+      const edge = d => [x + Math.sin(d * RAD) * length, y - Math.cos(d * RAD) * length];
+      area([[x, y], ...Array.from({ length: 13 }, (_, i) => edge(a + (b - a) * i / 12))], bad);
+      return edge;
+    };
+
+    if (view === 'lateral') {
+      const S = side === 'right' ? 'RIGHT' : 'LEFT', hip = at(`${S}_HIP`), shoulder = at(`${S}_SHOULDER`), most = limit('trunk_lean');
+      if (most === null) return;
+      const torso = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y), way = Math.sign(shoulder.x - hip.x) || 1, bad = isOut('trunk_lean');
+      const edge = fan([hip.x, hip.y], torso * 1.1, 0, most * way, bad);
+      line(ctx, [put([hip.x, hip.y]), put(edge(most * way))], bad ? OUT : OK, 2, [5, 5]);
+      const heels = outside.find(o => familyOf(o.fault.measure) === 'heel_rise');
+      label(ctx, heels ? `Heels ${amount(heels.fault.measure, heels.by)} past your range` : `Lean ${Math.round(frame.values.trunk_lean)}°, up to ${Math.round(most)}° allowed`, bad || heels ? OUT : OK);
+      return;
+    }
+    const mid = n => ['x', 'y'].map(k => (at(`LEFT_${n}`)[k] + at(`RIGHT_${n}`)[k]) / 2);
+    const [sx, sy] = mid('SHOULDER'), [hx, hy] = mid('HIP'), torso = Math.hypot(sx - hx, sy - hy), hips = Math.abs(at('LEFT_HIP').x - at('RIGHT_HIP').x);
+    for (const S of ['LEFT', 'RIGHT']) {
+      const s = S.toLowerCase(), knee = at(`${S}_KNEE`), hip = at(`${S}_HIP`), ankle = at(`${S}_ANKLE`), toes = at(`${S}_FOOT_INDEX`), out = S === 'LEFT' ? 1 : -1;
+      const inward = limit(`knee_cave_${s}`), outward = limit(`knee_outside_${s}`), drop = ankle.y - hip.y;
+      if (inward === null || outward === null || Math.abs(drop) < 0.01) continue;
+      // The same lines the measures use: hip to ankle for inward, and the outer edge of the foot for outward
+      const straight = hip.x + (ankle.x - hip.x) * (knee.y - hip.y) / drop;
+      const a = straight - out * inward * hips, b = out * Math.max(out * ankle.x, out * toes.x) + out * outward * torso, h = torso * 0.09;
+      const bad = out * (knee.x - a) < 0 || out * (knee.x - b) > 0;
+      area([[a, knee.y - h], [b, knee.y - h], [b, knee.y + h], [a, knee.y + h]], bad);
+      for (const x of [a, b]) line(ctx, [put([x, knee.y - h]), put([x, knee.y + h])], bad ? OUT : OK, 2);
+    }
+    const lean = limit('side_lean'), measured = frame.values.side_lean;
+    if (lean !== null && measured != null) {
+      // Measured from how they stand, which is rarely perfectly upright
+      const upright = Math.atan2(sx - hx, hy - sy) / RAD - measured;
+      fan([hx, hy], torso, upright - lean, upright + lean, isOut('side_lean'));
+    }
+    label(ctx, outside.length ? `Outside: ${[...new Set(outside.map(o => FAMILIES[familyOf(o.fault.measure)].label.toLowerCase()))].join(', ')}` : 'Inside your range', outside.length ? OUT : OK);
+  };
+}

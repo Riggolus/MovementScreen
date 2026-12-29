@@ -15,6 +15,7 @@ import { exerciseScene } from '../demos/scenes.js';
 import { playDemo } from '../demos/player.js';
 import { drawPose, getPoseModel, loadLandmarker } from '../pose/models.js';
 import { openCamera } from '../pose/camera.js';
+import { createReplayRecorder } from '../replay/replay_data.js';
 import { toSquare } from '../analysis/geometry.js';
 import { say, hush, primeVoice } from '../voice.js';
 import { icon } from '../icons.js';
@@ -199,8 +200,8 @@ export function createExerciseView(root, app) {
     run({
       name: exercise.name, items: [{ exercise: recordingOf(exercise), views: exercise.guide.views, record: true }],
       back: message => showIntro(exercise, undefined, message),
-      onDone: done => {
-        const draft = draftFrom(exercise, done, ownLean());
+      onDone: (done, segments) => {
+        const draft = draftFrom(exercise, done, { segments, leanAllowance: ownLean() });
         if (draft) review(exercise, draft); else showIntro(exercise, undefined, 'No reps were recorded. Try again, with your whole body in view.');
       },
     });
@@ -257,6 +258,8 @@ export function createExerciseView(root, app) {
 
     let stopped = false, raf = 0, wakeLock = null, stream = null, landmarker = null, tracker = null, tooSlow = false, retrackedAt = 0, shown = null, resting = null;
     const workout = createWorkout(items, app.getLimits(), app.getSpine(), referenceOf);
+    const recorder = plan.onDone ? createReplayRecorder() : null; // joint positions, to watch back
+    let recording = -1;
     const stop = () => {
       stopped = true;
       tracker?.release();
@@ -271,7 +274,7 @@ export function createExerciseView(root, app) {
       stop();
       stopRunning = null;
       say('All done. Well done.');
-      if (plan.onDone) plan.onDone(workout.done); else showSummary(plan, workout.done, tooSlow);
+      if (plan.onDone) plan.onDone(workout.done, recorder.finish().segments); else showSummary(plan, workout.done, tooSlow);
     };
     // Leaving halfway keeps what was done
     stopRunning = () => {
@@ -358,6 +361,11 @@ export function createExerciseView(root, app) {
           try {
             const landmarks = (tracker ? tracker.detect(video, now) : landmarker.detectForVideo(video, now)).landmarks?.[0] ?? null;
             const back = tracker && !tooSlow && workout.wantsBack ? tracker.measure(now) : null;
+            if (recorder && landmarks && !resting) {
+              const set = workout.done.length;
+              if (set !== recording) { recording = set; recorder.startSegment({ aspect: w / h, mirrored: facing === 'user', set }); }
+              recorder.add(now, landmarks);
+            }
             const look = step(landmarks && toSquare(landmarks, w / h), now, w / h, back);
             if (stopped) return;
             if (tracker && !tooSlow && tracker.tooSlow()) dropOutline();

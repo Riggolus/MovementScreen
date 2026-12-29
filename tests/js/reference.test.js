@@ -5,7 +5,9 @@ import { createCoach } from '../../static/exercises/coach.js';
 import { createWorkout } from '../../static/exercises/workout.js';
 import { problemsIn } from '../../static/exercises/schema.js';
 import { DEFAULT_THRESHOLDS as limits } from '../../static/analysis/thresholds.js';
-import { draftFrom, getReference, isReady, outlineOf, readReference, recordingOf, referenceFor, saveReference, deleteReference } from '../../static/reference/reference.js';
+import { draftFrom, getReference, isReady, openReplay, outlineOf, readReference, recordingOf, referenceFor, saveReference, deleteReference } from '../../static/reference/reference.js';
+import { measureSegment, outsideAt } from '../../static/reference/range_overlay.js';
+import { createReplayRecorder } from '../../static/replay/replay_data.js';
 import { comparisonHtml } from '../../static/reference/reference_view.js';
 import { squatFront, squatSide } from '../helpers/people.js';
 
@@ -27,7 +29,7 @@ function doReps(view, reps, { ms = 2600, fps = 30, ...how } = {}) {
 }
 function recordAll({ front = Array(5).fill({}), side = Array(5).fill({}) } = {}) {
   const exercise = recordingOf(squat);
-  return draftFrom(squat, [['anterior', front], ['lateral', side]].map(([view, reps]) => ({ step: { view }, result: doReps(view, reps, { exercise, record: true }) })), 0, new Date('2026-12-29'));
+  return draftFrom(squat, [['anterior', front], ['lateral', side]].map(([view, reps]) => ({ step: { view }, result: doReps(view, reps, { exercise, record: true }) })), { now: new Date('2026-12-29') });
 }
 const coachReps = recordAll();
 const side = referenceFor(coachReps, 'lateral'), front = referenceFor(coachReps, 'anterior');
@@ -127,4 +129,27 @@ test('saved recordings are kept apart, and damaged ones are ignored', () => {
   saveReference(coachReps); deleteReference('squat');
   assert.equal(getReference('squat'), null);
   delete globalThis.localStorage;
+});
+
+test('reps can be watched back, and the range drawn agrees with how reps are judged', () => {
+  const recorder = createReplayRecorder(), exercise = recordingOf(squat), coach = createCoach(exercise, { view: 'lateral', limits, record: true }), aspect = 0.75;
+  recorder.startSegment({ aspect, mirrored: true, set: 0 });
+  // A long wait first, then five reps, the last leaning too far
+  for (let t = 5000; t < 40000; t += 33) {
+    const at = t - 20000, moving = at >= 0 && at < 13000, pose = squatSide(moving ? (1 - Math.cos(at / 2600 * 2 * Math.PI)) / 2 : 0, at > 10400 ? { lean: 62 } : {});
+    recorder.add(t, pose.map(l => ({ ...l, x: l.x / aspect })));
+    if (coach.update(pose, t).phase === 'done') break;
+  }
+  const draft = draftFrom(squat, [{ step: { view: 'lateral' }, result: coach.finish() }], { segments: recorder.finish().segments }), view = draft.views.lateral;
+  assert.deepEqual(readReference(JSON.parse(JSON.stringify(draft))), draft);
+  const segment = openReplay(view), faults = squat.tracking.faults.filter(f => f.during === 'bottom');
+  assert.ok(segment.t[0] > 19000 && segment.mirrored && JSON.stringify(view.replay).length < 60000, 'the wait is left out');
+  const frames = measureSegment(segment, 'lateral', view, faults), range = referenceFor(draft, 'lateral');
+  const out = view.reps.map(r => frames.filter(f => f.t >= r.start && f.t <= r.end && outsideAt(range, f, faults).length).length);
+  assert.deepEqual(out.slice(0, 4), [0, 0, 0, 0]);
+  assert.ok(out[4] > 5, out.join());
+  const low = frames.reduce((a, b) => (Math.abs(b.t - view.reps[0].bottom) < Math.abs(a.t - view.reps[0].bottom) ? b : a));
+  assert.ok(Math.abs(low.depth - view.reps[0].depth) < 2 && Math.abs(range.limit('trunk_lean', low.depth, low.way) - 52) < 3);
+  assert.equal(openReplay({ ...view, replay: { ...view.replay, vis: '' } }), null);
+  assert.equal(openReplay({ ...view, replay: undefined }), null, 'recordings from before replays');
 });

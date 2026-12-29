@@ -7,10 +7,13 @@
  * shallower or of another height is compared at the same point of the movement.
  *
  * Record: { version, exercise, recorded_at, active, lean_allowance, margins: { family: number },
- *           views: { anterior | lateral: { measure, from, step, reps: [Rep] } } }
- * Rep:    { depth, seconds, use, faults: [id], down: { measure: [value | null] }, up: { ... } }
+ *           views: { anterior | lateral: { measure, from, step, reps: [Rep], side?, replay? } } }
+ *         replay holds joint positions as text, about 50 KB a view. Never video
+ * Rep:    { depth, seconds, start, bottom, end, use, faults: [id], down: { measure: [value | null] }, up: { ... } }
  *         a value for each level: from, from + step, ...
  */
+
+import { toBase64, fromBase64 } from '../data/binary.js';
 
 const VERSION = 1;
 export const MIN_REPS = 3;             // usable reps needed before a view is compared
@@ -67,7 +70,8 @@ export function summariseRep(path, rule, faults = []) {
       return sum > 0 ? round(total / sum) : null;
     })];
   }));
-  return { depth: round(depth), seconds: Math.round((path.at(-1).t - path[0].t) / 100) / 10, use: true, faults, down: along('down'), up: along('up') };
+  const at = f => Math.round(f.t);
+  return { depth: round(depth), start: at(path[0]), bottom: at(path.find(f => f.depth === depth)), end: at(path.at(-1)), seconds: Math.round((path.at(-1).t - path[0].t) / 100) / 10, use: true, faults, down: along('down'), up: along('up') };
 }
 
 /** The same exercise, set up to record it: a few reps from each view, without corrections. */
@@ -77,18 +81,37 @@ export function recordingOf(exercise, reps = 5) {
 }
 export const canRecord = exercise => exercise.id === 'squat' && !!exercise.tracking?.reps; // a trial, for now
 
-/** @param {{step, result}[]} done - from createWorkout(), with recordings switched on. Null when no rep was recorded */
-export function draftFrom(exercise, done, leanAllowance = 0, now = new Date()) {
+const REPLAY = { t: Uint32Array, xy: Int16Array, vis: Uint8Array }, JOINTS = 33, AROUND_MS = 600;
+/** Only the reps, without the walk into place before them. */
+function packReplay({ aspect, mirrored, t, xy, vis }, reps) {
+  const from = t.findIndex(x => x >= reps[0].start - AROUND_MS), to = t.findLastIndex(x => x <= reps.at(-1).end + AROUND_MS) + 1;
+  if (from < 0 || to - from < 2) return null;
+  return { aspect, mirrored, t: toBase64(t.slice(from, to)), xy: toBase64(xy.slice(from * JOINTS * 2, to * JOINTS * 2)), vis: toBase64(vis.slice(from * JOINTS, to * JOINTS)) };
+}
+/** For mountReplay(), or null when there is none or it's damaged. The recording still works without it. */
+export function openReplay(view) {
+  try {
+    const { aspect, mirrored, ...text } = view.replay, out = Object.fromEntries(Object.entries(REPLAY).map(([k, Type]) => [k, fromBase64(text[k], Type)])), n = out.t.length;
+    return aspect > 0 && n > 1 && out.xy.length === n * JOINTS * 2 && out.vis.length === n * JOINTS && view.reps.every(r => [r.start, r.bottom, r.end].every(isNumber)) ? { aspect, mirrored: !!mirrored, ...out } : null;
+  } catch { return null; }
+}
+
+/**
+ * @param {{step, result}[]} done - from createWorkout(), with recordings switched on
+ * @param {{segments?: Object[], leanAllowance?: number}} [more] - segments from createReplayRecorder(), each with the number of its set
+ * @returns {Object|null} null when no rep was recorded
+ */
+export function draftFrom(exercise, done, { segments = [], leanAllowance = 0, now = new Date() } = {}) {
   const views = {};
-  for (const { step, result } of done) {
+  for (const [i, { step, result }] of done.entries()) {
     const reps = (result.reps ?? []).map(r => r.path).filter(Boolean), { measure, tried_at } = exercise.tracking.reps[step.view];
-    if (reps.length) views[step.view] = { measure, from: tried_at, step: STEP[measure], reps };
+    if (!reps.length) continue;
+    const segment = segments.find(s => s.set === i), replay = segment && packReplay(segment, reps);
+    views[step.view] = { measure, from: tried_at, step: STEP[measure], reps, side: result.side ?? null, ...(replay && { replay }) };
   }
   if (!Object.keys(views).length) return null;
-  const record = { version: VERSION, exercise: exercise.id, recorded_at: now.toISOString(), active: false, lean_allowance: leanAllowance, margins: {}, views };
-  // Someone's normal variation shouldn't be an error, so never start tighter than twice the coach's own
-  for (const [k, f] of Object.entries(FAMILIES)) record.margins[k] = round(Math.max(f.margin, f.even ? 0 : 2 * (variationIn(record, k) ?? 0)));
-  return record;
+  const margins = Object.fromEntries(Object.entries(FAMILIES).map(([k, f]) => [k, f.margin]));
+  return { version: VERSION, exercise: exercise.id, recorded_at: now.toISOString(), active: false, lean_allowance: leanAllowance, margins, views };
 }
 
 // ── Reading ───────────────────────────────────────────────
@@ -146,12 +169,18 @@ export function referenceFor(record, viewName, leanAllowance = 0) {
   };
   // Longer thighs or a shorter back need more lean to stay balanced
   const extra = { trunk_lean: Math.max(0, leanAllowance - (record.lean_allowance ?? 0)) };
+  const normal = (measure, depth, way) => valueAt(view, path(way, measure), depth);
   return {
+    /** The furthest a value may go at this depth, or null. */
+    limit(measure, depth, way) {
+      const v = normal(measure, depth, way), family = familyOf(measure);
+      return v === null ? null : v + record.margins[family] + (extra[family] ?? 0);
+    },
     covers: fault => fault.during === 'bottom' && familyOf(fault.measure) !== null,
     /** How far past the allowed difference, or null when it can't be compared. Over 0 is a fault. */
     excess(fault, values, depth, way) {
-      const v = values[fault.measure], normal = v == null ? null : valueAt(view, path(way, fault.measure), depth), family = familyOf(fault.measure);
-      return normal === null ? null : ('over' in fault ? v - normal : normal - v) - record.margins[family] - (extra[family] ?? 0);
+      const v = values[fault.measure], usual = v == null ? null : normal(fault.measure, depth, way), family = familyOf(fault.measure);
+      return usual === null ? null : ('over' in fault ? v - usual : usual - v) - record.margins[family] - (extra[family] ?? 0);
     },
   };
 }

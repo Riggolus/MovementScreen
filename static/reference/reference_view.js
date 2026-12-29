@@ -3,7 +3,9 @@
  * Coach mode: the card on an exercise's page, checking a new recording, and how
  * a set compared with it.
  */
-import { FAMILIES, MIN_REPS, PARTS, amount, deleteReference, familyOf, getReference, isReady, outlineOf, saveReference, variationIn } from './reference.js';
+import { mountReplay } from '../replay/replay_view.js';
+import { measureSegment, rangeOverlay } from './range_overlay.js';
+import { FAMILIES, MIN_REPS, PARTS, amount, deleteReference, familyOf, getReference, isReady, openReplay, outlineOf, referenceFor, saveReference, variationIn } from './reference.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -20,7 +22,7 @@ export function mountReferenceCard(el, exercise, actions) {
       <h3>Your technique</h3>
       ${saved ? `<p>Recorded ${shortDate(saved.recorded_at)}. ${counts}.</p>
         <label class="data-check"><input type="checkbox" data-ref="active" ${saved.active ? 'checked' : ''}><span>Compare reps with it on this phone</span></label>`
-    : '<p>Record five good reps from the front and five from the side. Later reps are then compared with yours. Only measurements are kept, never video, and they stay on this phone.</p>'}
+    : '<p>Record five good reps from the front and five from the side. Later reps are then compared with yours. You can then watch them back as a moving skeleton. Only joint positions are kept, never video, and they stay on this phone.</p>'}
       <div class="data-actions">
         <button type="button" class="btn-ghost" data-ref="record">${saved ? 'Record again' : 'Record my technique'}</button>
         ${saved ? '<button type="button" class="btn-ghost" data-ref="review">Review</button><button type="button" class="btn-ghost" data-ref="delete">Delete</button>' : ''}
@@ -60,7 +62,9 @@ export function showReview(root, exercise, given, { done, record }) {
   root.innerHTML = `
     <div class="guided">
       <h1>Check your recording</h1>
-      <p class="guided-lead">${escape(exercise.name)}, ${shortDate(draft.recorded_at)}. Untick any rep that wasn't your best technique. Each view needs at least ${MIN_REPS}.</p>
+      <p class="guided-lead">${escape(exercise.name)}, ${shortDate(draft.recorded_at)}. Watch each rep, then untick any that wasn't your best technique. Each view needs at least ${MIN_REPS}.</p>
+      <div data-replay></div>
+      <p class="guided-note" data-replay-note hidden>Green is the range you allow at that moment, and it turns red when the movement leaves it. It changes with the numbers further down. Heels and sideways shift are checked too, but only shown in words.</p>
       ${Object.keys(VIEW).map(v => `<h2 class="section-title">${VIEW[v]}</h2>${draft.views[v] ? `<ul class="exercise-sets">${draft.views[v].reps.map(repRow(v, draft.views[v])).join('')}</ul>
         <p class="guided-note" role="status" data-short="${v}"></p>` : '<p class="guided-note">Nothing was recorded, so this view won\'t be compared.</p>'}`).join('')}
       <h2 class="section-title">How much difference to allow</h2>
@@ -79,7 +83,22 @@ export function showReview(root, exercise, given, { done, record }) {
       <p class="data-status" role="alert"></p>
     </div>`;
   const $ = s => root.querySelector(s);
+  let ranges = {}; // what each view allows, with the reps and numbers chosen so far
+  const played = views.map(v => ({ v, ...draft.views[v], segment: openReplay(draft.views[v]) })).filter(p => p.segment);
+  const replay = () => {
+    if (!played.length) return;
+    const overlays = played.map(p => rangeOverlay({
+      frames: measureSegment(p.segment, p.v, p, faults.filter(f => f.during === 'bottom')), view: p.v, side: p.side, aspect: p.segment.aspect, faults, reference: () => ranges[p.v],
+    }));
+    const data = { findings: [], worst_severity: 'measured', views: played.map((p, i) => ({ label: VIEW[p.v], angle: p.v, near_side: p.side, index: i, reps: p.reps.map(r => ({ start: r.start, end: r.end, bottom: r.bottom, findings: [], of: r })) })) };
+    mountReplay($('[data-replay]'), data, { segments: played.map(p => p.segment) }, {
+      overlay: (ctx, now) => overlays[now.view.index](ctx, now),
+      repText: ({ of }) => `${of.seconds} seconds${of.use ? '' : ', not used'}`,
+    });
+    $('[data-replay-note]').hidden = false;
+  };
   function update() {
+    ranges = Object.fromEntries(views.map(v => [v, referenceFor(draft, v, draft.lean_allowance)]));
     for (const v of views) $(`[data-short=${v}]`).textContent = isReady(draft, v) ? '' : `Fewer than ${MIN_REPS} reps, so this view won't be compared.`;
     root.querySelectorAll('[data-path]').forEach(p => {
       const [v, k] = p.dataset.path.split(' '), family = FAMILIES[k], measure = (family.pair ?? family.measures)[0];
@@ -105,6 +124,7 @@ export function showReview(root, exercise, given, { done, record }) {
   $('[data-go=again]').addEventListener('click', record);
   $('[data-go=cancel]').addEventListener('click', done);
   update();
+  replay();
   window.scrollTo(0, 0);
 }
 

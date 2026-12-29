@@ -11,7 +11,7 @@ const mid = ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
 export const isBackFinding = name => /^(Back Rounding|Limited Back)/.test(name);
 
-function line(ctx, points, color, width, dash = []) {
+export function line(ctx, points, color, width, dash = []) {
   ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round';
   ctx.setLineDash(dash);
   ctx.beginPath();
@@ -20,7 +20,7 @@ function line(ctx, points, color, width, dash = []) {
   ctx.setLineDash([]);
 }
 
-function label(ctx, text, color) {
+export function label(ctx, text, color) {
   ctx.font = '600 14px Inter, sans-serif'; ctx.textAlign = 'left';
   ctx.fillStyle = '#1c1a17cc';
   ctx.fillRect(8, 8, ctx.measureText(text).width + 16, 26);

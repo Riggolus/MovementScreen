@@ -45,9 +45,10 @@ function boundsOf(segment) {
  * @param {HTMLElement} root
  * @param {Object} data   - the assessment
  * @param {Object|null} replay - from getReplay()
+ * @param {{overlay?: Function, repText?: Function}} [extra] - overlay(ctx, {view, pose, time, place}) draws on top
  * @returns {{watch: (findingName: string) => void}|null} null when there is nothing to play
  */
-export function mountReplay(root, data, replay) {
+export function mountReplay(root, data, replay, { overlay = null, repText = null } = {}) {
   const views = (data.views ?? []).map((view, i) => ({ ...view, segment: replay?.segments[i] }))
     .filter(v => v.segment?.t.length > 1);
   if (views.length === 0) return null;
@@ -125,6 +126,7 @@ export function mountReplay(root, data, replay) {
         ctx.beginPath(); ctx.arc(...at(j), Math.max(11, torso * 0.17), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
     }
+    overlay?.(ctx, { view, pose, time, place });
     if (!side) {
       ctx.fillStyle = '#b8b2a8'; ctx.font = '600 13px Inter, sans-serif'; ctx.textAlign = 'center';
       for (const s of ['LEFT', 'RIGHT']) {
@@ -164,7 +166,7 @@ export function mountReplay(root, data, replay) {
     root.querySelectorAll('[data-rep]').forEach(b => b.setAttribute('aria-pressed', b.dataset.rep === String(rep ? view.reps.indexOf(rep) : 'all')));
     root.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', views[b.dataset.view] === view));
     caption.textContent = finding ? `${finding.name}${rep ? `, rep ${view.reps.indexOf(rep) + 1}` : ''}`
-      : rep ? `Rep ${view.reps.indexOf(rep) + 1}: ${RATING_LABEL[ratingOf(rep)].toLowerCase()}` : 'Whole recording';
+      : rep ? `Rep ${view.reps.indexOf(rep) + 1}: ${repText ? repText(rep) : RATING_LABEL[ratingOf(rep)].toLowerCase()}` : 'Whole recording';
   }
   function show(nextRep, nextFinding = null) {
     const times = view.segment.t;
@@ -185,7 +187,7 @@ export function mountReplay(root, data, replay) {
       <button type="button" class="replay-rep" data-rep="all">All</button>
       ${reps.map((r, i) => {
         const rating = ratingOf(r);
-        return `<button type="button" class="replay-rep" data-rep="${i}" aria-label="Rep ${i + 1}, ${RATING_LABEL[rating]}"><span class="replay-dot" style="background:${RATING_COLOR[rating]}"></span>Rep ${i + 1}</button>`;
+        return `<button type="button" class="replay-rep" data-rep="${i}" aria-label="Rep ${i + 1}, ${repText ? repText(r) : RATING_LABEL[rating]}"><span class="replay-dot" style="background:${RATING_COLOR[rating]}"></span>Rep ${i + 1}</button>`;
       }).join('')}`;
     root.querySelectorAll('[data-rep]').forEach(b => b.addEventListener('click', () => {
       playing = true;
