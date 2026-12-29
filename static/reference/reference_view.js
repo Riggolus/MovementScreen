@@ -7,13 +7,19 @@ import { mountReplay } from '../replay/replay_view.js';
 import { measureSegment, rangeOverlay } from './range_overlay.js';
 import { getVersion, listVersions, publish, saveDraft, withdraw } from './admin.js';
 import { loadPublished } from './published.js';
-import { FAMILIES, MIN_REPS, PARTS, amount, deleteReference, familyOf, getReference, isReady, openReplay, outlineOf, readReference, referenceFor, saveReference, variationIn } from './reference.js';
+import { FAMILIES, MIN_REPS, amount, deleteReference, familyOf, getReference, isCompared, isReady, openReplay, outlineOf, partsOf, readReference, referenceFor, saveReference, usualDepth, variationIn } from './reference.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const VIEW = { anterior: 'From the front', lateral: 'From the side' };
 const shortDate = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const depthText = (measure, depth) => (measure === 'knee_bend' ? `Knees bent ${Math.round(depth)}°` : `Hips down ${Math.round(depth * 100)}% of standing height`);
+const DEPTH = { knee_bend: d => `Knees bent ${Math.round(d)}°`, hip_drop: d => `Hips down ${Math.round(d * 100)}% of standing height`, arm_pull: d => `Elbow up ${Math.round(d * 100)}%` };
+const depthText = (measure, depth) => DEPTH[measure](depth);
+const viewsOf = exercise => Object.entries(VIEW).filter(([v]) => exercise.guide.views.includes(v));
+const NOTES = {
+  squat: 'Heels and sideways shift are checked too, but only shown in words.',
+  'single-arm-row': "The dashed line from the shoulder is how high the elbow has to come. 100% is the upper arm level with your back. Rounding of the back isn't part of this. The app still checks it by its own limit.",
+};
 
 const STATUS = { draft: 'draft', published: 'published to everyone', retired: 'no longer used' };
 /** The first tap only asks. */
@@ -29,18 +35,18 @@ function sure(button, question, job) {
   });
 }
 
-/** @param {{record: () => void, review: (saved: Object) => void}} actions */
+/** @param {{record: (side: string|null) => void, review: (saved: Object) => void}} actions */
 export function mountReferenceCard(el, exercise, actions) {
   const saved = getReference(exercise.id);
-  const counts = saved && Object.entries(VIEW).map(([v, name]) => `${plural(saved.views[v]?.reps.filter(r => r.use).length ?? 0, 'rep')} ${name.toLowerCase()}${isReady(saved, v) ? '' : ' (not compared)'}`).join(', ');
+  const counts = saved && viewsOf(exercise).map(([v, name]) => `${plural(saved.views[v]?.reps.filter(r => r.use).length ?? 0, 'rep')} ${name.toLowerCase()}${isReady(saved, v) ? '' : ' (not compared)'}`).join(', ');
   el.innerHTML = `
     <div class="link-card">
       <h3>Your technique (admin)</h3>
       ${saved ? `<p>On this phone: recorded ${shortDate(saved.recorded_at)}. ${counts}.</p>
         <label class="data-check"><input type="checkbox" data-ref="active" ${saved.active ? 'checked' : ''}><span>Try it on this phone, instead of the published one</span></label>`
-    : '<p>Record five good reps from the front and five from the side, then watch them back as a moving skeleton. Only joint positions are kept, never video. Nobody else is compared with them until you publish.</p>'}
+    : `<p>Record five good reps ${viewsOf(exercise).map(([, name]) => name.toLowerCase()).join(' and five ')}, then watch them back as a moving skeleton. Only joint positions are kept, never video. Nobody else is compared with them until you publish.${exercise.dose.each_side ? ' One side is enough. It\'s used for both.' : ''}</p>`}
       <div class="data-actions">
-        <button type="button" class="btn-ghost" data-ref="record">${saved ? 'Record again' : 'Record my technique'}</button>
+        ${(exercise.dose.each_side ? ['left', 'right'] : ['']).map(side => `<button type="button" class="btn-ghost" data-ref="record" data-side="${side}">${side ? `Record ${saved ? 'again, ' : 'my '}${side} side` : saved ? 'Record again' : 'Record my technique'}</button>`).join('')}
         ${saved ? '<button type="button" class="btn-ghost" data-ref="review">Review and publish</button><button type="button" class="btn-ghost" data-ref="delete">Delete from this phone</button>' : ''}
       </div>
       <div data-versions><p class="data-note">Looking up saved versions…</p></div>
@@ -49,7 +55,7 @@ export function mountReferenceCard(el, exercise, actions) {
   const $ = s => el.querySelector(s), again = () => mountReferenceCard(el, exercise, actions);
   const attempt = async job => { try { await job(); } catch (err) { $('.data-status').textContent = err?.message ?? "That didn't work."; } };
   $('[data-ref=active]')?.addEventListener('change', e => attempt(() => { saved.active = e.target.checked; saveReference(saved); }));
-  $('[data-ref=record]').addEventListener('click', actions.record);
+  el.querySelectorAll('[data-ref=record]').forEach(b => b.addEventListener('click', () => actions.record(b.dataset.side || null)));
   $('[data-ref=review]')?.addEventListener('click', () => actions.review(saved));
   if (saved) sure($('[data-ref=delete]'), 'Tap again to delete', () => attempt(() => { deleteReference(exercise.id); again(); }));
 
@@ -80,8 +86,8 @@ export function showReview(root, exercise, given, { done, record }) {
   const draft = structuredClone(given), faults = exercise.tracking.faults;
   const nameOf = id => faults.find(f => f.id === id)?.name ?? id;
   const views = Object.keys(VIEW).filter(v => draft.views[v]);
-  const watched = v => [...new Set(faults.filter(f => f.during === 'bottom').map(f => familyOf(f.measure)).filter(Boolean))]
-    .filter(k => draft.views[v].reps.some(r => FAMILIES[k].measures.some(m => r.down[m]?.some(x => x !== null))));
+  const watched = v => [...new Set(faults.filter(isCompared).map(f => familyOf(f.measure)))]
+    .filter(k => FAMILIES[k].reach || draft.views[v].reps.some(r => FAMILIES[k].measures.some(m => r.down[m]?.some(x => x !== null))));
   const repRow = (view, v) => (r, i) => {
     const lean = view === 'lateral' ? r.down.trunk_lean?.findLast(x => x !== null) : null;
     return `<li><label><input type="checkbox" data-rep="${view} ${i}" ${r.use ? 'checked' : ''}><span>Rep ${i + 1}</span></label>
@@ -92,11 +98,11 @@ export function showReview(root, exercise, given, { done, record }) {
       <h1>Check your recording</h1>
       <p class="guided-lead">${escape(exercise.name)}, ${shortDate(draft.recorded_at)}. Watch each rep, then untick any that wasn't your best technique. Each view needs at least ${MIN_REPS}.</p>
       <div data-replay></div>
-      <p class="guided-note" data-replay-note hidden>Green is the range you allow at that moment, and it turns red when the movement leaves it. It changes with the numbers further down. Heels and sideways shift are checked too, but only shown in words.</p>
-      ${Object.keys(VIEW).map(v => `<h2 class="section-title">${VIEW[v]}</h2>${draft.views[v] ? `<ul class="exercise-sets">${draft.views[v].reps.map(repRow(v, draft.views[v])).join('')}</ul>
+      <p class="guided-note" data-replay-note hidden>Green is the range you allow at that moment, and it turns red when the movement leaves it. It changes with the numbers further down. ${NOTES[exercise.id] ?? ''}</p>
+      ${viewsOf(exercise).map(([v, name]) => `<h2 class="section-title">${name}</h2>${draft.views[v] ? `<ul class="exercise-sets">${draft.views[v].reps.map(repRow(v, draft.views[v])).join('')}</ul>
         <p class="guided-note" role="status" data-short="${v}"></p>` : '<p class="guided-note">Nothing was recorded, so this view won\'t be compared.</p>'}`).join('')}
       <h2 class="section-title">How much difference to allow</h2>
-      <p class="guided-note">Past this, a rep is flagged, anywhere on the way down or up. Left and right are treated the same, so your own small lean or shift isn't copied. The app's own limits still apply as well.</p>
+      <p class="guided-note">Past this, a rep is flagged, at any point of the movement. Left and right are treated the same, so your own small lean or shift isn't copied. The app's own limits still apply as well.</p>
       ${views.flatMap(v => watched(v).map(k => `
         <div class="link-card reference-margin">
           <label for="ref-${k}"><strong>${FAMILIES[k].label}</strong></label>
@@ -117,7 +123,7 @@ export function showReview(root, exercise, given, { done, record }) {
   const replay = () => {
     if (!played.length) return;
     const overlays = played.map(p => rangeOverlay({
-      frames: measureSegment(p.segment, p.v, p, faults.filter(f => f.during === 'bottom')), view: p.v, side: p.side, aspect: p.segment.aspect, faults, reference: () => ranges[p.v],
+      frames: measureSegment(p.segment, p.v, p, faults), view: p.v, side: p.side, aspect: p.segment.aspect, faults, reference: () => ranges[p.v],
     }));
     const data = { findings: [], worst_severity: 'measured', views: played.map((p, i) => ({ label: VIEW[p.v], angle: p.v, near_side: p.side, index: i, reps: p.reps.map(r => ({ start: r.start, end: r.end, bottom: r.bottom, findings: [], of: r })) })) };
     mountReplay($('[data-replay]'), data, { segments: played.map(p => p.segment) }, {
@@ -131,8 +137,8 @@ export function showReview(root, exercise, given, { done, record }) {
     for (const v of views) $(`[data-short=${v}]`).textContent = isReady(draft, v) ? '' : `Fewer than ${MIN_REPS} reps, so this view won't be compared.`;
     root.querySelectorAll('[data-path]').forEach(p => {
       const [v, k] = p.dataset.path.split(' '), family = FAMILIES[k], measure = (family.pair ?? family.measures)[0];
-      const path = isReady(draft, v) && !family.even && !family.neutral ? outlineOf(draft, v, measure) : null, spread = variationIn(draft, k);
-      p.textContent = [family.even ? 'Measured from level.' : family.neutral ? 'Measured from knees in line with the feet, or from yours if they go further.' : path && `You: ${path.map((x, i) => `${Math.round(x * family.scale)} ${['halfway down', 'at the bottom', 'halfway up'][i]}`).join(', ')}.`,
+      const ready = isReady(draft, v), path = ready && !family.even && !family.neutral && !family.reach ? outlineOf(draft, v, measure) : null, parts = partsOf(draft.views[v].measure), spread = variationIn(draft, k);
+      p.textContent = [family.reach ? ready && `You: ${Math.round(usualDepth(draft, v) * family.scale)}, where 100 is level with your back.` : family.even ? 'Measured from level.' : k === 'trunk_rise' ? 'Measured from where your body is while your arm hangs, or from yours if it lifts.' : family.neutral ? 'Measured from knees in line with the feet, or from yours if they go further.' : path && `You: ${path.map((x, i) => `${Math.round(x * family.scale)} ${[parts.halfDown, parts.bottom, parts.halfUp][i]}`).join(', ')}.`,
         spread !== null && `Your reps differed by up to ${Math.round(spread * family.scale)}.`].filter(Boolean).join(' ');
     });
     $('[data-go=save]').disabled = $('[data-go=publish]').disabled = !views.some(v => isReady(draft, v)) || [...root.querySelectorAll('[data-margin]')].some(i => !i.checkValidity() || !i.value);
@@ -173,10 +179,10 @@ export function comparisonHtml(sets) {
   const compared = sets.filter(s => s.result.compared && s.report.worked);
   if (!compared.length) return '';
   const lines = compared.flatMap(({ step, result, report }) => result.reps.flatMap((r, i) => {
-    const { faults } = step.exercise.tracking;
+    const { faults, reps } = step.exercise.tracking, parts = partsOf(reps[step.view].measure);
     const past = r.past.map(p => ({ ...p, fault: faults.find(f => f.id === p.id) }));
     return [
-      ...past.map(p => `${report.set}, rep ${i + 1}: ${p.fault.name.toLowerCase()} ${PARTS[p.part]}, ${amount(p.fault.measure, p.by)} past what you allow${r.limits.includes(p.id) ? '' : ' (only your recording caught this)'}`),
+      ...past.map(p => `${report.set}, rep ${i + 1}: ${p.fault.name.toLowerCase()}${p.part ? ` ${parts[p.part]}` : ''}, ${amount(p.fault.measure, p.by)} past what you allow${r.limits.includes(p.id) ? '' : ' (only your recording caught this)'}`),
       ...r.limits.filter(id => r.faults.includes(id) && !past.some(p => p.id === id)).map(id => `${report.set}, rep ${i + 1}: ${faults.find(f => f.id === id).name.toLowerCase()}, flagged only by the app's own limits`),
     ];
   }));

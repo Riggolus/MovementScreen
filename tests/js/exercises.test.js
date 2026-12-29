@@ -8,7 +8,7 @@ import { LM } from '../../static/analysis/joint_angles.js';
 import { createWorkout, stepsOf, reportOf, minutesOf, STARTER } from '../../static/exercises/workout.js';
 import { recordOf, readWorkout, totalsOf, comparison, workoutsHtml } from '../../static/exercises/history.js';
 import { backLine } from '../../static/exercises/back_log.js';
-import { rad, place, squatFront, squatSide } from '../helpers/people.js';
+import { rad, place, rowPose, squatFront, squatSide } from '../helpers/people.js';
 import { poseScene, exerciseScene } from '../../static/demos/scenes.js';
 
 const DIR = new URL('../../static/exercises/library/', import.meta.url);
@@ -391,14 +391,6 @@ function pushUpPose(k, { depth = 1, sag = 0 } = {}) {
   const sh = [48, mix(55, 15, k * depth)], hand = [50, 2], up = mix(0.05, 1.05, k * depth), elbow = [sh[0] - 29 * Math.sin(Math.acos(1 - Math.min(1, up))), sh[1] - 29 * (1 - up)];
   const on = f => [-81 + (sh[0] + 81) * f, 11 + (sh[1] - 11) * f], hip = on(0.63);
   return place([['SHOULDER', ...both(sh)], ['ELBOW', ...both(elbow)], ['WRIST', ...both(hand)], ['HIP', ...both([hip[0], hip[1] - sag * k])], ['KNEE', ...both(on(0.31))], ['ANKLE', ...both(on(0))], ['HEEL', ...both([-86, 6])], ['FOOT_INDEX', ...both([-77, 0])], ['EAR', ...both([sh[0] + 18, sh[1] + 5])]], 'left');
-}
-/** Bent over with the `side` arm nearest the phone. rise: how far the chest comes up with the weight. */
-function rowPose(side) {
-  return (k, { pull = 1, rise = 0 } = {}) => {
-    const a = rad(65 - rise * k), hip = [-15, 80], sh = [hip[0] + 50 * Math.sin(a), hip[1] + 50 * Math.cos(a)], up = k * pull, ang = up * 1.6, e = [sh[0] - 29 * Math.sin(ang), sh[1] - 29 * Math.cos(ang)];
-    const far = [[sh[0] - 8, sh[1] - 27], [10, 52]], sides = (n, f) => (side === 'left' ? [n, f] : [f, n]);
-    return place([['SHOULDER', ...both(sh)], ['ELBOW', ...sides(e, far[0])], ['WRIST', ...sides([e[0], e[1] - 25], far[1])], ['HIP', ...both(hip)], ['KNEE', ...sides([-10, 42], [8, 46])], ['ANKLE', ...sides([-34, 8], [8, 5])], ['HEEL', ...sides([-38, 4], [4, 0])], ['FOOT_INDEX', ...sides([-24, 0], [22, 0])], ['EAR', ...both([sh[0] + 16, sh[1] + 9])]], side);
-  };
 }
 /** Split stance. From the front the back foot is hidden. */
 function splitFront(side, k, { cave = 0 } = {}) {

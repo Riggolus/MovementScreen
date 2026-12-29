@@ -204,7 +204,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
     const overLimit = track.watched.filter(f => {
       const seen = values(f, f.during === 'peak' ? frames : bottom);
       return seen.length > 0 && f.isBad(f.during === 'peak' ? Math.max(...seen) : median(seen));
-    }), past = pastReference(path, compared);
+    }), past = reference ? pastReference(path, compared, reference) : [];
     const found = withoutRepeats(track.watched.filter(f => overLimit.includes(f) || past.some(p => p.id === f.id)));
     return { depth, bottom, found, limits: overLimit.map(f => f.id), past: past.filter(p => found.some(f => f.id === p.id)) };
   }

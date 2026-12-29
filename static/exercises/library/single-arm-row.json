@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "single-arm-row",
-  "version": 3,
+  "version": 4,
   "name": "Single-arm bent-over row",
   "summary": "Upper back strength, one arm at a time, with a dumbbell or kettlebell",
   "coaching": "coached",
@@ -79,7 +79,7 @@
         "over": 20,
         "during": "bottom"
       },
-      { "id": "upright", "name": "Stood too upright", "cue": "Lean further forward.", "measure": "trunk_lean", "under": 30, "during": "bottom" },
+      { "id": "upright", "name": "Stood too upright", "cue": "Lean further forward.", "measure": "trunk_lean", "under": 30, "during": "bottom", "unless": "swinging" },
       { "id": "short-pull", "name": "Short pull", "cue": "Pull your elbow a little higher.", "measure": "arm_pull", "under": 0.85, "during": "peak" }
     ]
   }

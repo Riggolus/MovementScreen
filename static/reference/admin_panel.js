@@ -10,7 +10,7 @@ export function mountAdminPanel(root, download) {
     root.innerHTML = isAdmin() ? `
       <div class="settings-section">
         <p class="settings-section-title">Admin</p>
-        <p class="settings-section-desc">You're signed in on this phone. Open the bodyweight squat to record your technique and publish it to everyone.</p>
+        <p class="settings-section-desc">You're signed in on this phone. Open the single-arm bent-over row or the bodyweight squat to record your technique. Nobody else is affected until you publish it.</p>
         <div class="data-actions">
           <button type="button" class="btn-ghost" id="a-export">${icon('download', 18)} Download all baselines</button>
           <button type="button" class="btn-ghost" id="a-out">Sign out</button>

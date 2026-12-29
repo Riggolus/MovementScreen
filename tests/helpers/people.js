@@ -23,3 +23,13 @@ export function squatSide(k, { knee = 85, lean = 40, heel = 0 } = {}) {
   return place([['ANKLE', ...same([0, 4])], ['HEEL', ...same([-4, heel * k])], ['FOOT_INDEX', ...same([14, 0])], ['KNEE', ...same(kn)], ['HIP', ...same(hip)], ['SHOULDER', ...same(sh)],
     ['ELBOW', ...same([sh[0] + 20, sh[1] - 15])], ['WRIST', ...same([sh[0] + 40, sh[1] - 10])], ['EAR', ...same([sh[0] + 5, sh[1] + 18])]], 'left');
 }
+
+const both = p => [p, [p[0] + 1, p[1]]];
+/** Bent over with the `side` arm nearest the phone. rise: how far the chest comes up with the weight. */
+export function rowPose(side) {
+  return (k, { pull = 1, rise = 0 } = {}) => {
+    const a = rad(65 - rise * k), hip = [-15, 80], sh = [hip[0] + 50 * Math.sin(a), hip[1] + 50 * Math.cos(a)], up = k * pull, ang = up * 1.6, e = [sh[0] - 29 * Math.sin(ang), sh[1] - 29 * Math.cos(ang)];
+    const far = [[sh[0] - 8, sh[1] - 27], [10, 52]], sides = (n, f) => (side === 'left' ? [n, f] : [f, n]);
+    return place([['SHOULDER', ...both(sh)], ['ELBOW', ...sides(e, far[0])], ['WRIST', ...sides([e[0], e[1] - 25], far[1])], ['HIP', ...both(hip)], ['KNEE', ...sides([-10, 42], [8, 46])], ['ANKLE', ...sides([-34, 8], [8, 5])], ['HEEL', ...sides([-38, 4], [4, 0])], ['FOOT_INDEX', ...sides([-24, 0], [22, 0])], ['EAR', ...both([sh[0] + 16, sh[1] + 9])]], side);
+  };
+}

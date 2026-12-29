@@ -9,7 +9,7 @@ import { draftFrom, getReference, isReady, openReplay, outlineOf, readReference,
 import { measureSegment, outsideAt } from '../../static/reference/range_overlay.js';
 import { createReplayRecorder } from '../../static/replay/replay_data.js';
 import { comparisonHtml } from '../../static/reference/reference_view.js';
-import { squatFront, squatSide } from '../helpers/people.js';
+import { rowPose, squatFront, squatSide } from '../helpers/people.js';
 
 const squat = JSON.parse(fs.readFileSync(new URL('../../static/exercises/library/squat.json', import.meta.url), 'utf8'));
 const POSE = { anterior: squatFront, lateral: squatSide };
@@ -73,7 +73,7 @@ test('a chest that drops only on the way up is caught, and says where', () => {
   const r = doReps('lateral', [{}, rises, {}], { reference: side });
   assert.deepEqual(r.reps.map(x => x.faults), [[], ['chest-down'], []]);
   assert.equal(r.reps[1].past[0].part, 'up');
-  const html = comparisonHtml([{ step: { exercise: squat }, result: r, report: { worked: true, set: 'Set 1 of 2' } }]);
+  const html = comparisonHtml([{ step: { exercise: squat, view: 'lateral' }, result: r, report: { worked: true, set: 'Set 1 of 2' } }]);
   assert.match(html, /Set 1 of 2, rep 2: chest dropped forward coming up, \d+° past what you allow/);
 });
 
@@ -152,4 +152,74 @@ test('reps can be watched back, and the range drawn agrees with how reps are jud
   assert.ok(Math.abs(low.depth - view.reps[0].depth) < 2 && Math.abs(range.limit('trunk_lean', low.depth, low.way) - 52) < 3);
   assert.equal(openReplay({ ...view, replay: { ...view.replay, vis: '' } }), null);
   assert.equal(openReplay({ ...view, replay: undefined }), null, 'recordings from before replays');
+});
+
+// ── Single-arm row ────────────────────────────────────────
+const row = JSON.parse(fs.readFileSync(new URL('../../static/exercises/library/single-arm-row.json', import.meta.url), 'utf8'));
+/** One set of the row, through the workout, as the app does it. */
+function doRow(side, reps, { record = false, reference = null, segments = null } = {}) {
+  const item = record ? { exercise: recordingOf(row), views: ['lateral'], record: true, side } : { exercise: { ...row, dose: { ...row.dose, sets: 1, reps: reps.length } }, first_side: side };
+  const workout = createWorkout([item], limits, null, () => reference), pose = rowPose(side), said = [];
+  for (let t = 0; t < 2500 + reps.length * 2600 + 600 && !workout.done.length; t += 33) {
+    const at = t - 2000, i = Math.floor(at / 2600), through = at >= 0 && i < reps.length ? (at % 2600) / 2600 : 0, change = reps[Math.min(reps.length - 1, Math.max(0, i))];
+    const l = pose((1 - Math.cos(through * 2 * Math.PI)) / 2, typeof change === 'function' ? change(through) : change);
+    segments?.add(t, l);
+    const s = workout.tick(l, t, 1);
+    if (s.say) said.push(s.say);
+  }
+  workout.end();
+  return { done: workout.done, said, ...workout.done[0].result };
+}
+const rowRecord = (side = 'left', reps = Array(5).fill({})) => {
+  const segments = createReplayRecorder();
+  segments.startSegment({ aspect: 1, mirrored: false, set: 0 });
+  return draftFrom(row, doRow(side, reps, { record: true, segments }).done, { segments: segments.finish().segments });
+};
+const coachRow = rowRecord(), rowRange = referenceFor(coachRow, 'lateral');
+
+test('one side of a row is recorded, and used for both', () => {
+  const { views: { lateral }, margins } = coachRow;
+  assert.equal(lateral.reps.length, 5);
+  assert.deepEqual([lateral.measure, lateral.side, margins.trunk_lean], ['arm_pull', 'left', 15]);
+  assert.ok(lateral.reps.every(r => !('arm_pull' in r.down) && r.down.trunk_lean.some(v => v !== null) && r.down.trunk_rise.some(v => v !== null)));
+  assert.deepEqual(readReference(JSON.parse(JSON.stringify(coachRow))), coachRow);
+  assert.ok(openReplay(lateral));
+  for (const side of ['left', 'right']) {
+    const r = doRow(side, Array(3).fill({}), { reference: rowRange });
+    assert.equal(r.reps.length, 3, side);
+    assert.deepEqual([r.faults, r.compared], [{}, true], side);
+  }
+  assert.match(doRow('right', [{}], { record: true }).done[0].step.exercise.guide.steps[0], /right hand/);
+});
+
+test('a row that lifts the body or stops short of the coach is caught before the fixed limits', () => {
+  const change = [{}, { rise: 16 }, { pull: 0.66 }];
+  assert.deepEqual(doRow('left', change).faults, {}, 'inside the fixed limits');
+  const r = doRow('left', change, { reference: rowRange });
+  assert.deepEqual(r.reps.map(x => x.faults), [[], ['swinging'], ['short-pull']]);
+  assert.ok(r.said.includes('Body still'), r.said.join());
+  const html = comparisonHtml([{ step: { exercise: row, view: 'lateral' }, result: r, report: { worked: true, set: 'Set 1' } }]);
+  assert.match(html, /rep 2: body lifted with the weight (while pulling|at the top|while lowering), \d+° past/);
+  assert.match(html, /rep 3: short pull, \d+% past what you allow/);
+});
+
+test('jerking to start the pull is caught, even when the top looks right', () => {
+  const jerk = through => (through > 0.12 && through < 0.3 ? { rise: 40 } : {});
+  const r = doRow('left', [{}, jerk, {}], { reference: rowRange });
+  assert.deepEqual(r.reps[0].faults, []);
+  assert.deepEqual([r.reps[1].limits, r.reps[1].past.map(p => [p.id, p.part])], [[], [['swinging', 'down']]], JSON.stringify(r.reps[1]));
+});
+
+test('the range drawn over a row matches how it is judged', () => {
+  const faults = row.tracking.faults, v = coachRow.views.lateral, frames = measureSegment(openReplay(v), 'lateral', v, faults);
+  assert.equal(frames.filter(f => outsideAt(rowRange, f, faults).length).length, 0);
+  assert.ok(Math.abs(rowRange.limit('trunk_lean', 0.9, 'down', 'under') - 50) < 3);
+  assert.ok(Math.abs(rowRange.reach - (v.reps[0].depth - 0.15)) < 0.05);
+  assert.equal(side.reach, null, 'a squat is never told to go as low as the coach');
+});
+
+test('recordings from before the row still open', () => {
+  const old = structuredClone(coachReps);
+  delete old.margins.trunk_rise; delete old.margins.pull_height;
+  assert.deepEqual(readReference(old), coachReps);
 });

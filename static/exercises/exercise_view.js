@@ -191,7 +191,7 @@ export function createExerciseView(root, app) {
         <div data-reference></div>
         ${draftNote([{ exercise }])}
       </div>`;
-    if (isAdmin() && canRecord(exercise)) mountReferenceCard($('[data-reference]'), exercise, { record: () => record(exercise), review: saved => review(exercise, saved) });
+    if (isAdmin() && canRecord(exercise)) mountReferenceCard($('[data-reference]'), exercise, { record: side => record(exercise, side), review: saved => review(exercise, saved) });
     demo($('.movement-demo'), exercise, view, dose.each_side ? 'left' : null);
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => showIntro(exercise, b.dataset.view)));
     $('[data-go=start]').addEventListener('click', () => run({ name: exercise.name, items: [{ exercise, view: view ?? undefined }], back: message => showIntro(exercise, view, message) }));
@@ -199,10 +199,10 @@ export function createExerciseView(root, app) {
     window.scrollTo(0, 0);
   }
 
-  /** A coach's own reps, from each view in turn. */
-  function record(exercise) {
+  /** A coach's own reps, from each view in turn. With one side at a time, one side is enough for both. */
+  function record(exercise, side = null) {
     run({
-      name: exercise.name, items: [{ exercise: recordingOf(exercise), views: exercise.guide.views, record: true }],
+      name: exercise.name, items: [{ exercise: recordingOf(exercise), views: exercise.guide.views, record: true, side }],
       back: message => showIntro(exercise, undefined, message),
       onDone: (done, segments) => {
         const draft = draftFrom(exercise, done, { segments, leanAllowance: ownLean() });
@@ -212,7 +212,7 @@ export function createExerciseView(root, app) {
   }
   function review(exercise, draft) {
     close();
-    showReview(root, exercise, draft, { done: () => showIntro(exercise), record: () => record(exercise) });
+    showReview(root, exercise, draft, { done: () => showIntro(exercise), record: () => record(exercise, exercise.dose.each_side ? draft.views[exercise.guide.views[0]]?.side ?? 'left' : null) });
   }
 
   /** What to read from across the room while resting. */

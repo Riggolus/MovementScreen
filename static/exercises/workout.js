@@ -40,10 +40,10 @@ export const doseOf = ({ exercise, views, sets }) => ({ ...exercise.dose, sets: 
 
 const isWarmUp = e => e.planning.phase === 'warm-up';
 
-/** Every set of every exercise, in order. items: [{ exercise, view?, views?, sets?, first_side?, effort?, record? }] */
+/** Every set of every exercise, in order. items: [{ exercise, view?, views?, sets?, first_side?, effort?, record?, side? }]. side does only that one */
 export function stepsOf(items) {
-  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views, sets, first_side, effort, record }, item) => roundsOf({ ...doseOf({ exercise, views, sets }), first_side }).map((round, i) => ({
-    ...round, sets: doseOf({ exercise, views, sets }).sets, item, exercise: forSide(exercise, round.side), view: views?.[round.set - 1] ?? view, effort, record, first: i === 0, rest_s: i === 0 && item > 0 ? (isWarmUp(exercise) && isWarmUp(items[item - 1].exercise) ? BETWEEN_WARM_UPS_S : BETWEEN_S) : round.rest_s,
+  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views, sets, first_side, effort, record, side = null }, item) => roundsOf({ ...doseOf({ exercise, views, sets }), first_side }).map((round, i) => ({
+    ...round, sets: doseOf({ exercise, views, sets }).sets, item, side: round.side ?? side, exercise: forSide(exercise, round.side ?? side), view: views?.[round.set - 1] ?? view, effort, record, first: i === 0, rest_s: i === 0 && item > 0 ? (isWarmUp(exercise) && isWarmUp(items[item - 1].exercise) ? BETWEEN_WARM_UPS_S : BETWEEN_S) : round.rest_s,
   })));
 }
 

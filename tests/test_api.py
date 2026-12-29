@@ -53,6 +53,20 @@ def test_a_damaged_recording_is_refused(change):
         read_recording(bad)
 
 
+def test_a_row_is_accepted_and_older_recordings_still_are():
+    row = recording()
+    view = row["views"]["lateral"]
+    row["exercise"] = "single-arm-row"
+    row["margins"].update(trunk_rise=10, pull_height=0.15)
+    view.update({"measure": "arm_pull", "from": 0.45, "step": 0.1})
+    for rep in view["reps"]:
+        rep.update(down={"trunk_rise": [0, 1]}, up={"trunk_rise": [None, 1]})
+    row["views"] = {"lateral": view}
+    kept = read_recording(row)
+    assert kept["margins"]["pull_height"] == 0.15 and kept["views"]["lateral"]["measure"] == "arm_pull"
+    assert "pull_height" not in read_recording(recording())["margins"]
+
+
 def test_neon_addresses_are_understood():
     assert clean_dsn("postgresql://u:p%40@h/db?sslmode=require&channel_binding=require\n") == "postgresql://u:p%40@h/db?sslmode=require"
 

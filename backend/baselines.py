@@ -8,9 +8,9 @@ from datetime import datetime
 VERSION = 1
 MIN_REPS = 3
 MAX_REPS, MAX_LEVELS, MAX_TEXT = 40, 40, 600_000
-STEP = {"knee_bend": 8, "hip_drop": 0.04}
-FAMILIES = ("trunk_lean", "heel_rise", "knee_cave", "knee_outside", "hip_shift", "side_lean")
-MEASURES = {"trunk_lean", "heel_rise", "hip_shift", "side_lean"} | {f"{k}_{s}" for k in ("knee_cave", "knee_outside") for s in ("left", "right", "both")}
+STEP = {"knee_bend": 8, "hip_drop": 0.04, "arm_pull": 0.1}
+FAMILIES = ("trunk_lean", "heel_rise", "knee_cave", "knee_outside", "hip_shift", "side_lean", "trunk_rise", "pull_height")
+MEASURES = {"trunk_lean", "heel_rise", "hip_shift", "side_lean", "trunk_rise"} | {f"{k}_{s}" for k in ("knee_cave", "knee_outside") for s in ("left", "right", "both")}
 _ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _BASE64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 
@@ -86,11 +86,12 @@ def read_recording(raw) -> dict:
     except ValueError:
         raise BadRecording("the date is not valid") from None
     margins, views = _dict(raw.get("margins"), "the allowed difference"), _dict(raw.get("views"), "the views")
+    _need(any(k in margins for k in FAMILIES), "the allowed difference is missing")
     _need(0 < len(views) <= 2 and set(views) <= {"anterior", "lateral"}, "the views are not valid")
     return {
         "version": VERSION, "exercise": _id(raw.get("exercise"), "the exercise"), "recorded_at": raw["recorded_at"],
         "lean_allowance": _number(raw.get("lean_allowance"), "the lean allowance", 0, 45),
-        "margins": {k: _number(margins.get(k), f"the allowed {k}", 0, 1000) for k in FAMILIES},
+        "margins": {k: _number(margins[k], f"the allowed {k}", 0, 1000) for k in FAMILIES if k in margins},
         "views": {k: _view(v) for k, v in views.items()},
     }
 

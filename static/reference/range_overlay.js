@@ -6,14 +6,14 @@ import { LM } from '../analysis/joint_angles.js';
 import { createReader, MEASURES } from '../exercises/measures.js';
 import { label, line } from '../replay/curve_overlay.js';
 import { poseAt } from '../replay/replay_data.js';
-import { FAMILIES, amount, createTurn, familyOf } from './reference.js';
+import { FAMILIES, amount, createTurn, familyOf, isCompared } from './reference.js';
 
 const OK = '#34d399', OUT = '#f87171', RAD = Math.PI / 180;
 const square = (pose, aspect) => pose.map(p => ({ ...p, z: 0, x: p.x * aspect }));
 
 /** Measures every stored frame once, with the same code that judges reps. */
 export function measureSegment(segment, view, { side, measure, from }, faults) {
-  const names = [measure, ...faults.map(f => f.measure)].filter(m => MEASURES[m].views.includes(view));
+  const names = [measure, ...faults.filter(isCompared).map(f => f.measure)].filter(m => MEASURES[m].views.includes(view));
   const read = createReader(names), turn = createTurn();
   return Array.from(segment.t, t => {
     const values = read(square(poseAt(segment, t), segment.aspect), t, side), depth = values[measure];
@@ -50,10 +50,27 @@ export function rangeOverlay({ frames, view, side, aspect, faults, reference }) 
       return edge;
     };
 
+    /** Rows: the trunk has to stay down, and the elbow has to come up to the dashed line. */
+    function bentOver({ hip, shoulder, elbow, torso, way }) {
+      const { trunk_lean: lean, trunk_rise: rise } = frame.values, arm = Math.hypot(elbow.x - shoulder.x, elbow.y - shoulder.y);
+      const needed = range.reach * Math.max(30, lean) * RAD, up = [shoulder.x - way * Math.sin(needed) * arm, shoulder.y + Math.cos(needed) * arm];
+      line(ctx, [put([shoulder.x, shoulder.y]), put(up)], OK, 2, [5, 5]);
+      const least = range.limit('trunk_lean', frame.depth, frame.way, 'under'), most = range.limit('trunk_rise', frame.depth, frame.way);
+      if (least === null) return;
+      const rose = isOut('trunk_rise'), bad = rose || isOut('trunk_lean');
+      // As upright as either check lets them be
+      const highest = Math.max(least, most === null || rise == null ? -Infinity : lean + rise - most);
+      const edge = fan([hip.x, hip.y], torso * 1.1, highest * way, Math.max(95, lean) * way, bad);
+      line(ctx, [put([hip.x, hip.y]), put(edge(highest * way))], bad ? OUT : OK, 2, [5, 5]);
+      label(ctx, rose ? `Body lifted ${Math.round(rise)}°, up to ${Math.round(most)}° allowed` : `Lean ${Math.round(lean)}°, at least ${Math.round(least)}° needed`, bad ? OUT : OK);
+    }
+
     if (view === 'lateral') {
       const S = side === 'right' ? 'RIGHT' : 'LEFT', hip = at(`${S}_HIP`), shoulder = at(`${S}_SHOULDER`), most = limit('trunk_lean');
+      const torso = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y), way = Math.sign(shoulder.x - hip.x) || 1;
+      if (range.reach !== null) { bentOver({ hip, shoulder, elbow: at(`${S}_ELBOW`), torso, way }); return; }
       if (most === null) return;
-      const torso = Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y), way = Math.sign(shoulder.x - hip.x) || 1, bad = isOut('trunk_lean');
+      const bad = isOut('trunk_lean');
       const edge = fan([hip.x, hip.y], torso * 1.1, 0, most * way, bad);
       line(ctx, [put([hip.x, hip.y]), put(edge(most * way))], bad ? OUT : OK, 2, [5, 5]);
       const heels = outside.find(o => familyOf(o.fault.measure) === 'heel_rise');
