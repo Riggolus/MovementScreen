@@ -1,0 +1,210 @@
+/**
+ * reference.js
+ * A coach's own reps as the pattern to compare with, for one exercise.
+ *
+ * Reps are lined up by how deep the person is, separately for the way down and
+ * the way up, never by time or by where the joints are. So someone slower,
+ * shallower or of another height is compared at the same point of the movement.
+ *
+ * Record: { version, exercise, recorded_at, active, lean_allowance, margins: { family: number },
+ *           views: { anterior | lateral: { measure, from, step, reps: [Rep] } } }
+ * Rep:    { depth, seconds, use, faults: [id], down: { measure: [value | null] }, up: { ... } }
+ *         a value for each level: from, from + step, ...
+ */
+
+const VERSION = 1;
+export const MIN_REPS = 3;             // usable reps needed before a view is compared
+const STEP = { knee_bend: 8, hip_drop: 0.04 };
+const TURNED = 0.92;                   // this share of the deepest point or less is on the way up
+const BOTTOM = 0.8;                    // as in coach.js
+const MIN_FRAMES = 3, MAX_LEVELS = 40;
+
+/**
+ * What can be compared, and how much difference is allowed until the coach changes it.
+ * About the same as the screening limits, apart from trunk lean and heels, which are first guesses.
+ * even: left and right should match, so the coach's own small lean or shift isn't taught to anyone.
+ * neutral: 0 is already good form, so a coach on the far side of 0 doesn't make the check stricter.
+ */
+export const FAMILIES = {
+  trunk_lean:   { label: 'Trunk lean', unit: '°', scale: 1, margin: 12, measures: ['trunk_lean'] },
+  heel_rise:    { label: 'Heel height', unit: '% of shin length', scale: 100, margin: 0.3, measures: ['heel_rise'] },
+  knee_cave:    { label: 'Knees moving inward', unit: '% of hip width', scale: 100, margin: 0.08, neutral: true, pair: ['knee_cave_left', 'knee_cave_right'], measures: ['knee_cave_left', 'knee_cave_right', 'knee_cave_both'] },
+  knee_outside: { label: 'Knees drifting outward', unit: '% of torso length', scale: 100, margin: 0.1, neutral: true, pair: ['knee_outside_left', 'knee_outside_right'], measures: ['knee_outside_left', 'knee_outside_right', 'knee_outside_both'] },
+  hip_shift:    { label: 'Weight shifting sideways', unit: '% of hip width', scale: 100, margin: 0.22, even: true, measures: ['hip_shift'] },
+  side_lean:    { label: 'Shoulders leaning sideways', unit: '°', scale: 1, margin: 7, even: true, measures: ['side_lean'] },
+};
+export const familyOf = measure => Object.keys(FAMILIES).find(k => FAMILIES[k].measures.includes(measure)) ?? null;
+export const PARTS = { down: 'going down', bottom: 'at the bottom', up: 'coming up' };
+
+const isNumber = v => typeof v === 'number' && Number.isFinite(v);
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const median = v => { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const round = v => Math.round(v * 1000) / 1000;
+
+/** Tells the way down from the way up, one frame at a time. */
+export function createTurn() {
+  let deepest = 0;
+  return {
+    next(depth) { deepest = Math.max(deepest, depth); return depth >= deepest * TURNED ? 'down' : 'up'; },
+    reset() { deepest = 0; },
+  };
+}
+
+// ── Recording ─────────────────────────────────────────────
+/** @param {{t, depth, way: 'down' | 'up', values}[]} path - every frame of one rep */
+export function summariseRep(path, rule, faults = []) {
+  const step = STEP[rule.measure], depth = Math.max(...path.map(f => f.depth));
+  const levels = Math.min(MAX_LEVELS, Math.floor((depth - rule.tried_at) / step) + 1);
+  const measures = Object.keys(path[0].values).filter(familyOf);
+  const along = way => Object.fromEntries(measures.map(m => {
+    const seen = path.filter(f => f.way === way && f.values[m] != null);
+    return [m, Array.from({ length: levels }, (_, i) => {
+      let sum = 0, total = 0;
+      for (const f of seen) {
+        const w = 1 - Math.abs(f.depth - (rule.tried_at + i * step)) / step;
+        if (w > 0) { sum += w; total += w * f.values[m]; }
+      }
+      return sum > 0 ? round(total / sum) : null;
+    })];
+  }));
+  return { depth: round(depth), seconds: Math.round((path.at(-1).t - path[0].t) / 100) / 10, use: true, faults, down: along('down'), up: along('up') };
+}
+
+/** The same exercise, set up to record it: a few reps from each view, without corrections. */
+export function recordingOf(exercise, reps = 5) {
+  return { ...exercise, dose: { sets: exercise.guide.views.length, reps, rest_s: 20 },
+    tracking: { ...exercise.tracking, start_say: 'Recording. Use your best technique, at a steady pace.', back: 'none' } };
+}
+export const canRecord = exercise => exercise.id === 'squat' && !!exercise.tracking?.reps; // a trial, for now
+
+/** @param {{step, result}[]} done - from createWorkout(), with recordings switched on. Null when no rep was recorded */
+export function draftFrom(exercise, done, leanAllowance = 0, now = new Date()) {
+  const views = {};
+  for (const { step, result } of done) {
+    const reps = (result.reps ?? []).map(r => r.path).filter(Boolean), { measure, tried_at } = exercise.tracking.reps[step.view];
+    if (reps.length) views[step.view] = { measure, from: tried_at, step: STEP[measure], reps };
+  }
+  if (!Object.keys(views).length) return null;
+  const record = { version: VERSION, exercise: exercise.id, recorded_at: now.toISOString(), active: false, lean_allowance: leanAllowance, margins: {}, views };
+  // Someone's normal variation shouldn't be an error, so never start tighter than twice the coach's own
+  for (const [k, f] of Object.entries(FAMILIES)) record.margins[k] = round(Math.max(f.margin, f.even ? 0 : 2 * (variationIn(record, k) ?? 0)));
+  return record;
+}
+
+// ── Reading ───────────────────────────────────────────────
+const usable = view => view?.reps.filter(r => r.use) ?? [];
+export const isReady = (record, view) => usable(record?.views[view]).length >= MIN_REPS;
+
+/** The normal value at each level, over the reps in use. */
+function pathOf(view, way, measure) {
+  const family = FAMILIES[familyOf(measure)], reps = usable(view), levels = Math.max(0, ...reps.map(r => r[way][measure]?.length ?? 0));
+  return Array.from({ length: levels }, (_, i) => {
+    const at = (family.pair ?? [measure]).flatMap(m => {
+      const seen = reps.map(r => r[way][m]?.[i]).filter(isNumber);
+      return seen.length * 2 >= reps.length && seen.length > 0 ? [median(seen)] : [];
+    });
+    if (!at.length) return null;
+    if (family.even) return 0;
+    const middle = at.reduce((a, b) => a + b, 0) / at.length;
+    return family.neutral ? Math.max(0, middle) : middle;
+  });
+}
+
+/** Between levels it blends. Past the deepest one it knows nothing, apart from the first step. */
+function valueAt(view, path, depth) {
+  const k = (depth - view.from) / view.step, last = path.findLastIndex(v => v !== null);
+  if (k < 0 || last < 0 || k > last + 1) return null;
+  const lo = Math.min(last, Math.floor(k)), hi = Math.min(last, lo + 1), a = path[lo], b = path[hi];
+  return a === null || b === null ? a ?? b : a + (b - a) * Math.min(1, k - lo);
+}
+
+/** The biggest difference between the reps in use, at any one level. Null when it wasn't seen. */
+export function variationIn(record, family) {
+  const spreads = Object.values(record.views).flatMap(view => ['down', 'up'].flatMap(way => FAMILIES[family].measures.flatMap(m => {
+    const reps = usable(view).map(r => r[way][m] ?? []);
+    return Array.from({ length: Math.max(0, ...reps.map(r => r.length)) }, (_, i) => reps.map(r => r[i]).filter(isNumber)).filter(v => v.length > 1).map(v => Math.max(...v) - Math.min(...v));
+  })));
+  return spreads.length ? Math.max(...spreads) : null;
+}
+
+/** The coach's normal values halfway down, at the bottom and halfway up. Null when it wasn't seen. */
+export function outlineOf(record, viewName, measure) {
+  const view = record.views[viewName], depth = median(usable(view).map(r => r.depth)), half = view.from + (depth - view.from) / 2;
+  const [down, up] = ['down', 'up'].map(way => pathOf(view, way, measure));
+  const out = [valueAt(view, down, half), valueAt(view, down, depth), valueAt(view, up, half)];
+  return out.includes(null) ? null : out;
+}
+
+/** What createCoach() compares each rep with, or null when there's nothing to use for this view. */
+export function referenceFor(record, viewName, leanAllowance = 0) {
+  if (!record || !isReady(record, viewName)) return null;
+  const view = record.views[viewName], paths = new Map();
+  const path = (way, measure) => {
+    const key = `${way} ${measure}`;
+    if (!paths.has(key)) paths.set(key, pathOf(view, way, measure));
+    return paths.get(key);
+  };
+  // Longer thighs or a shorter back need more lean to stay balanced
+  const extra = { trunk_lean: Math.max(0, leanAllowance - (record.lean_allowance ?? 0)) };
+  return {
+    covers: fault => fault.during === 'bottom' && familyOf(fault.measure) !== null,
+    /** How far past the allowed difference, or null when it can't be compared. Over 0 is a fault. */
+    excess(fault, values, depth, way) {
+      const v = values[fault.measure], normal = v == null ? null : valueAt(view, path(way, fault.measure), depth), family = familyOf(fault.measure);
+      return normal === null ? null : ('over' in fault ? v - normal : normal - v) - record.margins[family] - (extra[family] ?? 0);
+    },
+  };
+}
+
+/**
+ * Where in a finished rep each fault went past the reference, if it did.
+ * @param {{depth, past: Object}[]} path - past holds excess() for each fault id
+ * @returns {{id, part, by}[]}
+ */
+export function pastReference(path, faults) {
+  const deepest = Math.max(...path.map(f => f.depth)), low = f => f.depth >= deepest * BOTTOM;
+  const first = path.findIndex(low), last = path.findLastIndex(low);
+  const parts = { down: path.slice(0, first), bottom: path.slice(first, last + 1), up: path.slice(last + 1) };
+  return faults.flatMap(({ id }) => {
+    const worst = Object.entries(parts).map(([part, frames]) => {
+      const seen = frames.map(f => f.past[id]).filter(v => v != null);
+      return { id, part, by: seen.length >= MIN_FRAMES ? median(seen) : -Infinity };
+    }).sort((a, b) => b.by - a.by)[0];
+    return worst.by > 0 ? [{ ...worst, by: round(worst.by) }] : [];
+  });
+}
+
+/** "8°" or "12% of hip width" */
+export function amount(measure, value) {
+  const { scale, unit } = FAMILIES[familyOf(measure)];
+  return `${Math.round(value * scale)}${unit}`;
+}
+
+// ── Keeping it ────────────────────────────────────────────
+const KEY = 'ms_references', MODE_KEY = 'ms_coach_mode'; // both are part of a backup, like other settings
+
+/** A record the app can rely on, or null. It may come from a restored backup, or later a server. */
+export function readReference(raw) {
+  const values = v => Array.isArray(v) && v.length <= MAX_LEVELS && v.every(x => x === null || isNumber(x));
+  const along = v => isObject(v) && Object.entries(v).every(([m, list]) => familyOf(m) && values(list));
+  const isRep = r => isObject(r) && isNumber(r.depth) && isNumber(r.seconds) && typeof r.use === 'boolean' && Array.isArray(r.faults) && r.faults.every(f => typeof f === 'string') && along(r.down) && along(r.up);
+  const ok = isObject(raw) && raw.version === VERSION && typeof raw.exercise === 'string' && !Number.isNaN(Date.parse(raw.recorded_at)) && isNumber(raw.lean_allowance)
+    && isObject(raw.margins) && Object.keys(FAMILIES).every(k => isNumber(raw.margins[k]) && raw.margins[k] >= 0)
+    && isObject(raw.views) && Object.entries(raw.views).every(([name, v]) => ['anterior', 'lateral'].includes(name) && isObject(v) && Object.hasOwn(STEP, v.measure) && isNumber(v.from) && v.step === STEP[v.measure] && Array.isArray(v.reps) && v.reps.every(isRep));
+  return ok ? { ...raw, active: raw.active === true } : null;
+}
+
+function readAll() {
+  try { const all = JSON.parse(localStorage.getItem(KEY)); return isObject(all) ? all : {}; } catch { return {}; }
+}
+export function getReference(exercise) {
+  const all = readAll();
+  return Object.hasOwn(all, exercise) ? readReference(all[exercise]) : null;
+}
+export const saveReference = record => localStorage.setItem(KEY, JSON.stringify({ ...readAll(), [record.exercise]: record }));
+export function deleteReference(exercise) {
+  const { [exercise]: _, ...rest } = readAll();
+  localStorage.setItem(KEY, JSON.stringify(rest));
+}
+export const isCoachMode = () => { try { return localStorage.getItem(MODE_KEY) === '1'; } catch { return false; } };
+export const setCoachMode = on => localStorage.setItem(MODE_KEY, on ? '1' : '0');

@@ -40,10 +40,10 @@ export const doseOf = ({ exercise, views, sets }) => ({ ...exercise.dose, sets: 
 
 const isWarmUp = e => e.planning.phase === 'warm-up';
 
-/** Every set of every exercise, in order. items: [{ exercise, view?, views?, sets?, first_side?, effort? }] */
+/** Every set of every exercise, in order. items: [{ exercise, view?, views?, sets?, first_side?, effort?, record? }] */
 export function stepsOf(items) {
-  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views, sets, first_side, effort }, item) => roundsOf({ ...doseOf({ exercise, views, sets }), first_side }).map((round, i) => ({
-    ...round, sets: doseOf({ exercise, views, sets }).sets, item, exercise: forSide(exercise, round.side), view: views?.[round.set - 1] ?? view, effort, first: i === 0, rest_s: i === 0 && item > 0 ? (isWarmUp(exercise) && isWarmUp(items[item - 1].exercise) ? BETWEEN_WARM_UPS_S : BETWEEN_S) : round.rest_s,
+  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views, sets, first_side, effort, record }, item) => roundsOf({ ...doseOf({ exercise, views, sets }), first_side }).map((round, i) => ({
+    ...round, sets: doseOf({ exercise, views, sets }).sets, item, exercise: forSide(exercise, round.side), view: views?.[round.set - 1] ?? view, effort, record, first: i === 0, rest_s: i === 0 && item > 0 ? (isWarmUp(exercise) && isWarmUp(items[item - 1].exercise) ? BETWEEN_WARM_UPS_S : BETWEEN_S) : round.rest_s,
   })));
 }
 
@@ -79,7 +79,8 @@ function handIsUp(l) {
   return up('LEFT') || up('RIGHT');
 }
 
-export function createWorkout(items, limits, baseline = null) {
+/** @param {(exercise: string, view: string) => Object|null} [referenceOf] - a coach's reps to compare with */
+export function createWorkout(items, limits, baseline = null, referenceOf = () => null) {
   const steps = stepsOf(items), done = [];
   let index = 0, coach = null, rest = null, over = false;
   let spoken = null, cue = null, side = null;
@@ -151,7 +152,7 @@ export function createWorkout(items, limits, baseline = null) {
         if (state) return state;
       }
       const step = steps[index];
-      coach ??= createCoach(step.exercise, { view: step.view, side: step.side, limits, baseline });
+      coach ??= createCoach(step.exercise, { view: step.view, side: step.side, limits, baseline, record: !!step.record, reference: step.record ? null : referenceOf(step.exercise.id, step.view) });
       const s = coach.update(landmarks, now, aspect, back);
       if (step.view === 'lateral' && s.ok) side = coach.side ?? side;
       spoken = s.say ?? null;

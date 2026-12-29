@@ -1379,7 +1379,7 @@ body {
 }
 .settings-toggle:checked { background: var(--primary); }
 .settings-toggle:checked::before { transform: translateX(18px); }
-.settings-section .btn-ghost {
+.settings-section .btn-ghost, .link-card .data-actions .btn-ghost {
   flex-direction: row; font-size: 14px; font-weight: 500;
   padding: 10px 16px; border-radius: var(--r-sm);
   border: 1.5px solid var(--border); color: var(--text-2);
@@ -1885,3 +1885,10 @@ body {
 .plan-today label small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
 .plan-today label small.plan-effort { color: var(--text); font-weight: 600; }
 .plan-today .exercise-sets strong { flex: 0 0 34%; }
+
+/* Coach recordings */
+.reference-margin { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
+.reference-margin p { flex: 1 0 100%; color: var(--text-2); }
+.reference-margin p:empty { display: none; }
+.reference-margin input { width: 72px; padding: 8px; font: inherit; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-sm); }
+.guided-note + .reference-margin { margin-top: 12px; }

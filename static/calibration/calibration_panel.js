@@ -6,12 +6,23 @@ import { icon } from '../icons.js';
 import { getAllEntries } from '../db/local_db.js';
 import { writeCalibration } from './trace.js';
 import { readTruth } from './truth.js';
+import { isCoachMode, setCoachMode } from '../reference/reference.js';
 
 const MODE_KEY = 'ms_calibration';
 export const getCalibrating = () => localStorage.getItem(MODE_KEY) === '1';
 
 export function mountCalibrationPanel(root, download) {
   root.innerHTML = `
+    <div class="settings-section">
+      <p class="settings-section-title">Coach mode (trial)</p>
+      <label class="settings-toggle-row">
+        <span class="settings-toggle-label">
+          <span>Coach mode</span>
+          <span class="settings-toggle-desc">Lets you record your own technique for the bodyweight squat, and compares later squats on this phone with it</span>
+        </span>
+        <input type="checkbox" id="d-coach" class="settings-toggle" ${isCoachMode() ? 'checked' : ''} />
+      </label>
+    </div>
     <div class="settings-section">
       <p class="settings-section-title">Calibration</p>
       <label class="settings-toggle-row">
@@ -28,6 +39,7 @@ export function mountCalibrationPanel(root, download) {
       <p class="data-status" id="d-calibration-status" role="status"></p>
     </div>`;
   const $ = id => root.querySelector(`#${id}`), status = $('d-calibration-status');
+  $('d-coach').addEventListener('change', e => setCoachMode(e.target.checked));
   $('d-calibrating').addEventListener('change', e => localStorage.setItem(MODE_KEY, e.target.checked ? '1' : '0'));
   $('d-calibration').addEventListener('click', async () => {
     status.textContent = '';

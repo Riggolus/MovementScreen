@@ -18,6 +18,9 @@ import { openCamera } from '../pose/camera.js';
 import { toSquare } from '../analysis/geometry.js';
 import { say, hush, primeVoice } from '../voice.js';
 import { icon } from '../icons.js';
+import { getBody, leanAllowance } from '../analysis/body_measurements.js';
+import { canRecord, draftFrom, getReference, isCoachMode, recordingOf, referenceFor } from '../reference/reference.js';
+import { comparisonHtml, mountReferenceCard, showReview } from '../reference/reference_view.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const LEVEL = {
@@ -35,6 +38,13 @@ const GROUPS = [
 ];
 const LIST_KEY = 'ms_exercise_list';
 const isListOpen = () => { try { return localStorage.getItem(LIST_KEY) === 'open'; } catch { return false; } };
+/** More lean to allow for long thighs or a short back, when their lengths are known. */
+const ownLean = () => { const lengths = getBody()?.lengths; return lengths ? leanAllowance(lengths) : 0; };
+/** A coach's reps to compare with. Only in coach mode while this is being tried out. */
+function referenceOf(id, view) {
+  const saved = isCoachMode() ? getReference(id) : null;
+  return saved?.active ? referenceFor(saved, view, ownLean()) : null;
+}
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function doseText({ sets, reps, seconds, each_side }) {
@@ -173,13 +183,31 @@ export function createExerciseView(root, app) {
           <button class="btn-primary" data-go="start">Start</button>
           <button class="guided-link" data-go="home">Home</button>
         </div>
+        <div data-reference></div>
         ${draftNote([{ exercise }])}
       </div>`;
+    if (isCoachMode() && canRecord(exercise)) mountReferenceCard($('[data-reference]'), exercise, { record: () => record(exercise), review: saved => review(exercise, saved) });
     demo($('.movement-demo'), exercise, view, dose.each_side ? 'left' : null);
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => showIntro(exercise, b.dataset.view)));
     $('[data-go=start]').addEventListener('click', () => run({ name: exercise.name, items: [{ exercise, view: view ?? undefined }], back: message => showIntro(exercise, view, message) }));
     $('[data-go=home]').addEventListener('click', app.home);
     window.scrollTo(0, 0);
+  }
+
+  /** A coach's own reps, from each view in turn. */
+  function record(exercise) {
+    run({
+      name: exercise.name, items: [{ exercise: recordingOf(exercise), views: exercise.guide.views, record: true }],
+      back: message => showIntro(exercise, undefined, message),
+      onDone: done => {
+        const draft = draftFrom(exercise, done, ownLean());
+        if (draft) review(exercise, draft); else showIntro(exercise, undefined, 'No reps were recorded. Try again, with your whole body in view.');
+      },
+    });
+  }
+  function review(exercise, draft) {
+    close();
+    showReview(root, exercise, draft, { done: () => showIntro(exercise), record: () => record(exercise) });
   }
 
   /** What to read from across the room while resting. */
@@ -228,7 +256,7 @@ export function createExerciseView(root, app) {
     window.scrollTo(0, 0);
 
     let stopped = false, raf = 0, wakeLock = null, stream = null, landmarker = null, tracker = null, tooSlow = false, retrackedAt = 0, shown = null, resting = null;
-    const workout = createWorkout(items, app.getLimits(), app.getSpine());
+    const workout = createWorkout(items, app.getLimits(), app.getSpine(), referenceOf);
     const stop = () => {
       stopped = true;
       tracker?.release();
@@ -243,14 +271,14 @@ export function createExerciseView(root, app) {
       stop();
       stopRunning = null;
       say('All done. Well done.');
-      showSummary(plan, workout.done, tooSlow);
+      if (plan.onDone) plan.onDone(workout.done); else showSummary(plan, workout.done, tooSlow);
     };
     // Leaving halfway keeps what was done
     stopRunning = () => {
       workout.end();
       stop();
-      const record = recordOf(plan.name, workout.done);
-      if (record) addWorkouts([record]).catch(err => console.error('Workout not saved', err));
+      const saved = plan.onDone ? null : recordOf(plan.name, workout.done);
+      if (saved) addWorkouts([saved]).catch(err => console.error('Workout not saved', err));
     };
     $('#ex-finish').addEventListener('click', finish);
     $('#ex-skip').addEventListener('click', () => workout.skipRest(performance.now()));
@@ -377,6 +405,7 @@ export function createExerciseView(root, app) {
         ${plan.items.length > 1 ? `<h2 class="section-title">${escape(exercise.name)}</h2>` : ''}
         ${sets.length ? `<ul class="exercise-sets">${sets.map(s => `<li><span>${s.report.set}</span><strong>${s.report.did}${s.report.checked && s.report.reps.length ? `<small>${s.report.reps.filter(r => r.ok).length} with good form</small>` : ''}</strong></li>`).join('')}</ul>` : '<p class="guided-lead">Not done this time.</p>'}
         ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || '<p class="guided-lead">No form problems seen from this camera view.</p>' : ''}
+        ${comparisonHtml(sets)}
         ${backs.length ? `<div class="link-card"><h3>Your back</h3>${backs.map(s => `<p>${s.report.set}: ${escape(backLine(s.result.back) ?? 'Too short to compare the start and end')}</p>`).join('')}${shown ? backShapeHtml(shown.result.back.shapes) : ''}</div>` : ''}
         <p class="workout-last" data-last="${escape(exercise.id)}"></p>`;
     };

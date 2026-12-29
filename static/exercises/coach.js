@@ -14,6 +14,7 @@ import { createReader, MEASURES } from './measures.js';
 import { LOOSE } from '../spine/back_tests.js';
 import { createBackLog } from './back_log.js';
 import { repCall, numberWord } from '../voice.js';
+import { createTurn, pastReference, summariseRep } from '../reference/reference.js';
 
 const READY_MS = 1000, STALL_MS = 500, LOST_MS = 1500, NEAR_MS = 1000, TWITCH_MS = 400;
 const SLIP_MS = 300;            // tracking often slips for a frame or two, which shouldn't start the wait again
@@ -50,10 +51,14 @@ export function forSide(exercise, side) {
   return JSON.parse(JSON.stringify(exercise).replaceAll('{Side}', side[0].toUpperCase() + side.slice(1)).replaceAll('{side}', side).replaceAll('{other_side}', other));
 }
 
-export function createCoach(file, { view = null, side = null, limits = {}, baseline = null } = {}) {
+/**
+ * reference: a coach's reps to compare with, from referenceFor()
+ * record: keep the path of each rep, and count without correcting
+ */
+export function createCoach(file, { view = null, side = null, limits = {}, baseline = null, reference = null, record = false } = {}) {
   const exercise = forSide(file, side);
   if (exercise.coaching === 'guided') return createTimer(exercise, side);
-  return exercise.dose.reps ? createRepCoach(exercise, view, limits, side, baseline) : createHoldCoach(exercise, view, limits, side);
+  return exercise.dose.reps ? createRepCoach(exercise, view, limits, side, baseline, reference, record) : createHoldCoach(exercise, view, limits, side);
 }
 
 const resultOf = (exercise, extra) => ({ exercise: { id: exercise.id, version: exercise.version }, ...extra });
@@ -178,10 +183,14 @@ const waiting = ({ message, progress, ok, retrack }) => ({ phase: 'ready', messa
 const withoutRepeats = found => found.filter(f => !found.some(o => o.id === f.unless));
 
 // ── Reps ──────────────────────────────────────────────────
-function createRepCoach(exercise, view, limits, wantSide, baseline) {
+function createRepCoach(exercise, view, limits, wantSide, baseline, reference, record) {
   const track = createTracking(exercise, view, limits, wantSide), rule = exercise.tracking.reps[view], target = exercise.dose.reps;
   const counter = createRepTracker(), reps = [], faults = {}, log = createBackLog(baseline);
-  const live = track.watched.filter(f => f.now), backMode = backModeOf(exercise);
+  const compared = reference ? track.watched.filter(reference.covers) : [], turn = createTurn();
+  /** Every way a fault can show: past its limit, or past the coach's reps. */
+  const signs = track.watched.flatMap(f => [{ ...f, read: x => x.values[f.measure] }, ...(compared.includes(f) ? [{ ...f, read: x => x.past[f.id], isBad: v => v > 0 }] : [])]);
+  const live = record ? [] : signs.filter(f => f.now), backMode = backModeOf(exercise);
+  let path = [];       // the whole rep, where frames holds only the working part
   let t0 = null, frames = [], down = false, reached = 0, lastSeen = 0, lastDown = 0;
   let lastActive = 0;
   let cued = null;     // said during this rep
@@ -191,13 +200,12 @@ function createRepCoach(exercise, view, limits, wantSide, baseline) {
     const values = (f, set) => set.map(x => x.values[f.measure]).filter(v => v != null);
     const depthOf = f => f.values[rule.measure] ?? 0, depth = Math.max(...frames.map(depthOf));
     const bottom = frames.filter(f => depthOf(f) >= depth * BOTTOM);
-    return {
-      depth, bottom,
-      found: withoutRepeats(track.watched.filter(f => {
-        const seen = values(f, f.during === 'peak' ? frames : bottom);
-        return seen.length > 0 && f.isBad(f.during === 'peak' ? Math.max(...seen) : median(seen));
-      })),
-    };
+    const overLimit = track.watched.filter(f => {
+      const seen = values(f, f.during === 'peak' ? frames : bottom);
+      return seen.length > 0 && f.isBad(f.during === 'peak' ? Math.max(...seen) : median(seen));
+    }), past = pastReference(path, compared);
+    const found = withoutRepeats(track.watched.filter(f => overLimit.includes(f) || past.some(p => p.id === f.id)));
+    return { depth, bottom, found, limits: overLimit.map(f => f.id), past: past.filter(p => found.some(f => f.id === p.id)) };
   }
 
   /** The fault to mention right now, if any: the most important one, once it has lasted. */
@@ -205,9 +213,9 @@ function createRepCoach(exercise, view, limits, wantSide, baseline) {
     if (cued) return null;
     const recent = frames.filter(f => f.t > t - LIVE_MS);
     for (const f of live) {
-      const seen = recent.filter(x => x.values[f.measure] != null);
-      if (seen.length === 0 || !f.isBad(seen.at(-1).values[f.measure])) continue;
-      const lasted = seen.length >= LIVE_FRAMES && seen.at(-1).t - seen[0].t >= LIVE_SPAN_MS && f.isBad(median(seen.map(x => x.values[f.measure])));
+      const seen = recent.filter(x => f.read(x) != null);
+      if (seen.length === 0 || !f.isBad(f.read(seen.at(-1)))) continue;
+      const lasted = seen.length >= LIVE_FRAMES && seen.at(-1).t - seen[0].t >= LIVE_SPAN_MS && f.isBad(median(seen.map(f.read)));
       // A more important fault that is just starting goes first. The same words two reps running would nag
       return lasted && f.id !== lastCue ? f : null;
     }
@@ -215,15 +223,16 @@ function createRepCoach(exercise, view, limits, wantSide, baseline) {
   }
 
   function finishRep() {
-    const { depth, bottom, found } = judge(), fixedNow = cued && !found.some(f => f.id === cued) ? cued : null;
+    const { depth, bottom, found, limits: overLimit, past } = judge(), fixedNow = cued && !found.some(f => f.id === cued) ? cued : null;
     const better = fixedNow || (lastCue && !cued && !found.some(f => f.id === lastCue));
-    reps.push({ depth: Math.round(depth * 100) / 100, faults: found.map(f => f.id), ...(fixedNow && { fixed: fixedNow }) });
+    reps.push({ depth: Math.round(depth * 100) / 100, faults: found.map(f => f.id), ...(fixedNow && { fixed: fixedNow }),
+      ...(reference && { limits: overLimit, past }), ...(record && { path: summariseRep(path, rule, found.map(f => f.id)) }) });
     for (const f of found) faults[f.id] = (faults[f.id] ?? 0) + 1;
     if (backMode === 'bottom') log.rep(bottom.filter(f => f.back).map(f => ({ ...f.back, t: f.t })));
     // Anything already said during the rep, or in the one before, isn't said again now
-    const after = !cued && found[0] && found[0].id !== lastCue && reps.length < target ? found[0] : null;
+    const after = !record && !cued && found[0] && found[0].id !== lastCue && reps.length < target ? found[0] : null;
     lastCue = after?.id ?? cued;
-    cued = null; frames = []; reached = 0;
+    cued = null; frames = []; path = []; reached = 0; turn.reset();
     if (after) return { say: `${reps.length}. ${after.cue}`, cue: after.cue };
     const count = repCall(reps.length, target);
     return better && found.length === 0 ? { say: `${count.replace(/\.$/, '')}. Better.`, cue: 'Better', good: true } : { say: count };
@@ -247,7 +256,10 @@ function createRepCoach(exercise, view, limits, wantSide, baseline) {
       if (value !== null) {
         down = value >= (down ? rule.up_at : rule.down_at);
         reached = Math.max(reached, value);
-        if (down) { frames.push({ t, values, back }); lastDown = lastActive = t; } else if (value < rule.tried_at * RISEN) { if (backMode === 'steady') log.hold(t, back); else if (backMode === 'bottom') log.stand(t, back); }
+        const way = turn.next(value), frame = { t, values, back, depth: value, way };
+        if (compared.length) frame.past = Object.fromEntries(compared.map(f => [f.id, reference.excess(f, values, value, way)]));
+        if (value >= rule.tried_at) path.push(frame);
+        if (down) { frames.push(frame); lastDown = lastActive = t; } else if (value < rule.tried_at * RISEN) { if (backMode === 'steady') log.hold(t, back); else if (backMode === 'bottom') log.stand(t, back); }
       }
       if (counter.update(t - t0, value !== null && down)) { const said = finishRep(); return status(said); }
       if (value !== null && down) {
@@ -257,7 +269,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline) {
       if (value !== null && !down && value < rule.tried_at * RISEN) {
         const missed = reached >= rule.tried_at && reached < rule.down_at;
         // A finished rep is counted a moment after rising. Anything still here later was a twitch
-        if (reached < rule.down_at || t - lastDown > TWITCH_MS) { reached = 0; frames = []; cued = null; }
+        if (reached < rule.down_at || t - lastDown > TWITCH_MS) { reached = 0; frames = []; path = []; cued = null; turn.reset(); }
         if (missed) return status({ say: exercise.tracking.missed_say ?? "Not low enough to count. Go lower only if it's comfortable.", cue: 'That one didn\'t count' });
       }
       // They've stopped early, or walked off
@@ -267,7 +279,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline) {
     finish() {
       const focus = track.watched.find(f => (faults[f.id] ?? 0) >= Math.max(2, reps.length * FOCUS_SHARE));
       const back = log.finish();
-      return resultOf(exercise, { view, side: wantSide ?? track.side, target, reps, faults, ...(focus && { focus: focus.id }), ...(back && { back }) });
+      return resultOf(exercise, { view, side: wantSide ?? track.side, target, reps, faults, ...(reference && { compared: true }), ...(focus && { focus: focus.id }), ...(back && { back }) });
     },
   };
 }
