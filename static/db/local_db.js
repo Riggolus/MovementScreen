@@ -235,11 +235,21 @@ export function getReplay(assessmentId) {
 // Workouts
 // ---------------------------------------------------------------------------
 
-/** Add one or more. Adds all of them or none. */
+/** Add one or more. Adds all of them or none. @returns {Promise<number[]>} their ids */
 export function addWorkouts(records) {
   return openDB().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(WORKOUTS, 'readwrite');
-    for (const r of records) tx.objectStore(WORKOUTS).add(r);
+    const added = records.map(r => tx.objectStore(WORKOUTS).add(r));
+    tx.oncomplete = () => resolve(added.map(a => a.result));
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('There may not be enough space.'));
+  }));
+}
+
+/** Replaces a saved one, found by its id. */
+export function changeWorkout(record) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(WORKOUTS, 'readwrite');
+    tx.objectStore(WORKOUTS).put(record);
     tx.oncomplete = () => resolve();
     tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('There may not be enough space.'));
   }));

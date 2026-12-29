@@ -6,10 +6,11 @@
 import { createWorkout, stepName, doseOf, minutesOf, STARTER } from './workout.js';
 import { forSide } from './coach.js';
 import { recordOf, comparison } from './history.js';
+import { lastLoad, mountFeel, withFeel } from './effort.js';
 import { backLine } from './back_log.js';
 import { backShapeHtml } from '../spine/back_shape.js';
 import { createSpineTracker } from '../spine/spine_tracker.js';
-import { addWorkouts, getWorkouts } from '../db/local_db.js';
+import { addWorkouts, changeWorkout, getWorkouts } from '../db/local_db.js';
 import { listExercises, getExercise } from './library.js';
 import { exerciseScene } from '../demos/scenes.js';
 import { playDemo } from '../demos/player.js';
@@ -424,10 +425,21 @@ export function createExerciseView(root, app) {
     if (!record) { note.remove(); return; }
     try {
       const earlier = await getWorkouts();
-      await addWorkouts([record]);
+      const [id] = await addWorkouts([record]);
       if (!note.isConnected) return;
       note.textContent = 'Saved. See it under Progress, Workouts.';
-      root.querySelectorAll('[data-last]').forEach(el => { el.textContent = comparison(record, earlier, el.dataset.last) ?? ''; });
+      let saved = { ...record, id };
+      const compare = () => root.querySelectorAll('[data-last]').forEach(el => { el.textContent = comparison(saved, earlier, el.dataset.last) ?? ''; });
+      compare();
+      plan.items.forEach(({ exercise }, item) => {
+        // Once for each exercise, even if the workout has it twice
+        if (!saved.sets.some(s => s.exercise === exercise.id) || plan.items.findIndex(i => i.exercise.id === exercise.id) !== item) return;
+        mountFeel($(`[data-feel="${item}"]`), exercise, lastLoad(earlier, exercise.id), async feel => {
+          saved = withFeel(saved, exercise.id, feel);
+          compare();
+          await changeWorkout(saved);
+        });
+      });
     } catch (err) {
       console.error('Workout not saved', err);
       note.textContent = `This workout could not be saved. ${err?.message ?? ''}`;
@@ -451,6 +463,7 @@ export function createExerciseView(root, app) {
         ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || '<p class="guided-lead">No form problems seen from this camera view.</p>' : ''}
         ${isAdmin() ? comparisonHtml(sets) : ''}
         ${backs.length ? `<div class="link-card"><h3>Your back</h3>${backs.map(s => `<p>${s.report.set}: ${escape(backLine(s.result.back) ?? 'Too short to compare the start and end')}</p>`).join('')}${shown ? backShapeHtml(shown.result.back.shapes) : ''}</div>` : ''}
+        <div data-feel="${item}"></div>
         <p class="workout-last" data-last="${escape(exercise.id)}"></p>`;
     };
     const worked = done.some(d => d.report.worked);

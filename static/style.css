@@ -1915,3 +1915,14 @@ body {
 .draft-form .draft-tick { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: 8px; font-weight: 400; }
 .draft-tick input { width: 20px; height: 20px; accent-color: var(--primary); }
 .draft-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0 12px; }
+
+/* Weight used, and how hard it felt */
+.feel-weight { display: block; font-weight: 600; }
+.feel-weight small { display: block; font-weight: 400; color: var(--text-2); }
+.feel-weight input { display: block; width: 100%; max-width: 180px; margin-top: 6px; padding: 12px; font: inherit; font-size: 16px; font-weight: 400; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-sm); }
+.feel fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.feel .feel-weight ~ fieldset { margin-top: 16px; }
+.feel legend { padding: 0; font-weight: 600; }
+.feel .ob-chip-row { margin-top: 10px; }
+.feel .ob-chip { flex: 1 1 120px; min-height: 48px; }
+.feel .ob-chip small { display: block; font-size: 12px; opacity: .8; }

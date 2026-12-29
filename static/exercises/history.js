@@ -7,6 +7,7 @@
 import { backLine } from './back_log.js';
 import { isShape } from '../spine/back_shape.js';
 import { icon } from '../icons.js';
+import { effortText, isEffort, isLoad, loadText } from './effort.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -35,18 +36,20 @@ export function totalsOf(record, exercise) {
   return {
     name, unit, checked: sets.some(s => s.checked), sets: sets.length, value: unit === 'reps' ? sum(s => s.done) : Math.max(...sets.map(s => s.done)),
     good: counted.length ? { reps: sum(s => s.good), of: counted.reduce((n, s) => n + s.done, 0) } : null,
+    load: Math.max(0, ...sets.map(s => s.load ?? 0)) || null, effort: sets.findLast(s => s.effort)?.effort ?? null,
     faults: [...faults].map(([fault, count]) => ({ name: fault, count })),
     backs: sets.map(s => backLine(s.back)).filter(Boolean),
   };
 }
-const valueText = t => (t.unit === 'reps' ? plural(t.value, 'rep') : `${t.sets > 1 ? 'longest ' : ''}${plural(t.value, 'second')}`);
+const valueText = t => `${t.unit === 'reps' ? plural(t.value, 'rep') : `${t.sets > 1 ? 'longest ' : ''}${plural(t.value, 'second')}`}${t.load ? ` with ${loadText(t.load)}` : ''}`;
+const feltText = t => (t.effort ? `, ${effortText(t.effort)}` : '');
 
 /** @param {Object[]} earlier - newest first */
 export function comparison(record, earlier, exercise) {
   const now = totalsOf(record, exercise), before = earlier.map(r => totalsOf(r, exercise)).find(Boolean);
-  if (!now || !before || now.unit !== before.unit || !now.checked) return null; // a timer always runs its full time
+  if (!now || !before || now.unit !== before.unit || !(now.checked || now.load || now.effort)) return null; // a timer always runs its full time
   const good = t => (t.good ? `, ${t.good.reps} with good form` : '');
-  return `Last time: ${valueText(before)}${good(before)}. Now: ${valueText(now)}${good(now)}.`;
+  return `Last time: ${valueText(before)}${good(before)}${feltText(before)}. Now: ${valueText(now)}${good(now)}${feltText(now)}.`;
 }
 
 /** The list for Progress, newest first. */
@@ -57,7 +60,7 @@ export function workoutsHtml(records) {
     const rows = [...new Set(r.sets.map(s => s.exercise))].map(id => {
       const t = totalsOf(r, id), last = comparison(r, records.slice(i + 1), id);
       return `<h3>${escape(t.name)}</h3>
-        <p>${plural(t.sets, 'set')}, ${valueText(t)}${t.good ? `, ${t.good.reps} of ${t.good.of} with good form` : ''}</p>
+        <p>${plural(t.sets, 'set')}, ${valueText(t)}${t.good ? `, ${t.good.reps} of ${t.good.of} with good form` : ''}${feltText(t)}</p>
         ${t.faults.map(f => `<p>${escape(f.name)}: ${plural(f.count, t.unit === 'reps' ? 'rep' : 'time')}</p>`).join('')}
         ${[...new Set(t.backs)].map(b => `<p>${escape(b)}</p>`).join('')}
         ${last ? `<p class="workout-last">${escape(last)}</p>` : ''}`;
@@ -93,8 +96,8 @@ const isWhole = n => Number.isInteger(n) && n >= 0 && n < 1e5;
 export function readWorkout(raw) {
   if (!raw || typeof raw.recorded_at !== 'string' || Number.isNaN(Date.parse(raw.recorded_at)) || typeof raw.name !== 'string' || !Array.isArray(raw.sets)) return null;
   const sets = raw.sets.filter(s => s && typeof s.exercise === 'string' && typeof s.name === 'string' && ['reps', 'seconds'].includes(s.unit) && isWhole(s.done) && isWhole(s.target))
-    .map(({ good, back, faults, ...s }) => ({
-      ...s, ...(isWhole(good) && { good }),
+    .map(({ good, back, faults, load, effort, ...s }) => ({
+      ...s, ...(isWhole(good) && { good }), ...(isLoad(load) && { load }), ...(isEffort(effort) && { effort }),
       faults: Array.isArray(faults) ? faults.filter(f => typeof f?.name === 'string' && isWhole(f.count)) : [],
       ...(readBack(back) && { back: readBack(back) }),
     }));
