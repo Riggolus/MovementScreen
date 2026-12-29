@@ -23,6 +23,8 @@ import { getBody, leanAllowance } from '../analysis/body_measurements.js';
 import { canRecord, draftFrom, getReference, recordingOf, referenceFor } from '../reference/reference.js';
 import { isAdmin } from '../reference/admin.js';
 import { loadPublished, publishedFor } from '../reference/published.js';
+import { createSpeedLog } from '../speed/rep_speed.js';
+import { mountSpeedCard, SPEED_EXERCISES, showTrial, speedTrialOf, trialFrom } from '../speed/speed_view.js';
 import { comparisonHtml, mountReferenceCard, showReview } from '../reference/reference_view.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -33,7 +35,7 @@ const LEVEL = {
 };
 const VIEW_NAME = { anterior: 'Face the camera', lateral: 'Side-on' };
 const LOOK = { good: 'rgba(16,185,129,.9)', wait: 'rgba(99,102,241,.85)', fix: 'rgba(250,204,21,.95)' };
-const RETRACK_EVERY_MS = 5000;
+const RETRACK_EVERY_MS = 5000, SEE_LAST_REP_MS = 1300;
 const PHASES = [['warm-up', 'Warm-up'], ['main', 'Strength and core'], ['cool-down', 'Cool-down']];
 const GROUPS = [
   ['Warm-up and mobility', ['mobility']], ['Legs', ['squat', 'single-leg', 'hinge', 'accessory']], ['Push and pull', ['push', 'pull']],
@@ -196,10 +198,12 @@ export function createExerciseView(root, app) {
           <button class="guided-link" data-go="home">${leave.name}</button>
         </div>
         <div data-reference></div>
+        <div data-speed></div>
         ${draftNote([{ exercise }])}
       </div>`;
     // A recording can only be saved for an exercise that has been approved
     if (isAdmin() && canRecord(exercise) && exercise.review.status !== 'draft') mountReferenceCard($('[data-reference]'), exercise, { record: side => record(exercise, side), review: saved => review(exercise, saved) });
+    if (isAdmin() && SPEED_EXERCISES.includes(exercise.id)) mountSpeedCard($('[data-speed]'), exercise, { start: setup => timeReps(exercise, setup), show: trial => showSpeed(exercise, trial) });
     demo($('.movement-demo'), exercise, view, dose.each_side ? 'left' : null);
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => showIntro(exercise, b.dataset.view)));
     $('[data-go=start]').addEventListener('click', () => run({ name: exercise.name, items: [{ exercise, view: view ?? undefined }], back: message => showIntro(exercise, view, message) }));
@@ -221,6 +225,22 @@ export function createExerciseView(root, app) {
   function review(exercise, draft) {
     close();
     showReview(root, exercise, draft, { done: () => showIntro(exercise), record: () => record(exercise, exercise.dose.each_side ? draft.views[exercise.guide.views[0]]?.side ?? 'left' : null) });
+  }
+
+  /** The admin's trial of speed and power. Form is checked as usual. */
+  function timeReps(exercise, setup) {
+    run({
+      name: `${exercise.name}: speed trial`, items: [{ exercise: speedTrialOf(exercise), views: ['lateral', 'lateral'] }], speed: setup.lengths,
+      back: message => showIntro(exercise, undefined, message),
+      onDone: (done, _, speed) => {
+        const trial = trialFrom(exercise, setup, done, speed);
+        if (trial) showSpeed(exercise, trial); else showIntro(exercise, undefined, 'No reps were counted. Try again, side-on, with your whole body in view.');
+      },
+    });
+  }
+  function showSpeed(exercise, trial) {
+    close();
+    showTrial(root, exercise, trial, () => showIntro(exercise));
   }
 
   /** What to read from across the room while resting. */
@@ -271,9 +291,11 @@ export function createExerciseView(root, app) {
     let stopped = false, raf = 0, wakeLock = null, stream = null, landmarker = null, tracker = null, tooSlow = false, retrackedAt = 0, shown = null, resting = null;
     const workout = createWorkout(items, app.getLimits(), app.getSpine(), referenceOf);
     const recorder = plan.onDone ? createReplayRecorder() : null; // joint positions, to watch back
-    let recording = -1;
+    const speed = plan.speed ? createSpeedLog(plan.speed) : null;
+    let recording = -1, ending = 0;
     const stop = () => {
       stopped = true;
+      clearTimeout(ending);
       tracker?.release();
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach(t => t.stop());
@@ -286,7 +308,7 @@ export function createExerciseView(root, app) {
       stop();
       stopRunning = null;
       say('All done. Well done.');
-      if (plan.onDone) plan.onDone(workout.done, recorder.finish().segments); else showSummary(plan, workout.done, tooSlow);
+      if (plan.onDone) plan.onDone(workout.done, recorder.finish().segments, speed); else showSummary(plan, workout.done, tooSlow);
     };
     // Leaving halfway keeps what was done
     stopRunning = () => {
@@ -304,9 +326,11 @@ export function createExerciseView(root, app) {
     const setText = (selector, text) => { const el = $(selector); if (el.textContent !== text) el.textContent = text; };
     /** @returns {string} how to draw the person */
     function step(landmarks, now, aspect, back) {
-      const s = workout.tick(landmarks, now, aspect, back);
+      const finished = workout.done.length, s = workout.tick(landmarks, now, aspect, back), set = workout.done.length;
       if (s.say && s.mode !== 'done') say(s.say);
-      if (s.mode === 'done') { finish(); return 'good'; }
+      speed?.add(landmarks, now, { set, working: s.mode === 'work' && set === finished, started: s.started, side: workout.side });
+      // The last rep is counted before they are fully upright, and its speed needs all of it
+      if (s.mode === 'done') { if (speed) ending ||= setTimeout(finish, SEE_LAST_REP_MS); else finish(); return 'good'; }
       setText('.spine-step', s.heading);
       setText('.position-message', s.message);
       setText('.exercise-cue', s.cue?.text ?? '');

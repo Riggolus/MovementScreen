@@ -143,7 +143,7 @@ export function createWorkout(items, limits, baseline = null, referenceOf = () =
     },
     /**
      * Once per camera frame.
-     * @returns {{ mode: 'work' | 'rest' | 'done', heading, message, progress, look: 'good' | 'wait' | 'fix', cue: {text, good}|null, say: string|null, rest?, retrack? }}
+     * @returns {{ mode: 'work' | 'rest' | 'done', heading, message, progress, look: 'good' | 'wait' | 'fix', cue: {text, good}|null, say: string|null, rest?, retrack?, started? }}
      */
     tick(landmarks, now, aspect, back = null) {
       if (over) return { mode: 'done', say: null };
@@ -161,7 +161,7 @@ export function createWorkout(items, limits, baseline = null, referenceOf = () =
       if (s.cue) cue = { text: s.cue, good: !!s.good, until: now + CUE_MS };
       else if (cue && now > cue.until) cue = null;
       const state = { mode: 'work', heading: items.length > 1 ? `${step.exercise.name}: ${stepName(step).toLowerCase()}` : stepName(step), message: s.message, progress: s.progress,
-        look: !s.ok ? 'wait' : cue && !cue.good ? 'fix' : 'good', cue, say: spoken, retrack: !!s.retrack };
+        look: !s.ok ? 'wait' : cue && !cue.good ? 'fix' : 'good', cue, say: spoken, retrack: !!s.retrack, started: s.phase !== 'ready' };
       if (s.phase !== 'done') return state;
       finishSet();
       if (index === steps.length) { over = true; return { ...state, mode: 'done' }; }
