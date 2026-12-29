@@ -183,7 +183,8 @@ const waiting = ({ message, progress, ok, retrack }) => ({ phase: 'ready', messa
 const withoutRepeats = found => found.filter(f => !found.some(o => o.id === f.unless));
 
 // ── Reps ──────────────────────────────────────────────────
-function createRepCoach(exercise, view, limits, wantSide, baseline, reference, record) {
+function createRepCoach(exercise, view, limits, wantSide, baseline, given, record) {
+  const reference = given?.measure === exercise.tracking.reps[view].measure ? given : null; // it may be for another version of the exercise
   const track = createTracking(exercise, view, limits, wantSide), rule = exercise.tracking.reps[view], target = exercise.dose.reps;
   const counter = createRepTracker(), reps = [], faults = {}, log = createBackLog(baseline);
   const compared = reference ? track.watched.filter(reference.covers) : [], turn = createTurn();

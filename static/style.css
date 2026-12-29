@@ -1892,3 +1892,8 @@ body {
 .reference-margin p:empty { display: none; }
 .reference-margin input { width: 72px; padding: 8px; font: inherit; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-sm); }
 .guided-note + .reference-margin { margin-top: 12px; }
+.link-card .exercise-sets { margin: 14px 0 0; padding: 0; }
+.link-card .exercise-sets li { flex-wrap: wrap; align-items: center; color: var(--text); }
+.link-card .exercise-sets small { display: block; color: var(--text-2); }
+.admin-sign-in summary { cursor: pointer; }
+.admin-sign-in input { display: block; width: 100%; max-width: 360px; margin: 6px 0 12px; padding: 12px; font: inherit; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-sm); }

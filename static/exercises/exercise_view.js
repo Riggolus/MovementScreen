@@ -20,7 +20,9 @@ import { toSquare } from '../analysis/geometry.js';
 import { say, hush, primeVoice } from '../voice.js';
 import { icon } from '../icons.js';
 import { getBody, leanAllowance } from '../analysis/body_measurements.js';
-import { canRecord, draftFrom, getReference, isCoachMode, recordingOf, referenceFor } from '../reference/reference.js';
+import { canRecord, draftFrom, getReference, recordingOf, referenceFor } from '../reference/reference.js';
+import { isAdmin } from '../reference/admin.js';
+import { loadPublished, publishedFor } from '../reference/published.js';
 import { comparisonHtml, mountReferenceCard, showReview } from '../reference/reference_view.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -41,10 +43,10 @@ const LIST_KEY = 'ms_exercise_list';
 const isListOpen = () => { try { return localStorage.getItem(LIST_KEY) === 'open'; } catch { return false; } };
 /** More lean to allow for long thighs or a short back, when their lengths are known. */
 const ownLean = () => { const lengths = getBody()?.lengths; return lengths ? leanAllowance(lengths) : 0; };
-/** A coach's reps to compare with. Only in coach mode while this is being tried out. */
+/** What reps are compared with: the published baseline, or one the admin is trying out on this phone. */
 function referenceOf(id, view) {
-  const saved = isCoachMode() ? getReference(id) : null;
-  return saved?.active ? referenceFor(saved, view, ownLean()) : null;
+  const trying = isAdmin() ? getReference(id) : null;
+  return referenceFor(trying?.active ? trying : publishedFor(id), view, ownLean());
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -97,6 +99,7 @@ export async function mountExerciseList(root, open, openPlan) {
 export function createExerciseView(root, app) {
   let stopRunning = null, visit = 0, facing = 'user', ultraWide = false;
   const $ = s => root.querySelector(s);
+  loadPublished();
 
   function close() {
     visit++;
@@ -111,6 +114,7 @@ export function createExerciseView(root, app) {
     root.innerHTML = '<div class="guided"><p class="guided-lead" role="status">Getting ready…</p></div>';
     try {
       const items = await Promise.all(plan.items.map(async i => ({ exercise: await getExercise(i), view: i.view, views: i.views, sets: i.sets })));
+      await loadPublished();
       if (mine !== visit) return;
       if (items.length === 1) showIntro(items[0].exercise); else showWorkout(plan.name, items);
     } catch (err) {
@@ -187,7 +191,7 @@ export function createExerciseView(root, app) {
         <div data-reference></div>
         ${draftNote([{ exercise }])}
       </div>`;
-    if (isCoachMode() && canRecord(exercise)) mountReferenceCard($('[data-reference]'), exercise, { record: () => record(exercise), review: saved => review(exercise, saved) });
+    if (isAdmin() && canRecord(exercise)) mountReferenceCard($('[data-reference]'), exercise, { record: () => record(exercise), review: saved => review(exercise, saved) });
     demo($('.movement-demo'), exercise, view, dose.each_side ? 'left' : null);
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => showIntro(exercise, b.dataset.view)));
     $('[data-go=start]').addEventListener('click', () => run({ name: exercise.name, items: [{ exercise, view: view ?? undefined }], back: message => showIntro(exercise, view, message) }));
@@ -413,7 +417,7 @@ export function createExerciseView(root, app) {
         ${plan.items.length > 1 ? `<h2 class="section-title">${escape(exercise.name)}</h2>` : ''}
         ${sets.length ? `<ul class="exercise-sets">${sets.map(s => `<li><span>${s.report.set}</span><strong>${s.report.did}${s.report.checked && s.report.reps.length ? `<small>${s.report.reps.filter(r => r.ok).length} with good form</small>` : ''}</strong></li>`).join('')}</ul>` : '<p class="guided-lead">Not done this time.</p>'}
         ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || '<p class="guided-lead">No form problems seen from this camera view.</p>' : ''}
-        ${comparisonHtml(sets)}
+        ${isAdmin() ? comparisonHtml(sets) : ''}
         ${backs.length ? `<div class="link-card"><h3>Your back</h3>${backs.map(s => `<p>${s.report.set}: ${escape(backLine(s.result.back) ?? 'Too short to compare the start and end')}</p>`).join('')}${shown ? backShapeHtml(shown.result.back.shapes) : ''}</div>` : ''}
         <p class="workout-last" data-last="${escape(exercise.id)}"></p>`;
     };

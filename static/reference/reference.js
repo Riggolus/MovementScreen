@@ -171,6 +171,7 @@ export function referenceFor(record, viewName, leanAllowance = 0) {
   const extra = { trunk_lean: Math.max(0, leanAllowance - (record.lean_allowance ?? 0)) };
   const normal = (measure, depth, way) => valueAt(view, path(way, measure), depth);
   return {
+    measure: view.measure,
     /** The furthest a value may go at this depth, or null. */
     limit(measure, depth, way) {
       const v = normal(measure, depth, way), family = familyOf(measure);
@@ -210,7 +211,7 @@ export function amount(measure, value) {
 }
 
 // ── Keeping it ────────────────────────────────────────────
-const KEY = 'ms_references', MODE_KEY = 'ms_coach_mode'; // both are part of a backup, like other settings
+const KEY = 'ms_references'; // part of a backup, like other settings
 
 /** A record the app can rely on, or null. It may come from a restored backup, or later a server. */
 export function readReference(raw) {
@@ -235,5 +236,3 @@ export function deleteReference(exercise) {
   const { [exercise]: _, ...rest } = readAll();
   localStorage.setItem(KEY, JSON.stringify(rest));
 }
-export const isCoachMode = () => { try { return localStorage.getItem(MODE_KEY) === '1'; } catch { return false; } };
-export const setCoachMode = on => localStorage.setItem(MODE_KEY, on ? '1' : '0');

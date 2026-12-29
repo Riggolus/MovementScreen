@@ -4,6 +4,7 @@
  */
 import { icon } from '../icons.js';
 import { getAssessments, getAllEntries, addEntries, getWorkouts, addWorkouts } from '../db/local_db.js';
+import { mountAdminPanel } from '../reference/admin_panel.js';
 import { mountCalibrationPanel } from '../calibration/calibration_panel.js';
 import { writeBackup, readBackup, newEntries, newWorkouts, writeCsv } from './backup.js';
 
@@ -53,8 +54,10 @@ export function mountDataPanel(root, { thresholds, visible }) {
       </div>
       <p class="data-status" id="d-csv-status" role="status"></p>
     </div>
-    <div id="d-calib"></div>`;
+    <div id="d-calib"></div>
+    <div id="d-admin"></div>`;
   mountCalibrationPanel(root.querySelector('#d-calib'), (pieces, type, name) => download(pieces, type, name));
+  mountAdminPanel(root.querySelector('#d-admin'), download);
   const $ = id => root.querySelector(`#${id}`);
   const status = $('d-status'), confirmBox = $('d-confirm'), file = $('d-file');
 

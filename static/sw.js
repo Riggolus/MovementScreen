@@ -1,10 +1,13 @@
-const CACHE = 'movementscreen-v85';
+const CACHE = 'movementscreen-v86';
 // Optional 30 MB model: fetched only when turned on, and kept across app updates.
 const MODEL_CACHE = 'movementscreen-models-1';
 // Exercises are downloaded when first opened, and kept across app updates
 const EXERCISE_CACHE = 'movementscreen-exercises-1';
-const isExercise = url => /^\/static\/exercises\/library\/.+\.json$/.test(url.pathname) && url.searchParams.has('v');
+const isExercise = url => /^\/(static\/exercises\/library\/.+\.json|api\/exercises\/[^/]+)$/.test(url.pathname) && url.searchParams.has('v');
 const EXERCISE_LIST = '/static/exercises/library/index.json';
+// These change without an app update, so the newest is asked for first. The last copy is for offline use
+const CHANGES = [EXERCISE_LIST, '/api/exercises', '/api/baselines'];
+const GIVE_UP_MS = 4000; // a sleeping server takes a minute, so don't wait when there is a copy
 const isOptionalModel = url => url.pathname.endsWith('/pose_landmarker_heavy.task');
 
 const ASSETS = [
@@ -54,6 +57,9 @@ const ASSETS = [
   '/static/reference/reference.js',
   '/static/reference/reference_view.js',
   '/static/reference/range_overlay.js',
+  '/static/reference/admin.js',
+  '/static/reference/admin_panel.js',
+  '/static/reference/published.js',
   '/static/plans/rules.js',
   '/static/plans/plan.js',
   '/static/plans/request.js',
@@ -123,18 +129,8 @@ self.addEventListener('fetch', event => {
   // Let CDN requests (MediaPipe, Google Fonts) go straight to network
   if (url.origin !== self.location.origin) return;
 
-  // New exercises should show up without an app update, so ask the network first
-  if (url.pathname === EXERCISE_LIST) {
-    event.respondWith(
-      fetch(event.request).then(response => {
-        if (!response.ok) throw new Error(response.status);
-        const copy = response.clone();
-        event.waitUntil(caches.open(CACHE).then(cache => cache.put(event.request, copy)));
-        return response;
-      }).catch(async () => (await caches.match(event.request)) ?? Response.error())
-    );
-    return;
-  }
+  if (CHANGES.includes(url.pathname)) { event.respondWith(newestOf(event)); return; }
+  if (url.pathname.startsWith('/api/') && !isExercise(url)) return;
 
   event.respondWith(
     caches.match(event.request).then(cached => {
@@ -155,3 +151,16 @@ self.addEventListener('fetch', event => {
     })
   );
 });
+
+async function newestOf(event) {
+  const kept = await caches.match(event.request);
+  const fresh = fetch(event.request).then(response => {
+    if (!response.ok) throw new Error(response.status);
+    const copy = response.clone();
+    return caches.open(EXERCISE_CACHE).then(cache => cache.put(event.request, copy)).then(() => response, () => response);
+  });
+  event.waitUntil(fresh.catch(() => {}));
+  if (!kept) return fresh.catch(() => Response.error());
+  const late = new Promise(done => setTimeout(() => done(kept), GIVE_UP_MS));
+  return Promise.race([fresh.catch(() => kept), late]);
+}

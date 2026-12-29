@@ -1,22 +1,24 @@
 /**
  * library.js
- * Finds and downloads exercises, one file each. The address holds the version, so
- * sw.js can keep a download for offline use and a new version replaces it.
+ * Finds and downloads exercises, from the database or else from the app's own files.
+ * The address holds the version, so sw.js can keep a download for offline use and a
+ * new version replaces it.
  */
 import { FORMAT, isId, problemsIn } from './schema.js';
 
-const ROOT = '/static/exercises/library';
+const API = '/api/exercises', ROOT = '/static/exercises/library';
+const WAIT_MS = 6000;
 const loaded = new Map();
 
-async function getJson(url) {
-  const response = await fetch(url);
+async function getJson(url, options) {
+  const response = await fetch(url, options);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return response.json();
 }
 
 /** Every exercise on offer: [{ id, version, name, summary, coaching }] */
 export async function listExercises() {
-  const { exercises } = await getJson(`${ROOT}/index.json`);
+  const { exercises } = await getJson(API, { signal: AbortSignal.timeout(WAIT_MS) }).catch(() => getJson(`${ROOT}/index.json`));
   return exercises.filter(e => isId(e.id) && Number.isInteger(e.version));
 }
 
@@ -25,7 +27,7 @@ export async function getExercise({ id, version }) {
   const key = `${id}@${version}`;
   if (loaded.has(key)) return loaded.get(key);
   let exercise;
-  try { exercise = await getJson(`${ROOT}/${id}.json?v=${version}`); } catch {
+  try { exercise = await getJson(`${API}/${id}?v=${version}`, { signal: AbortSignal.timeout(WAIT_MS) }).catch(() => getJson(`${ROOT}/${id}.json?v=${version}`)); } catch {
     throw new Error('This exercise could not be downloaded. Connect to the internet and try again.');
   }
   if (exercise?.format > FORMAT) throw new Error('This exercise needs a newer version of the app.');

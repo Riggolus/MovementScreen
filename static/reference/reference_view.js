@@ -1,11 +1,13 @@
 /**
  * reference_view.js
- * Coach mode: the card on an exercise's page, checking a new recording, and how
+ * For the admin: the card on an exercise's page, checking a new recording, and how
  * a set compared with it.
  */
 import { mountReplay } from '../replay/replay_view.js';
 import { measureSegment, rangeOverlay } from './range_overlay.js';
-import { FAMILIES, MIN_REPS, PARTS, amount, deleteReference, familyOf, getReference, isReady, openReplay, outlineOf, referenceFor, saveReference, variationIn } from './reference.js';
+import { getVersion, listVersions, publish, saveDraft, withdraw } from './admin.js';
+import { loadPublished } from './published.js';
+import { FAMILIES, MIN_REPS, PARTS, amount, deleteReference, familyOf, getReference, isReady, openReplay, outlineOf, readReference, referenceFor, saveReference, variationIn } from './reference.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -13,37 +15,63 @@ const VIEW = { anterior: 'From the front', lateral: 'From the side' };
 const shortDate = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const depthText = (measure, depth) => (measure === 'knee_bend' ? `Knees bent ${Math.round(depth)}°` : `Hips down ${Math.round(depth * 100)}% of standing height`);
 
+const STATUS = { draft: 'draft', published: 'published to everyone', retired: 'no longer used' };
+/** The first tap only asks. */
+function sure(button, question, job) {
+  const label = button.textContent;
+  let armed = false, timer;
+  button.addEventListener('click', () => {
+    clearTimeout(timer);
+    if (armed) { armed = false; button.textContent = label; job(); return; }
+    armed = true;
+    button.textContent = question;
+    timer = setTimeout(() => { armed = false; button.textContent = label; }, 4000);
+  });
+}
+
 /** @param {{record: () => void, review: (saved: Object) => void}} actions */
 export function mountReferenceCard(el, exercise, actions) {
   const saved = getReference(exercise.id);
   const counts = saved && Object.entries(VIEW).map(([v, name]) => `${plural(saved.views[v]?.reps.filter(r => r.use).length ?? 0, 'rep')} ${name.toLowerCase()}${isReady(saved, v) ? '' : ' (not compared)'}`).join(', ');
   el.innerHTML = `
     <div class="link-card">
-      <h3>Your technique</h3>
-      ${saved ? `<p>Recorded ${shortDate(saved.recorded_at)}. ${counts}.</p>
-        <label class="data-check"><input type="checkbox" data-ref="active" ${saved.active ? 'checked' : ''}><span>Compare reps with it on this phone</span></label>`
-    : '<p>Record five good reps from the front and five from the side. Later reps are then compared with yours. You can then watch them back as a moving skeleton. Only joint positions are kept, never video, and they stay on this phone.</p>'}
+      <h3>Your technique (admin)</h3>
+      ${saved ? `<p>On this phone: recorded ${shortDate(saved.recorded_at)}. ${counts}.</p>
+        <label class="data-check"><input type="checkbox" data-ref="active" ${saved.active ? 'checked' : ''}><span>Try it on this phone, instead of the published one</span></label>`
+    : '<p>Record five good reps from the front and five from the side, then watch them back as a moving skeleton. Only joint positions are kept, never video. Nobody else is compared with them until you publish.</p>'}
       <div class="data-actions">
         <button type="button" class="btn-ghost" data-ref="record">${saved ? 'Record again' : 'Record my technique'}</button>
-        ${saved ? '<button type="button" class="btn-ghost" data-ref="review">Review</button><button type="button" class="btn-ghost" data-ref="delete">Delete</button>' : ''}
+        ${saved ? '<button type="button" class="btn-ghost" data-ref="review">Review and publish</button><button type="button" class="btn-ghost" data-ref="delete">Delete from this phone</button>' : ''}
       </div>
+      <div data-versions><p class="data-note">Looking up saved versions…</p></div>
       <p class="data-status" role="status"></p>
     </div>`;
-  const on = (name, event, job) => el.querySelector(`[data-ref=${name}]`)?.addEventListener(event, e => {
-    try { job(e); } catch (err) { el.querySelector('.data-status').textContent = `That didn't work. ${err?.message ?? ''}`; }
-  });
-  on('active', 'change', e => { saved.active = e.target.checked; saveReference(saved); });
-  on('record', 'click', actions.record);
-  on('review', 'click', () => actions.review(saved));
-  on('delete', 'click', ({ target }) => {
-    if (!target.dataset.armed) {
-      target.dataset.armed = '1';
-      target.textContent = 'Tap again to delete';
-      setTimeout(() => { delete target.dataset.armed; target.textContent = 'Delete'; }, 3000);
-      return;
-    }
-    deleteReference(exercise.id);
-    mountReferenceCard(el, exercise, actions);
+  const $ = s => el.querySelector(s), again = () => mountReferenceCard(el, exercise, actions);
+  const attempt = async job => { try { await job(); } catch (err) { $('.data-status').textContent = err?.message ?? "That didn't work."; } };
+  $('[data-ref=active]')?.addEventListener('change', e => attempt(() => { saved.active = e.target.checked; saveReference(saved); }));
+  $('[data-ref=record]').addEventListener('click', actions.record);
+  $('[data-ref=review]')?.addEventListener('click', () => actions.review(saved));
+  if (saved) sure($('[data-ref=delete]'), 'Tap again to delete', () => attempt(() => { deleteReference(exercise.id); again(); }));
+
+  attempt(async () => {
+    const box = $('[data-versions]');
+    let versions;
+    try { versions = await listVersions(exercise.id); } catch (err) { box.innerHTML = ''; throw err; }
+    if (!box.isConnected) return;
+    box.innerHTML = versions.length === 0 ? '<p class="data-note">Nothing is saved online yet.</p>' : `
+      <ul class="exercise-sets">${versions.map(({ version, status, created_at }) => `
+        <li><span>Version ${Number(version)}<small>${shortDate(created_at)}, ${STATUS[status] ?? ''}</small></span>
+          <span class="data-actions"><button type="button" class="btn-ghost" data-open="${Number(version)}">Open</button>
+          ${status === 'published' ? '<button type="button" class="btn-ghost" data-withdraw>Stop using</button>' : `<button type="button" class="btn-ghost" data-publish="${Number(version)}">Publish</button>`}</span></li>`).join('')}</ul>`;
+    const change = job => attempt(async () => { await job(); await loadPublished({ force: true }); again(); });
+    box.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => attempt(async () => {
+      const record = readReference(await getVersion(exercise.id, b.dataset.open));
+      if (!record) throw new Error("This version can't be opened in this version of the app.");
+      if (box.isConnected) actions.review(record);
+    })));
+    box.querySelectorAll('[data-publish]').forEach(b => sure(b, 'Tap again to publish to everyone', () => change(() => publish(exercise.id, b.dataset.publish))));
+    const stop = box.querySelector('[data-withdraw]');
+    if (stop) sure(stop, 'Tap again to stop for everyone', () => change(() => withdraw(exercise.id)));
   });
 }
 
@@ -76,7 +104,8 @@ export function showReview(root, exercise, given, { done, record }) {
           <p data-path="${v} ${k}"></p>
         </div>`)).join('')}
       <div class="guided-actions">
-        <button class="btn-primary" data-go="save">Save and compare reps with it</button>
+        <button class="btn-primary" data-go="publish">Publish to everyone</button>
+        <button class="guided-link" data-go="save">Save a draft and try it on this phone</button>
         <button class="guided-link" data-go="again">Record again</button>
         <button class="guided-link" data-go="cancel">Close without saving</button>
       </div>
@@ -106,7 +135,7 @@ export function showReview(root, exercise, given, { done, record }) {
       p.textContent = [family.even ? 'Measured from level.' : family.neutral ? 'Measured from knees in line with the feet, or from yours if they go further.' : path && `You: ${path.map((x, i) => `${Math.round(x * family.scale)} ${['halfway down', 'at the bottom', 'halfway up'][i]}`).join(', ')}.`,
         spread !== null && `Your reps differed by up to ${Math.round(spread * family.scale)}.`].filter(Boolean).join(' ');
     });
-    $('[data-go=save]').disabled = !views.some(v => isReady(draft, v)) || [...root.querySelectorAll('[data-margin]')].some(i => !i.checkValidity() || !i.value);
+    $('[data-go=save]').disabled = $('[data-go=publish]').disabled = !views.some(v => isReady(draft, v)) || [...root.querySelectorAll('[data-margin]')].some(i => !i.checkValidity() || !i.value);
   }
   root.querySelectorAll('[data-rep]').forEach(b => b.addEventListener('change', () => {
     const [v, i] = b.dataset.rep.split(' ');
@@ -117,10 +146,21 @@ export function showReview(root, exercise, given, { done, record }) {
     if (b.checkValidity() && b.value) draft.margins[b.dataset.margin] = Number(b.value) / FAMILIES[b.dataset.margin].scale;
     update();
   }));
-  $('[data-go=save]').addEventListener('click', () => {
-    try { saveReference({ ...draft, active: true }); } catch (err) { $('.data-status').textContent = `This could not be saved. ${err?.message ?? ''}`; return; }
-    done();
-  });
+  /** On this phone first, so nothing is lost if the server can't be reached. */
+  async function keep(then) {
+    const status = $('.data-status'), buttons = ['save', 'publish'].map(b => $(`[data-go=${b}]`)), record = { ...draft, active: true };
+    try { saveReference(record); } catch (err) { status.textContent = `This could not be saved. ${err?.message ?? ''}`; return; }
+    buttons.forEach(b => { b.disabled = true; });
+    status.textContent = 'Saving…';
+    try { await then(await saveDraft(record)); } catch (err) {
+      status.textContent = `It's saved on this phone, but not online. ${err.message}`;
+      buttons.forEach(b => { b.disabled = false; });
+      return;
+    }
+    if (status.isConnected) done();
+  }
+  $('[data-go=save]').addEventListener('click', () => keep(() => {}));
+  sure($('[data-go=publish]'), 'Tap again to publish to everyone', () => keep(async version => { await publish(exercise.id, version); await loadPublished({ force: true }); }));
   $('[data-go=again]').addEventListener('click', record);
   $('[data-go=cancel]').addEventListener('click', done);
   update();
