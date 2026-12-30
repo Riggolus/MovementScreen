@@ -241,6 +241,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
 
   return {
     get side() { return track.side; },
+    get counted() { return reps.length; },
     update(landmarks, t, aspect = Infinity, back = null) {
       if (t0 === null) {
         const s = track.getReady(landmarks, t, aspect);

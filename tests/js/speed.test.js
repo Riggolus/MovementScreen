@@ -30,9 +30,9 @@ function depthAt(t, ups, pause) {
   return 0;
 }
 /** A whole trial through the real workout. jitter is in cm, each way. */
-function trial(sets, { fps = 30, jitter = 0.6, pause = 0.2, lost = null, bendAfter = false } = {}) {
+function trial(sets, { fps = 30, jitter = 0.6, pause = 0.2, lost = null, bendAfter = false, advise = false, said = [] } = {}) {
   const exercise = { ...speedTrialOf(goblet), dose: { sets: sets.length, reps: sets[0].length, rest_s: 10 } };
-  const workout = createWorkout([{ exercise, views: sets.map(() => 'lateral') }], limits), log = createSpeedLog(LENGTHS), random = noise(7);
+  const workout = createWorkout([{ exercise, views: sets.map(() => 'lateral') }], limits), log = createSpeedLog(LENGTHS, { advise }), random = noise(7);
   let from = null, over = null, restFrom = null;
   for (let t = 0; t < 200000 && (over === null || t < over + 1300); t += (1000 / fps) * (1 + 0.3 * random())) {
     const set = workout.done.length, ups = sets[Math.min(set, sets.length - 1)];
@@ -42,7 +42,8 @@ function trial(sets, { fps = 30, jitter = 0.6, pause = 0.2, lost = null, bendAft
     const l = pose.map(p => ({ ...p, x: p.x + random() * 2 * jitter * 0.0045, y: p.y + random() * 2 * jitter * 0.0045 }));
     const seen = lost && from && (t - from.t) / 1000 > lost[0] && (t - from.t) / 1000 < lost[1] ? null : l;
     const s = workout.tick(seen, t, 1), working = s.mode === 'work' && set === workout.done.length;
-    log.add(seen, t, { set: workout.done.length, working, started: s.started, side: workout.side });
+    const stop = log.add(seen, t, { set: workout.done.length, working, started: s.started, side: workout.side, counted: workout.counted, target: exercise.dose.reps });
+    if (stop) said.push([workout.done.length + 1, workout.counted, stop]);
     if (working && s.started && (from === null || from.set !== workout.done.length)) from = { t: t + 400, set: workout.done.length };
     if (s.mode === 'rest') restFrom ??= t;
     if (s.mode === 'done') over ??= t;
@@ -97,4 +98,20 @@ test('power and errors', () => {
 test('the trial changes only what is said at the start', () => {
   const t = speedTrialOf(goblet);
   assert.deepEqual({ ...t, tracking: { ...t.tracking, start_say: goblet.tracking.start_say } }, goblet);
+});
+
+test('says when to stop: once a set, after enough reps, and only when they really slow down', () => {
+  const hear = (sets, more) => { const said = [], result = trial(sets, { advise: true, said, ...more }); return { said: said.map(x => x.slice(0, 2)), advised: result.map(s => s.advised ?? null) }; };
+  const steady = Array(8).fill(0.8), tired = [0.7, 0.7, 0.75, 0.8, 1, 1.2, 1.4, 1.6];
+  for (const fps of [15, 30]) for (const jitter of [0.3, 0.6, 1]) {
+    assert.deepEqual(hear([steady, steady], { fps, jitter }), { said: [], advised: [null, null] }, `${fps} ${jitter}`);
+    const { said, advised } = hear([tired, tired], { fps, jitter });
+    assert.deepEqual(said.map(x => x[0]), [1, 2], 'once in each set');
+    assert.ok(said.every(([, rep]) => rep === 5 || rep === 6), JSON.stringify(said));
+    assert.deepEqual(advised, said.map(x => x[1]));
+  }
+  assert.deepEqual(hear([[0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 1.6]]).said, [], 'too late after the last rep');
+  assert.deepEqual(hear([[0.7, 0.7, 0.7, 1.1, 0.7, 0.7, 0.7]]).said, [], 'one slow rep is not enough');
+  const quiet = []; trial([tired], { said: quiet });
+  assert.deepEqual(quiet, [], 'only when asked for');
 });

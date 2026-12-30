@@ -128,7 +128,7 @@ export function mountReplay(root, data, replay, { overlay = null, repText = null
     }
     overlay?.(ctx, { view, pose, time, place });
     if (!side) {
-      ctx.fillStyle = '#b8b2a8'; ctx.font = '600 13px Inter, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#b8b2a8'; ctx.font = '600 13px Outfit, sans-serif'; ctx.textAlign = 'center';
       for (const s of ['LEFT', 'RIGHT']) {
         const [x, y] = at(LM[`${s}_ANKLE`]);
         ctx.fillText(s[0], x, Math.min(height - 6, y + 26));

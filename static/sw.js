@@ -1,4 +1,4 @@
-const CACHE = 'movementscreen-v91';
+const CACHE = 'movementscreen-v93';
 // Optional 30 MB model: fetched only when turned on, and kept across app updates.
 const MODEL_CACHE = 'movementscreen-models-1';
 // Exercises are downloaded when first opened, and kept across app updates
@@ -54,6 +54,7 @@ const ASSETS = [
   '/static/exercises/back_log.js',
   '/static/exercises/history.js',
   '/static/exercises/effort.js',
+  '/static/exercises/units.js',
   '/static/exercises/exercise_view.js',
   '/static/reference/reference.js',
   '/static/reference/reference_view.js',
@@ -73,6 +74,12 @@ const ASSETS = [
   EXERCISE_LIST,
   '/static/demos/scenes.js',
   '/static/demos/player.js',
+  '/static/demos/athlete.js',
+  '/static/demos/loader.js',
+  '/static/demos/joint_chart.js',
+  '/static/home/today_view.js',
+  '/static/me/me_view.js',
+  '/static/fonts/outfit.woff2',
   '/static/analysis/movement_summary.js',
   '/static/analysis/aggregator.js',
   '/static/analysis/overhead.js',

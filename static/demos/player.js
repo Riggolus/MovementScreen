@@ -7,7 +7,8 @@ import { icon } from '../icons.js';
 
 const VIEW_BOX = '-105 -205 210 243';
 
-export function playDemo(root, scene, description) {
+/** @param {(part: number) => void} [follow] - told how far through the loop it is, 0 to 1 */
+export function playDemo(root, scene, description, follow) {
   root.classList.add('demo');
   root.innerHTML = `
     <svg class="demo-svg" viewBox="${VIEW_BOX}" role="img" aria-label="${description}"></svg>
@@ -21,6 +22,7 @@ export function playDemo(root, scene, description) {
 
   const draw = () => {
     svg.innerHTML = scene.draw(time);
+    follow?.(time / scene.duration);
     const words = scene.label(time);
     if (label.textContent !== words) label.textContent = words;
   };

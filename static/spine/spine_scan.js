@@ -124,7 +124,7 @@ export function startSpineScan(root, { onDone, onStop }, test = BASELINE, facing
         if (finish) finish.disabled = false;
       }
       if (words) { say(words); quietUntil = now + 1500; }
-      if (landmarks) drawPose(ctx, landmarks, w, h, ok ? 'rgba(16,185,129,.9)' : 'rgba(99,102,241,.85)');
+      if (landmarks) drawPose(ctx, landmarks, w, h, ok ? 'rgba(16,185,129,.9)' : 'rgba(122,79,201,.85)');
       if (frame.line) {
         ctx.strokeStyle = '#facc15'; ctx.lineWidth = h / 110; ctx.lineJoin = ctx.lineCap = 'round';
         ctx.beginPath();

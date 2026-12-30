@@ -12,6 +12,7 @@ import { createBodyScale } from '../analysis/body_measurements.js';
 const G = 9.81;
 /** Share of body weight that moves in a squat. The shins and feet, about 12%, hardly do. */
 const MOVING_BODY = 0.88;
+const CHECK_AFTER_MS = 700; // to finish standing up, and for the count to be said
 const TAIL_MS = 1200;     // a rep is counted before they are fully upright, so keep watching
 const SMOOTH_MS = 140;    // each way
 /**
@@ -30,8 +31,11 @@ const mean = v => v.reduce((s, x) => s + x, 0) / v.length;
 
 /** Height at each moment, from a curve (a parabola) through the moments around it. A straight line would flatten fast lifts. */
 function smooth(path) {
+  let a0 = 0, b0 = 0;
   return path.map(({ t }) => {
-    const near = path.filter(p => Math.abs(p.t - t) <= SMOOTH_MS).map(p => [(p.t - t) / SMOOTH_MS, p.cm]);
+    while (path[a0].t < t - SMOOTH_MS) a0++;
+    while (b0 < path.length && path[b0].t <= t + SMOOTH_MS) b0++;
+    const near = path.slice(a0, b0).map(p => [(p.t - t) / SMOOTH_MS, p.cm]);
     const sum = (power, of = () => 1) => near.reduce((n, p) => n + p[0] ** power * of(p), 0), cm = p => p[1];
     const [n, a, b, c, d] = [0, 1, 2, 3, 4].map(k => sum(k)), [y0, y1, y2] = [0, 1, 2].map(k => sum(k, cm));
     // Least squares, solved for the height at t itself
@@ -76,20 +80,44 @@ export function liftsIn(path, until = Infinity) {
  * Follows a whole workout. Call add() once per camera frame.
  * @param {Object} lengths - body lengths in cm, for turning the picture into distances
  */
-export function createSpeedLog(lengths) {
+export function createSpeedLog(lengths, { advise = false } = {}) {
   const sets = [];
   let endedAt = null;
 
+  /** Said once a set, and never just before the last rep, when it changes nothing. */
+  function advice(s, t, counted, target) {
+    if (!advise || s.advised || counted < MIN_LOSS_REPS) return null;
+    if (counted !== s.counted) { s.counted = counted; s.checkAt = t + CHECK_AFTER_MS; }
+    if (t < s.checkAt || counted >= target - 1) return null;
+    s.checkAt = Infinity;
+    const lifts = timed(s, counted), slower = lifts && slowdownOf(lifts);
+    if (lifts?.length !== counted || slower === null || slower < SLOWED) return null;
+    // One slow rep can be a wobble
+    const fastest = Math.max(...lifts.filter(Boolean).map(speedOf));
+    if (lifts.slice(-2).some(r => speedOf(r) > fastest * (1 - BOTH_SLOWED))) return null;
+    s.advised = counted;
+    return "You're slowing down. Make the next one your last.";
+  }
+  function timed(s, n) {
+    const { samples } = s.scale;
+    if (samples.length < 10 || s.path.length < 10) return null;
+    const perCm = median(samples), round = (v, d) => Math.round(v * d) / d;
+    // Anything after the last counted rep is putting the weight down
+    return liftsIn(s.path.map(p => ({ t: p.t, cm: p.y / perCm })), s.until).slice(0, n).map(r => r && { cm: round(r.cm, 10), s: round(r.s, 100) });
+  }
+
   return {
-    /** @param {{set: number, working: boolean, started: boolean, side: 'left'|'right'|null}} now - set: how many are finished. started: in position, so the reps have begun */
-    add(landmarks, t, { set, working, started, side }) {
+    /** @param {{set: number, working: boolean, started: boolean, side: 'left'|'right'|null}} now - set: how many are finished. started: in position, so the reps have begun
+     * @returns {string|null} something to say, when they should stop */
+    add(landmarks, t, { set, working, started, side, counted = 0, target = 0 }) {
       if (working) endedAt = null; else endedAt ??= t;
       const index = working ? set : set - 1;
-      if (!landmarks || !side || index < 0 || (!working && t - endedAt > TAIL_MS)) return;
+      if (!landmarks || !side || index < 0 || (!working && t - endedAt > TAIL_MS)) return null;
       const s = sets[index] ??= { path: [], scale: createBodyScale(lengths), until: t };
       if (working) s.until = t;
       const { plausible } = s.scale.update(landmarks, 1, side), shoulder = landmarks[LM[`${side.toUpperCase()}_SHOULDER`]];
       if (plausible && (started || !working) && shoulder.visibility > 0.5) s.path.push({ t, y: -shoulder.y });
+      return working ? advice(s, t, counted, target) : null;
     },
     /**
      * @param {number[]} counted - how many reps the app counted in each set
@@ -103,10 +131,8 @@ export function createSpeedLog(lengths) {
         const { samples } = s.scale;
         if (samples.length < 10) return { ...none('scale'), fps };
         if (fps < MIN_FPS) return { ...none('slow'), fps };
-        const perCm = median(samples), round = (v, d) => Math.round(v * d) / d;
-        // Anything after the last counted rep is putting the weight down
-        const lifts = liftsIn(s.path.map(p => ({ t: p.t, cm: p.y / perCm })), s.until).slice(0, n).map(r => r && { cm: round(r.cm, 10), s: round(r.s, 100) });
-        return { reps: lifts, fps, counted: n, problem: lifts.some(Boolean) ? null : 'unseen' };
+        const lifts = timed(s, n);
+        return { reps: lifts, fps, counted: n, ...(s.advised && { advised: s.advised }), problem: lifts.some(Boolean) ? null : 'unseen' };
       });
     },
   };
@@ -120,6 +146,8 @@ export const powerOf = (rep, loadKg, bodyKg = null) => ({
   total: bodyKg ? (loadKg + bodyKg * MOVING_BODY) * G * speedOf(rep) : null,
 });
 /** How much slower the last two reps were than the fastest, 0 to 1. One rep alone is too uncertain. */
+export const SLOWED = 0.2;
+const BOTH_SLOWED = 0.15;
 export function slowdownOf(reps) {
   const speeds = reps.filter(Boolean).map(speedOf);
   return speeds.length < MIN_LOSS_REPS || !reps.slice(-2).every(Boolean) ? null : Math.max(0, 1 - mean(speeds.slice(-2)) / Math.max(...speeds));

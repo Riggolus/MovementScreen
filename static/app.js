@@ -55,6 +55,9 @@ import { PAIN_AREAS } from './exercises/schema.js';
 import { mountWorkouts } from './exercises/history.js';
 import { FULL_TESTS, getExcluded, setIncluded, getSession, markStep, groupFull } from './guided/plan.js';
 import { createBodyView } from './body/body_view.js';
+import { mountToday } from './home/today_view.js';
+import { mountMe } from './me/me_view.js';
+import { loadingHtml } from './demos/loader.js';
 
 // ── MediaPipe ────────────────────────────────────────────
 let poseLandmarker = null;
@@ -134,9 +137,9 @@ let secondsElapsed = 0;
 let is3D           = false;
 let phase3DIndex   = 0;
 const PHASES_3D    = [
-  { angle: 'anterior',  lateralSide: null,    label: 'Anterior',    turnMsg: 'Now turn 90° — right side toward camera' },
-  { angle: 'lateral',   lateralSide: 'right', label: 'Lateral (R)', turnMsg: 'Now turn 90° — left side toward camera' },
-  { angle: 'lateral',   lateralSide: 'left',  label: 'Lateral (L)', turnMsg: null },
+  { angle: 'anterior',  lateralSide: null,    label: 'Front',    turnMsg: 'Now turn 90° — right side toward camera' },
+  { angle: 'lateral',   lateralSide: 'right', label: 'Right side', turnMsg: 'Now turn 90° — left side toward camera' },
+  { angle: 'lateral',   lateralSide: 'left',  label: 'Left side',  turnMsg: null },
 ];
 let finishedParts  = []; // completed views
 const MIN_3D_PHASE_FRAMES = 20;
@@ -155,6 +158,7 @@ const views = {
   backtest:   document.getElementById('view-backtest'),
   guided:     document.getElementById('view-guided'),
   exercise:   document.getElementById('view-exercise'),
+  me:         document.getElementById('view-me'),
   error:      document.getElementById('view-error'),
 };
 const obOverlay = document.getElementById('onboarding-overlay');
@@ -174,40 +178,56 @@ const phaseLabel     = document.getElementById('phase-label');
 const debugOverlay   = document.getElementById('debug-overlay');
 
 // ── View helpers ─────────────────────────────────────────
-function showView(name) {
+/** The three parts of the home view. Leaving an exercise goes back to the one it was opened from. */
+const HOME_PARTS = ['today', 'checks', 'exercises'];
+let homePart = 'today', listScroll = 0;
+const TAB_OF = { history: 'progress', report: 'progress', me: 'me', settings: 'me', body: 'me' };
+
+function showView(name, part = 'today') {
   if (name !== 'body') bodyView.close(); // releases the camera if a scan is running
   if (name !== 'backtest') { stopBackTest?.(); stopBackTest = null; }
   if (name !== 'exercise') { exerciseView.close(); draftView.close(); }
-  if (name === 'setup') document.getElementById('full-slot').innerHTML = fullCardHtml();
+  if (name === 'setup') {
+    homePart = part;
+    for (const p of HOME_PARTS) document.getElementById(`home-${p}`).classList.toggle('hidden', p !== part);
+    if (part === 'today') showToday();
+    if (part === 'checks') document.getElementById('full-slot').innerHTML = fullCardHtml();
+  }
   Object.values(views).forEach(v => v.classList.remove('active'));
   views[name].classList.add('active');
+  const tab = TAB_OF[name] ?? (homePart === 'exercises' && ['setup', 'exercise'].includes(name) ? 'exercises' : 'home');
+  headerNav.querySelectorAll('.nav-btn').forEach(b => { if (b.id === `nav-${tab}-btn`) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
+/** Back to where the exercise was opened from, at the same place in the list. */
+function leaveExercise() {
+  showView('setup', homePart);
+  window.scrollTo(0, homePart === 'exercises' ? listScroll : 0);
+}
+const go = (name, part) => { showView(name, part); window.scrollTo(0, 0); };
 
 mountIcons();
 
 function updateHeader() {
-  headerNav.innerHTML = `
-    <button class="nav-btn" id="nav-home-btn">
-      ${icon('home', 20)}
-      <span>Home</span>
-    </button>
-    <button class="nav-btn" id="nav-progress-btn">
-      ${icon('progress', 20)}
-      <span>Progress</span>
-    </button>
-    <button class="nav-btn" id="nav-body-btn" aria-label="Body measurements">
-      ${icon('ruler', 20)}
-      <span>Body</span>
-    </button>
-    <button class="nav-btn" id="nav-settings-btn">
-      ${icon('settings', 20)}
-      <span>Settings</span>
-    </button>
-  `;
-  document.getElementById('nav-home-btn').addEventListener('click', () => showView('setup'));
+  const tabs = [['home', 'home', 'Today'], ['exercises', 'dumbbell', 'Exercises'], ['progress', 'progress', 'Progress'], ['me', 'me', 'Me']];
+  headerNav.innerHTML = tabs.map(([id, picture, name]) => `<button class="nav-btn" id="nav-${id}-btn">${icon(picture, 24)}<span>${name}</span></button>`).join('');
+  document.getElementById('nav-home-btn').addEventListener('click', () => go('setup'));
+  document.getElementById('nav-exercises-btn').addEventListener('click', () => go('setup', 'exercises'));
   document.getElementById('nav-progress-btn').addEventListener('click', loadHistory);
-  document.getElementById('nav-body-btn').addEventListener('click', () => { bodyView.open(); showView('body'); });
-  document.getElementById('nav-settings-btn').addEventListener('click', () => loadSettings('profile'));
+  document.getElementById('nav-me-btn').addEventListener('click', showMe);
+  document.getElementById('checks-back').addEventListener('click', () => go('setup'));
+}
+
+function showMe() {
+  mountMe(document.getElementById('me-slot'), { body: () => { bodyView.open(); go('body'); }, settings: () => { loadSettings('profile'); window.scrollTo(0, 0); } });
+  go('me');
+}
+
+function showToday() {
+  mountToday(document.getElementById('home-today'), {
+    greeting: getUserFirstName() ? buildGreeting(getUserFirstName()) : 'Let\'s move',
+    me: showMe, checks: () => go('setup', 'checks'),
+    plan: () => openExercisePage(planView.open), workout: () => openExercisePage(() => exerciseView.openStarter()),
+  });
 }
 
 // ── Assessment instructions ───────────────────────────────
@@ -222,7 +242,7 @@ const SCREEN_INSTRUCTIONS = {
       'Lower until thighs are parallel (or as deep as comfortable)',
       'Perform 3–5 slow, controlled reps',
     ],
-    camera: 'Set the camera at hip height (~90–100 cm). Anterior view: best for knee valgus and trunk shift. Lateral view: best for ankle mobility and trunk lean.',
+    camera: 'Set the camera at hip height (~90–100 cm). From the front shows whether your knees cave in or you shift to one side. From the side shows your ankles and how far you lean.',
   },
   lunge: {
     title: 'Split Squat',
@@ -235,7 +255,7 @@ const SCREEN_INSTRUCTIONS = {
       'Keep your torso upright — avoid leaning forward',
       'Push back to start and perform 3–5 controlled reps',
     ],
-    camera: 'Set the camera at hip height (~90–100 cm). Stand 1.5–2 m away so your full body stays in frame at the bottom. Anterior view: best for knee tracking and trunk shift. Lateral view: best for ankle mobility and trunk lean.',
+    camera: 'Set the camera at hip height (~90–100 cm). Stand 1.5–2 m away so your full body stays in frame at the bottom. From the front shows whether your knees cave in or you shift to one side. From the side shows your ankles and how far you lean.',
   },
   overhead: {
     title: 'Overhead Reach',
@@ -712,7 +732,7 @@ function renderMeasured(data, replay, sameTest) {
   views.results.innerHTML = `
     <div class="results-header">
       <h1>${data.screen_name}</h1>
-      <p class="results-meta">${repTotal(data) ? `${repTotal(data)} rep${repTotal(data) !== 1 ? 's' : ''} · ` : ''}Lateral view</p>
+      <p class="results-meta">${repTotal(data) ? `${repTotal(data)} rep${repTotal(data) !== 1 ? 's' : ''} · ` : ''}Side view</p>
       <p class="results-status">${statusText(data)}</p>
       <p class="saved-badge">✓ Saved to your history</p>
     </div>
@@ -980,13 +1000,13 @@ function startSkeletonLoop() {
 
           // Skeleton colour: green when position is good, indigo otherwise
           const skelColor = (isPositioning && positionGoodFrames > 0)
-            ? 'rgba(16,185,129,.85)' : 'rgba(99,102,241,.85)';
+            ? 'rgba(16,185,129,.85)' : 'rgba(122,79,201,.85)';
           drawingUtils.drawConnectors(lms, PoseLandmarker.POSE_CONNECTIONS, {
             color: skelColor, lineWidth: 2.5,
           });
           drawingUtils.drawLandmarks(lms, {
             color: '#ffffff', fillColor: isPositioning && positionGoodFrames > 0
-              ? 'rgba(16,185,129,.7)' : 'rgba(99,102,241,.7)',
+              ? 'rgba(16,185,129,.7)' : 'rgba(122,79,201,.7)',
             lineWidth: 1, radius: 4,
           });
 
@@ -1517,7 +1537,7 @@ function renderResults(data, replay) {
 
 async function loadHistory() {
   showView('history');
-  views.history.innerHTML = `<div class="processing-content"><div class="spinner-ring"></div></div>`;
+  views.history.innerHTML = loadingHtml('Getting your progress…');
 
   try {
     const assessments = await getAssessments(200);
@@ -1776,7 +1796,6 @@ function showError(msg) {
 
 // ── Reset ─────────────────────────────────────────────────
 function resetApp() {
-  updateSetupHero();
   part = null; isRecording = false;
   is3D = false; phase3DIndex = 0; finishedParts = [];
   showView('setup');
@@ -1972,7 +1991,7 @@ const DIRECT_CALIB_GROUPS = [
 ];
 
 const THRESH_FILTER_LABELS = { all: 'All', squat: 'Squat', lunge: 'Split Squat', overhead: 'Overhead', ...(GAIT_ENABLED && { gait: 'Gait' }) };
-const THRESH_VIEW_LABELS   = { all: 'All', anterior: 'Anterior', lateral: 'Lateral' };
+const THRESH_VIEW_LABELS   = { all: 'All', anterior: 'Front', lateral: 'Side' };
 
 /**
  * Render threshold sliders for all metrics, filterable by test.
@@ -2849,16 +2868,6 @@ function buildGreeting(name) {
   return name ? `${tod}, ${name}` : tod;
 }
 
-/** Refresh the setup-view hero text with personalized greeting + reminder banner. */
-function updateSetupHero() {
-  const heroH1 = document.querySelector('#view-setup .hero h1');
-  const heroP  = document.querySelector('#view-setup .hero p');
-  if (!heroH1 || !heroP) return;
-  const name = getUserFirstName();
-  heroH1.innerHTML = name ? buildGreeting(name) : 'Movement<br/>Analysis';
-  heroP.textContent = 'Choose an assessment to get started.';
-}
-
 // ── Reminder settings ─────────────────────────────────────
 const REMINDER_KEY = 'ms_reminder';
 const REMINDER_FREQUENCIES = [
@@ -2916,8 +2925,8 @@ async function checkAndShowReminder() {
   if (!overdue) return;
 
   // Inject banner into setup view hero
-  const hero = document.querySelector('#view-setup .hero');
-  if (hero && !document.getElementById('reminder-banner')) {
+  const today = document.getElementById('home-today');
+  if (!document.getElementById('reminder-banner')) {
     const name = getUserFirstName();
     const msg = days === null
       ? `Time to start your movement screens${name ? `, ${name}` : ''}!`
@@ -2937,7 +2946,7 @@ async function checkAndShowReminder() {
       // Snooze: update lastAssessmentAt to now so it won't fire again until next cycle
       saveReminderSettings({ ...getReminderSettings(), lastAssessmentAt: new Date().toISOString() });
     });
-    hero.after(banner);
+    today.before(banner);
   }
 
   // Browser notification (if permission granted)
@@ -3612,8 +3621,7 @@ function showOnboarding() {
   function complete() {
     localStorage.setItem(ONBOARDING_KEY, '1');
     obOverlay.classList.add('hidden');
-    updateSetupHero();
-    openGuided(); // new people are best served by the full assessment, with a way out to single tests
+      openGuided(); // new people are best served by the full assessment, with a way out to single tests
   }
 
   obOverlay.classList.remove('hidden');
@@ -3775,7 +3783,7 @@ function loadSettings(activeTab = 'profile') {
       <div class="stab-panel${activeTab === 'tests' ? ' active' : ''}" id="stab-tests">
         <div class="settings-section">
           <p class="settings-section-title">Full assessment</p>
-          <p class="settings-section-desc">Choose which movements the guided full assessment includes. Every test can still be done on its own from the home screen.</p>
+          <p class="settings-section-desc">Choose which movements the guided full assessment includes. Every test can still be done on its own under Movement check.</p>
           ${FULL_TESTS.map((t, i) => `${t.stage !== FULL_TESTS[i - 1]?.stage ? `<p class="finding-group-label">${t.stage}</p>` : ''}
           <label class="settings-toggle-row">
             <span class="settings-toggle-label"><span>${t.name}</span></span>
@@ -3913,8 +3921,7 @@ function loadSettings(activeTab = 'profile') {
       }
       saveProfile({ name, heightCm, sex: selectedSex || null, ageRange: selectedAge || null });
       showToast('Profile saved');
-      updateSetupHero();
-    });
+        });
   }
 
   // Findings tab — toggle switches
@@ -4093,28 +4100,27 @@ const guidedView = createGuidedView(views.guided, {
 document.getElementById('full-slot').addEventListener('click', e => { if (e.target.closest('#full-open')) openGuided(); });
 
 // ── Exercises ─────────────────────────────────────────────
-const exerciseView = createExerciseView(views.exercise, { home: () => showView('setup'), getLimits: getThresholds, getSpine });
+const exerciseView = createExerciseView(views.exercise, { home: leaveExercise, getLimits: getThresholds, getSpine });
 const planView = createPlanView(views.exercise, {
-  home: () => showView('setup'), run: exerciseView.run,
+  home: leaveExercise, run: exerciseView.run,
   // Findings they turned off or marked as wrong shouldn't choose exercises
   getAssessments: async () => (await getAssessments(Infinity)).filter(isOffered).map(applyDisabledFindings)
     .map(a => ({ ...a, findings: (a.findings ?? []).filter(f => !isDisputed(f.name, a.recorded_at)) })),
 });
 const draftView = createDraftView(views.exercise, {
-  home: () => { showView('setup'); showExerciseList(); }, // approved ones are in the list now
+  home: () => { leaveExercise(); showExerciseList(); }, // approved ones are in the list now
   tryIt: exerciseView.tryDraft, open: item => exerciseView.open({ name: item.name, items: [item] }),
 });
 /** Only one of them may write to the page. */
-const openExercisePage = then => { exerciseView.close(); draftView.close(); showView('exercise'); then(); };
+const openExercisePage = then => { listScroll = window.scrollY; exerciseView.close(); draftView.close(); showView('exercise'); then(); };
 function showExerciseList() {
-  mountExerciseList(document.getElementById('exercise-slot'), plan => openExercisePage(() => exerciseView.open(plan)), () => openExercisePage(planView.open), () => openExercisePage(draftView.open));
+  mountExerciseList(document.getElementById('exercise-slot'), plan => openExercisePage(() => exerciseView.open(plan)), () => openExercisePage(draftView.open));
 }
 showExerciseList();
 
 // ── Boot ─────────────────────────────────────────────────
 initDisabledFindings();
 updateHeader();
-updateSetupHero();
 if (!localStorage.getItem(ONBOARDING_KEY)) { showOnboarding(); }
 showView('setup');
 checkAndShowReminder();

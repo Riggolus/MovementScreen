@@ -21,7 +21,7 @@ export function line(ctx, points, color, width, dash = []) {
 }
 
 export function label(ctx, text, color) {
-  ctx.font = '600 14px Inter, sans-serif'; ctx.textAlign = 'left';
+  ctx.font = '600 14px Outfit, sans-serif'; ctx.textAlign = 'left';
   ctx.fillStyle = '#1c1a17cc';
   ctx.fillRect(8, 8, ctx.measureText(text).width + 16, 26);
   ctx.fillStyle = color;

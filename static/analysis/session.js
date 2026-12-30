@@ -17,7 +17,7 @@ import { measureRounding } from '../spine/baseline.js';
 import { roundingShapes } from '../spine/back_shape.js';
 
 export const SCREEN_NAMES = { squat: 'Bodyweight Squat', lunge: 'Split Squat', overhead: 'Overhead Reach', gait: 'Gait Analysis' };
-export const ANGLE_LABEL = { anterior: 'Anterior', lateral: 'Lateral', '3d': 'Multi-View' };
+export const ANGLE_LABEL = { anterior: 'Front', lateral: 'Side', '3d': 'All views' };
 
 /**
  * One camera view of a recording.

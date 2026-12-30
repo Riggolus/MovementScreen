@@ -4,12 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>MovementScreen</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preload" href="/static/fonts/outfit.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/style.css" />
   <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#141414" />
+  <meta name="theme-color" content="#fff6ee" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MovementScreen" />
@@ -24,9 +22,9 @@
         <span class="logo-mark" data-icon="squat" data-size="20"></span>
         <span>MovementScreen</span>
       </div>
-      <nav id="header-nav" class="header-nav"></nav>
     </div>
   </header>
+  <nav id="header-nav" class="header-nav" aria-label="Main"></nav>
 
   <!-- ── ONBOARDING OVERLAY ──────────────────────────────── -->
   <div id="onboarding-overlay" class="onboarding-overlay hidden"></div>
@@ -36,11 +34,12 @@
 
     <!-- ── VIEW: SETUP ──────────────────────────────────── -->
     <div id="view-setup" class="view active">
-      <div class="hero">
-        <h1>Movement<br/>Analysis</h1>
-        <p>Choose an assessment to get started.</p>
-      </div>
+      <section id="home-today" class="home-part"></section>
 
+      <section id="home-checks" class="home-part hidden">
+      <button type="button" class="back-link" id="checks-back"><span data-icon="arrowLeft" data-size="20"></span>Today</button>
+      <h1 class="page-title">Movement check</h1>
+      <p class="page-lead">See how you move and what to work on. Do the full one, or a single test.</p>
       <div id="full-slot"></div>
       <h2 class="section-title">Single tests</h2>
       <div class="screen-accordion">
@@ -49,7 +48,7 @@
             <span class="screen-row-icon" data-icon="squat" data-size="32"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Squat</span>
-              <span class="screen-row-desc">Bilateral depth &amp; compensation</span>
+              <span class="screen-row-desc">How deep and how evenly you squat</span>
             </div>
             <span class="screen-row-chevron" data-icon="chevronRight" data-size="16"></span>
           </button>
@@ -59,7 +58,7 @@
             <span class="screen-row-icon" data-icon="lunge" data-size="32"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Split Squat</span>
-              <span class="screen-row-desc">Single-leg staggered squat</span>
+              <span class="screen-row-desc">One leg at a time, feet staggered</span>
             </div>
             <span class="screen-row-chevron" data-icon="chevronRight" data-size="16"></span>
           </button>
@@ -69,7 +68,7 @@
             <span class="screen-row-icon" data-icon="overhead" data-size="32"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Overhead</span>
-              <span class="screen-row-desc">Bilateral shoulder mobility</span>
+              <span class="screen-row-desc">How far your arms reach overhead</span>
             </div>
             <span class="screen-row-chevron" data-icon="chevronRight" data-size="16"></span>
           </button>
@@ -79,7 +78,7 @@
             <span class="screen-row-icon" data-icon="gait" data-size="32"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Gait</span>
-              <span class="screen-row-desc">Walk-past lateral gait screen</span>
+              <span class="screen-row-desc">How you walk, from the side</span>
             </div>
             <span class="screen-row-chevron" data-icon="chevronRight" data-size="16"></span>
           </button>
@@ -125,17 +124,17 @@
           <div class="angle-selector">
             <button class="angle-btn active" data-angle="anterior">
               <span class="angle-icon" data-icon="front" data-size="30"></span>
-              <span class="angle-label">Anterior</span>
+              <span class="angle-label">Front</span>
               <span class="angle-desc">Face the camera</span>
             </button>
             <button class="angle-btn" data-angle="lateral">
               <span class="angle-icon" data-icon="side" data-size="30"></span>
-              <span class="angle-label">Lateral</span>
+              <span class="angle-label">Side</span>
               <span class="angle-desc">Stand side-on</span>
             </button>
             <button class="angle-btn angle-btn-3d" data-angle="3d">
               <span class="angle-icon" data-icon="multi" data-size="30"></span>
-              <span class="angle-label">Multi-View</span>
+              <span class="angle-label">All views</span>
               <span class="angle-desc">3 angles</span>
             </button>
           </div>
@@ -166,7 +165,9 @@
         </button>
 
       </div>
-      <div id="exercise-slot"></div>
+      </section>
+
+      <section id="home-exercises" class="home-part hidden"><div id="exercise-slot"></div></section>
     </div>
 
     <!-- ── VIEW: RECORDING ──────────────────────────────── -->
@@ -215,7 +216,7 @@
     <!-- ── VIEW: PROCESSING ─────────────────────────────── -->
     <div id="view-processing" class="view">
       <div class="processing-content">
-        <div class="spinner-ring"></div>
+        <athlete-loader kind="swing"></athlete-loader>
         <h2>Analysing movement</h2>
         <p>Detecting pose landmarks and scoring compensation patterns…</p>
       </div>
@@ -239,6 +240,9 @@
     <!-- ── VIEW: SETTINGS ───────────────────────────────── -->
     <div id="view-settings" class="view"></div>
 
+    <!-- ── VIEW: ME ─────────────────────────────────────── -->
+    <div id="view-me" class="view"><div id="me-slot"></div><p class="version">Version <span>v93</span></p></div>
+
     <!-- ── VIEW: BODY ───────────────────────────────────── -->
     <div id="view-body" class="view"></div>
 
@@ -254,7 +258,6 @@
 
   </main>
 
-  <div style="position:fixed;bottom:6px;right:10px;font-size:11px;color:#555;pointer-events:none;z-index:9999">v91</div>
 
   <script type="module" src="/static/app.js"></script>
   <script>

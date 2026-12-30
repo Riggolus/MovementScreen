@@ -330,7 +330,7 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
       const lms = landmarker.detectForVideo(video, performance.now()).landmarks?.[0];
       ctx.clearRect(0, 0, w, h);
       const problem = lms ? checkScanPose(lms, w / h) : 'Step into frame';
-      if (lms) drawPose(ctx, lms, w, h, problem ? 'rgba(99,102,241,.85)' : 'rgba(16,185,129,.9)');
+      if (lms) drawPose(ctx, lms, w, h, problem ? 'rgba(122,79,201,.85)' : 'rgba(16,185,129,.9)');
 
       if (problem) {
         if (++badStreak > MAX_BAD_STREAK) samples = [];

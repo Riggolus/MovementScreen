@@ -7,7 +7,8 @@
 import { backLine } from './back_log.js';
 import { isShape } from '../spine/back_shape.js';
 import { icon } from '../icons.js';
-import { effortText, isEffort, isLoad, loadText } from './effort.js';
+import { effortText, isEffort, isLoad } from './effort.js';
+import { loadText } from './units.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -54,7 +55,7 @@ export function comparison(record, earlier, exercise) {
 
 /** The list for Progress, newest first. */
 export function workoutsHtml(records) {
-  if (!records.length) return '<p class="empty-state">No workouts saved yet. Do an exercise from the home screen and it will show up here.</p>';
+  if (!records.length) return '<p class="empty-state">No workouts saved yet. Do one from Exercises and it will show up here.</p>';
   return records.map((r, i) => {
     const date = new Date(r.recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const rows = [...new Set(r.sets.map(s => s.exercise))].map(id => {

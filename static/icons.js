@@ -56,6 +56,8 @@ const ICONS = {
   // Navigation
   home:     '<path d="M3 10.5 12 3l9 7.500V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9.5 21v-7h5v7"/>',
   progress: '<path d="M3 3v17a1 1 0 0 0 1 1h17"/><path d="m7 15 4-4 3 3 6-7"/>',
+  dumbbell: '<path d="M3 9.5v5M6.500 6.500v11M17.500 6.500v11M21 9.500v5M6.500 12h11"/>',
+  me:       '<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c.8-4.500 3.800-6.500 7.500-6.500s6.700 2 7.500 6.500"/>',
   ruler:    '<rect x="1.5" y="7.5" width="21" height="9" rx="1.5"/><path d="M6 7.500v3.500M10 7.500v5M14 7.500v3.500M18 7.500v5"/>',
   settings: '<path d="M4 6h9M19 6h1M4 12h2M12 12h8M4 18h7M17 18h3"/><circle cx="16" cy="6" r="2.5"/><circle cx="9" cy="12" r="2.5"/><circle cx="14" cy="18" r="2.5"/>',
 

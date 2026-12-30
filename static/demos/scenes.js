@@ -8,6 +8,7 @@
  * centimetres with the floor at y = 0 and up negative.
  */
 import { GAIT_ENABLED } from '../features.js';
+import { drawAthlete } from './athlete.js';
 
 const LIMB = { shin: 42, thigh: 43, torso: 50, upperArm: 29, forearm: 25 };
 const ANKLE_Y = -6;
@@ -16,7 +17,7 @@ const STAND_HIP_Y = ANKLE_Y - LIMB.shin - LIMB.thigh + 0.5;
 const rad = d => (d * Math.PI) / 180;
 const mix = (a, b, k) => a + (b - a) * k;
 const mix2 = (p, q, k) => [mix(p[0], q[0], k), mix(p[1], q[1], k)];
-const ease = k => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, k)))) / 2;
+export const ease = k => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, k)))) / 2;
 /** Point `len` from p; 0 degrees is straight down, 90 is to the right. */
 const from = (p, len, deg) => [p[0] + len * Math.sin(rad(deg)), p[1] + len * Math.cos(rad(deg))];
 
@@ -37,12 +38,12 @@ const text = (x, y, s, cls = '') => `<text class="d-text ${cls}" x="${x}" y="${y
 const floor = (a = -105, b = 105) => line([[a, 3], [b, 3]], 'd-floor');
 const group = (transform, body) => `<g transform="${transform}">${body}</g>`;
 
-function drawPose(p) {
-  return line(p.farArm, 'd-far') + line(p.farLeg, 'd-far')
-    + line(p.trunk, 'd-near d-trunk')
-    + line(p.nearLeg, 'd-near') + line(p.nearArm, 'd-near')
-    + `<circle class="d-head" cx="${n(p.head[0])}" cy="${n(p.head[1])}" r="10.5"/>`;
-}
+const drawPose = drawAthlete;
+
+/** A scene of one person. `pose` is their position at a time, and `around` puts the drawing in its place. */
+const posed = scene => ({ ...scene, draw: t => scene.around(drawPose(scene.pose(t))) });
+/** The same scene with one joint's angle drawn on. */
+export const marked = (scene, joint) => ({ ...scene, draw: t => scene.around(drawPose(scene.pose(t), joint)) });
 
 // ── Poses, side view, facing right. k: 0 = start, 1 = end position ──
 function sideLeg(hip, ankle, footAngle = 0) {
@@ -155,11 +156,12 @@ export function squatFront(k) {
 export function gobletSide(k) {
   const p = squatSide(k), [x, y] = p.trunk[1], wrist = [x + 17, y + 15];
   const arm = [[x, y], middleJoint([x, y], wrist, LIMB.upperArm, LIMB.forearm, -1), wrist];
-  return { ...p, nearArm: arm, farArm: arm };
+  return { ...p, nearArm: arm, farArm: arm, bell: [wrist[0] + 5, wrist[1] + 5] };
 }
 export function gobletFront(k) {
   const hipY = mix(STAND_HIP_Y, -47, k), arm = (s, sh) => [[sh[0] + s * 3, sh[1] + 25], [sh[0] - s * 11, sh[1] + 12]];
-  return { ...squatFront(k), ...frontBody(hipY, mix(50, 44, k), arm) };
+  const body = frontBody(hipY, mix(50, 44, k), arm);
+  return { ...squatFront(k), ...body, bell: [0, body.nearArm[0][1] + 6] };
 }
 
 /** `lead` is +1 when the leg on the right of the picture is in front. */
@@ -207,20 +209,22 @@ function repScene(screen, view, nearSide, leadSide) {
     overhead: front ? overheadFront : overheadSide,
   }[screen];
   const label = front ? 'Face the camera' : `${nearSide === 'left' ? 'Left' : 'Right'} side to the camera`;
-  return {
+  return posed({
     duration: REP,
     still: REP_BOTTOM,
     label: () => (screen === 'lunge' ? `${label}, ${leadSide} foot forward` : label),
-    draw: t => floor() + (front ? drawPose(pose(rep(t))) : facing(nearSide, drawPose(pose(rep(t))))),
-  };
+    pose: t => pose(rep(t)),
+    around: body => floor() + (front ? body : facing(nearSide, body)),
+  });
 }
 
+const onFloor = body => floor() + body;
 const FLOOR_SCENES = {
-  body: { duration: 4, still: 2, label: () => 'Face the camera, arms slightly out', draw: () => floor() + drawPose(overheadFront(0)) },
-  baseline: { duration: REP, still: REP_BOTTOM, label: () => 'Side-on: stand, then bend', draw: t => floor() + drawPose(hingeSide(rep(t))) },
-  hinge:  { duration: REP, still: REP_BOTTOM, label: () => 'Bend at your hips, back flat', draw: t => floor() + drawPose(hingeSide(rep(t))) },
-  plank:  { duration: 4, still: 2, label: () => 'Hold one straight line', draw: () => floor() + drawPose(plankSide()) },
-  catcow: { duration: REP * 1.4, still: REP_BOTTOM * 1.4, label: t => (rep(t / 1.4) > 0.5 ? 'Round your back up' : 'Let your back sink'), draw: t => floor() + drawPose(catCowSide(rep(t / 1.4))) },
+  body: posed({ duration: 4, still: 2, label: () => 'Face the camera, arms slightly out', pose: () => overheadFront(0), around: onFloor }),
+  baseline: posed({ duration: REP, still: REP_BOTTOM, label: () => 'Side-on: stand, then bend', pose: t => hingeSide(rep(t)), around: onFloor }),
+  hinge:  posed({ duration: REP, still: REP_BOTTOM, label: () => 'Bend at your hips, back flat', pose: t => hingeSide(rep(t)), around: onFloor }),
+  plank:  posed({ duration: 4, still: 2, label: () => 'Hold one straight line', pose: () => plankSide(), around: onFloor }),
+  catcow: posed({ duration: REP * 1.4, still: REP_BOTTOM * 1.4, label: t => (rep(t / 1.4) > 0.5 ? 'Round your back up' : 'Let your back sink'), pose: t => catCowSide(rep(t / 1.4)), around: onFloor }),
 };
 
 function gaitScene(nearSide) {
@@ -271,18 +275,21 @@ export function movementScene(screen, { view = 'anterior', nearSide = 'left', le
 
 /** A demo made from poses in an exercise file, drawn facing right: back and forth between two, or round and round. */
 export function poseScene({ poses, seconds, props = [] }, nearSide = 'right') {
-  const drawAll = p => floor() + facing(nearSide, props.map(points => line(points, 'd-floor')).join('') + drawPose(p)); // props: a chair, bench, bar or wall
+  const around = body => floor() + facing(nearSide, props.map(points => line(points, 'd-prop')).join('') + body); // props: a chair, bench, bar or wall
   const between = (a, b, k) => Object.fromEntries(['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'].map(l => [l, a[l].map((p, i) => mix2(p, b[l][i], k))]).concat([['head', mix2(a.head, b.head, k)]]));
   if (poses.length > 2) {
     const at = t => { const p = (t / seconds) * poses.length, i = Math.floor(p) % poses.length; return between(poses[i], poses[(i + 1) % poses.length], p % 1); };
-    return { duration: seconds, still: seconds / poses.length, label: () => '', draw: t => drawAll(at(t)) };
+    return posed({ duration: seconds, still: seconds / poses.length, label: () => '', pose: at, around });
   }
   const slow = seconds / REP;
-  return { duration: seconds, still: REP_BOTTOM * slow, label: () => '', draw: t => drawAll(between(poses[0], poses[1], rep(t / slow))) };
+  return posed({ duration: seconds, still: REP_BOTTOM * slow, label: () => '', pose: t => between(poses[0], poses[1], rep(t / slow)), around });
 }
 
 /** The same scene in a mirror, to match the picture from a front camera. Words stay readable. */
-export const mirrored = scene => ({ ...scene, draw: t => group('scale(-1 1)', scene.draw(t)) });
+export const mirrored = scene => {
+  const turn = body => group('scale(-1 1)', body);
+  return scene.pose ? posed({ ...scene, around: body => turn(scene.around(body)) }) : { ...scene, draw: t => turn(scene.draw(t)) };
+};
 
 /**
  * The demo of an exercise file, turned the way the person will look on screen.

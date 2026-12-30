@@ -130,6 +130,8 @@ export function createWorkout(items, limits, baseline = null, referenceOf = () =
     get step() { return steps[Math.min(index, steps.length - 1)]; },
     /** The side they last had nearest the phone, so demos can match it when either will do. */
     get side() { return side; },
+    /** Reps so far in this set. */
+    get counted() { return coach?.counted ?? 0; },
     /** What to say when the first set begins. */
     get opening() {
       return items.length > 1 ? `First: ${steps[0].exercise.name}. ${facingWords(steps[0])}` : null;

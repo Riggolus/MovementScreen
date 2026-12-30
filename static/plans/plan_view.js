@@ -3,6 +3,7 @@
  * The questions, then today's session with a reason for each exercise. plan.js
  * chooses, and the hands-free workout plays it.
  */
+import { loadingHtml } from '../demos/loader.js';
 import { makePlan, workoutItems, seenText } from './plan.js';
 import { requestFrom, recentPain, nextSession, planName } from './request.js';
 import { TODAY, ALWAYS, readAnswers, isAnswered } from './questions.js';
@@ -27,7 +28,7 @@ export function createPlanView(root, app) {
   const isHere = () => root.classList.contains('active');
 
   async function open() {
-    root.innerHTML = '<div class="guided"><p class="guided-lead" role="status">Getting ready…</p></div>';
+    root.innerHTML = loadingHtml('Getting ready…');
     screens = await app.getAssessments().catch(() => []);
     if (!isHere()) return;
     answers = load();
@@ -60,7 +61,7 @@ export function createPlanView(root, app) {
         <p class="plan-missing" role="alert"></p>
         <div class="guided-actions">
           <button class="btn-primary" data-go="make">Show my plan</button>
-          <button class="guided-link" data-go="home">Home</button>
+          <button class="guided-link" data-go="home">Back</button>
         </div>
         <p class="guided-note">Your answers stay on this device. This is general fitness advice, not medical advice.</p>
       </div>`;
@@ -91,7 +92,7 @@ export function createPlanView(root, app) {
 
   // ── The plan ────────────────────────────────────────────
   async function make() {
-    root.innerHTML = '<div class="guided"><p class="guided-lead" role="status">Choosing your exercises…</p></div>';
+    root.innerHTML = loadingHtml('Choosing your exercises…');
     try {
       const list = (await listExercises()).filter(e => e.in_plans !== false), files = await Promise.allSettled(list.map(getExercise));
       const library = files.filter(f => f.status === 'fulfilled').map(f => f.value), workouts = await getWorkouts().catch(() => []);
@@ -113,7 +114,7 @@ export function createPlanView(root, app) {
       <div class="guided">
         <h1>${seeSomeone ? 'Get this checked first' : 'No plan yet'}</h1>
         <div class="guided-outcome is-warn" role="alert"><p>${escape(message)}</p></div>
-        <div class="guided-actions"><button class="btn-primary" data-go="home">Home</button><button class="guided-link" data-go="ask">Change my answers</button></div>
+        <div class="guided-actions"><button class="btn-primary" data-go="home">Back</button><button class="guided-link" data-go="ask">Change my answers</button></div>
       </div>`;
     $('[data-go=home]').addEventListener('click', app.home);
     $('[data-go=ask]').addEventListener('click', ask);
@@ -146,7 +147,7 @@ export function createPlanView(root, app) {
         <div class="guided-actions">
           <button class="btn-primary" data-go="start">Start workout</button>
           <button class="guided-link" data-go="ask">Change my answers</button>
-          <button class="guided-link" data-go="home">Home</button>
+          <button class="guided-link" data-go="home">Back</button>
         </div>
       </div>`;
     const update = () => {

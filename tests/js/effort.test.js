@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { asksEffort, asksWeight, lastLoad, withFeel } from '../../static/exercises/effort.js';
+import { convert, fromKg, getUnit, loadText, toKg } from '../../static/exercises/units.js';
 import { comparison, readWorkout, totalsOf, workoutsHtml } from '../../static/exercises/history.js';
 
 const load = id => JSON.parse(fs.readFileSync(new URL(`../../static/exercises/library/${id}.json`, import.meta.url), 'utf8'));
@@ -32,4 +33,11 @@ test('a backup keeps good values and drops damaged ones', () => {
   const good = withFeel(record(1, set('a', 1)), 'a', { load: 20, effort: 4 });
   assert.deepEqual(readWorkout(JSON.parse(JSON.stringify(good))), good);
   for (const bad of [{ load: '<b>', effort: '3' }, { load: -5, effort: 5 }, { load: 1e9, effort: 2.5 }, { load: { a: 1 }, effort: null }]) assert.deepEqual(readWorkout(record(1, set('a', 1, bad))), record(1, set('a', 1)));
+});
+
+test('pounds are only for reading and typing', () => {
+  for (const lb of [2.5, 5, 12, 22.5, 45, 97.5, 225, 1000]) { assert.equal(loadText(toKg(lb, 'lb'), 'lb'), `${lb} lb`); assert.equal(fromKg(toKg(lb, 'lb'), 'lb'), lb); }
+  assert.deepEqual([loadText(20, 'kg'), loadText(20, 'lb'), loadText(22.5, 'kg')], ['20 kg', '44.1 lb', '22.5 kg']);
+  assert.deepEqual([convert('45', 'lb', 'kg'), convert('', 'lb', 'kg'), convert('20', 'kg', 'lb')], ['20.4', '', '44.1']);
+  assert.equal(getUnit(), 'kg');
 });
