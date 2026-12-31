@@ -23,6 +23,13 @@ Neither setting belongs in the code. Changing the passphrase signs the admin out
 2. Run `node scripts/drafts/build.mjs batch-02`. It refuses anything the app can't use.
 3. After the next start, they are under **Check new exercises** on the admin's home screen.
 
+## The coach's notes
+Every new exercise has **Your notes**, where the admin writes what should change. A draft with a note waiting moves out of "To check". Notes are never sent to users.
+
+1. `python -m backend.notes` lists the ones waiting. It uses `DATABASE_URL`.
+2. Change the exercise in `scripts/drafts`, build the batch, and deploy. **One marked "edited in the app" doesn't follow the files**, so change it in the app instead.
+3. `python -m backend.notes answer 12 "What was changed"` puts the answer under the note, and the draft goes back to "To check".
+
 ## Tests
 `TEST_DATABASE_URL=<an empty, throwaway database> python -m pytest tests/test_api.py`
 

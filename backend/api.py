@@ -6,9 +6,10 @@ import hmac
 import json
 import logging
 import time
+from typing import Annotated
 
 import asyncpg
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path as PathParam, Request, Response
 
 from backend.baselines import BadRecording, for_everyone, is_usable, read_recording
 from backend.db import Database
@@ -17,6 +18,7 @@ from backend.drafts import BadDraft, with_changes
 log = logging.getLogger("movementscreen.api")
 MIN_PASSPHRASE = 20
 MAX_BODY = 2_000_000
+MAX_NOTE = 2000
 KEEP_S = 60  # readers share an answer this long, so a busy day doesn't keep the free database awake
 WRONG_WAIT_S = 1.0
 REVIEWER = "Certified coach"
@@ -170,9 +172,10 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
     @admin.get("/drafts")
     async def drafts():
         rows = await (await pool()).fetch(
-            """SELECT id, status, edited, content, EXISTS (SELECT 1 FROM baselines b WHERE b.exercise = d.id AND b.status = 'published') AS recorded
+            """SELECT id, status, edited, content, EXISTS (SELECT 1 FROM baselines b WHERE b.exercise = d.id AND b.status = 'published') AS recorded,
+                      (SELECT count(*) FROM exercise_notes n WHERE n.exercise = d.id AND n.answer IS NULL) AS notes
                FROM exercise_drafts d ORDER BY position""")
-        return {"drafts": [{**{k: r[k] for k in ("id", "status", "edited", "recorded")}, **{k: r["content"][k] for k in ("name", "summary", "coaching")},
+        return {"drafts": [{**{k: r[k] for k in ("id", "status", "edited", "recorded", "notes")}, **{k: r["content"][k] for k in ("name", "summary", "coaching")},
                             **{k: r["content"]["planning"][k] for k in ("pattern", "level")}} for r in rows]}
 
     @admin.get("/drafts/{exercise}")
@@ -182,7 +185,29 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
         if row is None:
             raise HTTPException(404, "No such draft.")
         version = await p.fetchval("SELECT max(version) FROM exercises WHERE id = $1 AND position IS NOT NULL", exercise)
-        return {**dict(row), "offered_version": version}
+        return {**dict(row), "offered_version": version, "notes": await notes_on(p, exercise)}
+
+    async def notes_on(conn, exercise: str) -> list[dict]:
+        return [dict(r) for r in await conn.fetch("SELECT id, body, answer, created_at FROM exercise_notes WHERE exercise = $1 ORDER BY id", exercise)]
+
+    @admin.post("/drafts/{exercise}/notes")
+    async def add_note(exercise: str, request: Request):
+        """What should change about it. It can be added whatever has been decided."""
+        sent = await read_body(request)
+        body = sent.get("body") if isinstance(sent, dict) else None
+        if not isinstance(body, str) or not body.strip() or len(body) > MAX_NOTE or "\0" in body:
+            raise HTTPException(422, f"A note needs 1 to {MAX_NOTE} characters.")
+        p = await pool()
+        if not await p.fetchval("SELECT EXISTS (SELECT 1 FROM exercise_drafts WHERE id = $1)", exercise):
+            raise HTTPException(404, "No such draft.")
+        await p.execute("INSERT INTO exercise_notes (exercise, body) VALUES ($1, $2)", exercise, body.strip())
+        return {"notes": await notes_on(p, exercise)}
+
+    @admin.post("/drafts/{exercise}/notes/{note}/remove")
+    async def remove_note(exercise: str, note: Annotated[int, PathParam(ge=1, le=2**63 - 1)]):
+        p = await pool()
+        await p.execute("DELETE FROM exercise_notes WHERE id = $1 AND exercise = $2", note, exercise)
+        return {"notes": await notes_on(p, exercise)}
 
     async def draft_in(conn, exercise: str, undecided: bool, otherwise: str) -> dict:
         """Locks it, so two decisions at the same moment take turns."""

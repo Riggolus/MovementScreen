@@ -1887,6 +1887,7 @@ body:has(.workout, #view-recording.active, #onboarding-overlay:not(.hidden)) .he
 .draft-facts li span:first-child { flex: 0 0 34%; color: var(--text-2); }
 .draft-facts li span:last-child { text-align: right; }
 .draft-facts strong { font-weight: 600; }
+.draft-note p:first-child { white-space: pre-wrap; overflow-wrap: anywhere; }
 .draft-form[hidden] { display: none; }
 .draft-form label { display: block; margin-top: 14px; font-size: 14px; font-weight: 600; }
 .draft-form small { display: block; font-weight: 400; color: var(--text-2); }

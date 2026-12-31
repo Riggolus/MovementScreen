@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from backend import api as api_module
 from backend import baselines
+from backend import notes as note_tool
 from backend.baselines import BadRecording, for_everyone, is_usable, read_recording
 from backend.db import DRAFTS, Database, clean_dsn
 from backend.drafts import BadDraft, with_changes
@@ -148,7 +149,7 @@ def client(monkeypatch):
     async def wipe():
         import asyncpg
         conn = await asyncpg.connect(dsn)
-        await conn.execute("DROP TABLE IF EXISTS baselines, exercises, exercise_drafts, schema_migrations")
+        await conn.execute("DROP TABLE IF EXISTS exercise_notes, baselines, exercises, exercise_drafts, schema_migrations")
         await conn.close()
     asyncio.run(wipe())
     with TestClient(app_with(dsn)) as c:
@@ -165,7 +166,7 @@ def test_the_library_is_the_same_as_the_files(client):
 
 def test_only_the_admin_gets_in(client):
     paths = [("GET", "check"), ("GET", "export"), ("GET", "baselines/squat"), ("GET", "baselines/squat/1"), ("POST", "baselines"), ("POST", "baselines/squat/1/publish"), ("POST", "baselines/squat/withdraw"),
-             ("GET", "drafts"), ("GET", "drafts/wall-sit"), ("PUT", "drafts/wall-sit"), ("POST", "drafts/wall-sit/approve"), ("POST", "drafts/wall-sit/reject"), ("POST", "drafts/wall-sit/reopen")]
+             ("GET", "drafts"), ("GET", "drafts/wall-sit"), ("POST", "drafts/wall-sit/notes"), ("POST", "drafts/wall-sit/notes/1/remove"), ("PUT", "drafts/wall-sit"), ("POST", "drafts/wall-sit/approve"), ("POST", "drafts/wall-sit/reject"), ("POST", "drafts/wall-sit/reopen")]
     for headers in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": PASS}, {"Authorization": "Bearer "}):
         assert {client.request(m, f"/api/admin/{p}", headers=headers, json=recording()).status_code for m, p in paths} == {401}
     assert client.get("/api/admin/check", headers=AUTH).status_code == 204
@@ -226,6 +227,37 @@ def test_a_draft_reaches_users_only_once_approved(client):
     assert admin(client, "GET", "drafts/wall-sit").json()["offered_version"] == 1
     assert [admin(client, m, f"drafts/{p}", json={}).status_code for m, p in (("POST", "wall-sit/approve"), ("POST", "wall-sit/reject"), ("PUT", "wall-sit"), ("POST", "sumo-squat/reopen"))] == [409] * 4
     assert [admin(client, m, f"drafts/{p}", json={}).status_code for m, p in (("GET", "x"), ("PUT", "x"), ("POST", "x/approve"), ("POST", "x/reject"), ("POST", "x/reopen"))] == [404] * 5
+
+
+def test_notes_are_kept_answered_and_never_shared(client):
+    def notes(): return admin(client, "GET", "drafts/wall-sit").json()["notes"]
+    def waiting(): return {d["id"]: d["notes"] for d in admin(client, "GET", "drafts").json()["drafts"] if d["notes"]}
+    assert notes() == [] and waiting() == {}
+    added = admin(client, "POST", "drafts/wall-sit/notes", json={"body": " Same as the <b>squat</b>\nMake it a hold "})
+    assert added.status_code == 200 and added.json()["notes"] == notes() and notes()[0]["body"] == "Same as the <b>squat</b>\nMake it a hold"
+    admin(client, "POST", "drafts/wall-sit/notes", json={"body": "Second"})
+    assert waiting() == {"wall-sit": 2} and [n["answer"] for n in notes()] == [None, None]
+    assert [admin(client, "POST", "drafts/wall-sit/notes", json=j).status_code for j in ({}, {"body": " "}, {"body": 5}, {"body": "a" * 2001}, {"body": "a\0"}, [])] == [422] * 6
+    assert admin(client, "POST", "drafts/x/notes", json={"body": "a"}).status_code == 404
+    first, second = (n["id"] for n in notes())
+
+    async def reply():
+        import asyncpg
+        conn = await asyncpg.connect(os.environ["TEST_DATABASE_URL"])
+        shown = await note_tool.waiting(conn)
+        result = await note_tool.answer(conn, first, " Now a tempo "), await note_tool.answer(conn, 999, "x")
+        await conn.close()
+        return shown, result
+    shown, result = asyncio.run(reply())
+    assert len(shown) == 2 and f"#{first} wall-sit (draft" in shown[0] and result == (True, False)
+    assert notes()[0]["answer"] == "Now a tempo" and waiting() == {"wall-sit": 1}
+    admin(client, "POST", f"drafts/sumo-squat/notes/{second}/remove")
+    assert len(notes()) == 2, "only from the exercise it's on"
+    admin(client, "POST", "drafts/wall-sit/approve")
+    assert "tempo" not in client.get("/api/exercises/wall-sit?v=1").text.lower()
+    with TestClient(app_with(os.environ["TEST_DATABASE_URL"])) as again:
+        assert len(admin(again, "GET", "drafts/wall-sit").json()["notes"]) == 2
+    assert [n["id"] for n in admin(client, "POST", f"drafts/wall-sit/notes/{second}/remove").json()["notes"]] == [first]
 
 
 def test_taking_one_back_and_approving_it_again(client):

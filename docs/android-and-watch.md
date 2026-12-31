@@ -29,7 +29,7 @@ The website works as before: it still uses its own address and the browser's voi
 ## Next steps
 1. ~~Try the APK on a real phone.~~ Done 31 December: v94 was installed and seems to work. Admin sign-in there hasn't been confirmed.
 2. **Try saving files on the phone (v95).** Backups and exports now ask where to save them (`FilePlugin.java`, `static/data/save_file.js`). Save a backup, then restore it.
-3. **Heart rate test: first results are good.** Next, one harder workout with 90-second rests, to see if the fall is clearer. See "What the first workouts showed".
+3. **Heart rate test: light sets looked plausible, kettlebell swings came late and unevenly.** The coach decided to carry on using it. The aim is to keep heart rate at a level that suits the person's goal, with rests that follow it. See `exercise-structure.md`. Exercise mode on the watch (`ExerciseClient` in Health Services), a counted pulse or a chest strap would show how far to trust it.
 4. Then the rest of the watch plan below.
 
 If the first screen never appears on the phone, connect it by USB and open `chrome://inspect` in Chrome on the laptop to see the errors.
@@ -44,16 +44,25 @@ If the first screen never appears on the phone, connect it by USB and open `chro
 
 - Every reading is saved with the workout as `heart`: seconds from the start, beats a minute, and Android's accuracy. Weak ones are kept for the test, but never counted.
 - Both apps need the same ID and signing key, or Android drops the messages without an error.
-- Checked: a whole workout with a simulated watch, and the watch app on an emulator with another sensor standing in. On 31 December it was installed on a Galaxy Watch 5 (Wear OS 6, Android 16) and a Z Fold5, and both showed the heart rate. **Not checked: a real workout, with grips and rests.**
+- Checked: a whole workout with a simulated watch, and the watch app on an emulator with another sensor standing in. On 31 December it was installed on a Galaxy Watch 5 (Wear OS 6, Android 16) and a Z Fold5, and both showed the heart rate. Real workouts are described below.
 
 ## What the first workouts showed
 31 December, Galaxy Watch 5 on the left wrist, 2 sets of squats, 2 of presses and 4 of rows, all fairly light.
 
 - **The connection is reliable:** 601 readings, never more than 1.3 seconds apart, and only 4 not trusted.
-- **Gripping didn't upset it.** The rows had smooth climbs, like the others.
+- The rows had smooth climbs, like the others, so gripping didn't obviously upset it. The swings below did.
 - **It shows an effort late.** The highest came 7 to 38 seconds after most sets. How much of that is the watch and how much the heart isn't known, as nothing else measured it.
 - v96 counted the fall from the end of the set, so it was often wrong. From v97 it's counted from the peak, over 30 seconds. Then it fell 12 to 18 in all four rests that were long enough.
 - With 60-second rests, the next set often starts too soon to measure the fall. **So rests that adapt to heart rate need more care than planned:** for the first half minute the number can still be rising.
+
+## What the kettlebell swings showed
+31 December, 6 sets of 20 seconds at 60 lb with 90 seconds of rest, as 3 workouts of 2 sets on v97. **The readings look late and uneven for swings.** The heart itself also takes time to respond, and nothing here separates the two.
+
+- During every set it stayed between 84 and 104, averaging 90 to 98, which seems low for that work.
+- The climb came late, and sometimes as a jump: 105 to 131 in about 4 seconds, about 35 seconds after the set ended.
+- Six near-identical sets gave peaks from 97 to 135, and falls from none to 44.
+- The watch still rated about 97% of the readings as good, **so its own rating doesn't show when it is wrong.** The smooth climbs in the light sets don't prove those were right either.
+- Nothing else measured it, so the cause isn't known. Likely ones are the swinging arm and bent wrist, or the plain sensor not being meant for exercise.
 
 ## The watch plan
 | Order | Idea | Notes |

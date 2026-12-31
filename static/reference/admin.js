@@ -48,4 +48,7 @@ export const getDraft = id => call(`drafts/${id}`);
 export const changeDraft = async exercise => (await call(`drafts/${exercise.id}`, { method: 'PUT', body: exercise })).exercise;
 export const approveDraft = id => call(`drafts/${id}/approve`, { method: 'POST' });
 export const rejectDraft = (id, note) => call(`drafts/${id}/reject`, { method: 'POST', body: { note } });
+/** What the coach wants changed. @returns {Promise<Object[]>} every note on that exercise */
+export const addNote = async (id, body) => (await call(`drafts/${id}/notes`, { method: 'POST', body: { body } })).notes;
+export const removeNote = async (id, note) => (await call(`drafts/${id}/notes/${note}/remove`, { method: 'POST' })).notes;
 export const reopenDraft = id => call(`drafts/${id}/reopen`, { method: 'POST' });

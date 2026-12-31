@@ -8,13 +8,15 @@ import { PAIN_AREAS, PATTERNS } from '../exercises/schema.js';
 import { doseText, needsText } from '../exercises/exercise_view.js';
 import { forSide } from '../exercises/coach.js';
 import { canRecord } from './reference.js';
-import { approveDraft, changeDraft, getDraft, listDrafts, rejectDraft, reopenDraft } from './admin.js';
+import { addNote, approveDraft, changeDraft, getDraft, listDrafts, rejectDraft, removeNote, reopenDraft } from './admin.js';
 import { fieldsOf, limitOf, withFields } from './draft_edit.js';
 import { icon } from '../icons.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const TABS = [['draft', 'To check'], ['approved', 'Approved'], ['rejected', 'Rejected']];
+const TABS = [['draft', 'To check'], ['noted', 'With your notes'], ['approved', 'Approved'], ['rejected', 'Rejected']];
 const PATTERN = { mobility: 'Warm-up and mobility', squat: 'Squats', 'single-leg': 'One leg', hinge: 'Hinges and bridges', push: 'Push', pull: 'Pull', accessory: 'Smaller muscles', core: 'Core', power: 'Power', stretch: 'Stretches' };
+/** One waiting for a change isn't ready to check again yet. */
+const tabOf = d => (d.status === 'draft' && d.notes ? 'noted' : d.status);
 const LEVELS = ['', 'Easy', 'Medium', 'Hard'];
 const words = list => list.map(w => `<strong>${escape(w)}</strong>`).join(', ');
 
@@ -22,7 +24,7 @@ const words = list => list.map(w => `<strong>${escape(w)}</strong>`).join(', ');
 export function createDraftView(root, app) {
   let drafts = [], tab = 'draft', visit = 0;
   const $ = s => root.querySelector(s);
-  const inOrder = status => PATTERNS.flatMap(p => drafts.filter(d => d.pattern === p && d.status === status));
+  const inOrder = status => PATTERNS.flatMap(p => drafts.filter(d => d.pattern === p && tabOf(d) === status));
   const page = html => { root.innerHTML = `<div class="guided">${html}</div>`; window.scrollTo(0, 0); };
   const close = () => { visit++; };
 
@@ -47,12 +49,12 @@ export function createDraftView(root, app) {
 
   function showList(note = '') {
     close();
-    const count = status => drafts.filter(d => d.status === status).length, left = count('draft'), shown = inOrder(tab);
+    const count = status => drafts.filter(d => tabOf(d) === status).length, left = count('draft'), noted = count('noted'), shown = inOrder(tab);
     const row = d => `<button type="button" class="exercise-row" data-draft="${escape(d.id)}"><span><strong>${escape(d.name)}</strong><small>${escape(d.summary)}</small>
-      <small>${LEVELS[d.level]} · ${d.coaching === 'guided' ? 'demo and timer' : 'camera'}${d.edited ? ' · edited by you' : ''}${d.recorded ? ' · your technique is published' : ''}</small></span>${icon('chevronRight', 16)}</button>`;
+      <small>${LEVELS[d.level]} · ${d.coaching === 'guided' ? 'demo and timer' : 'camera'}${d.notes ? ` · ${d.notes} note${d.notes === 1 ? '' : 's'} waiting` : ''}${d.edited ? ' · edited by you' : ''}${d.recorded ? ' · your technique is published' : ''}</small></span>${icon('chevronRight', 16)}</button>`;
     page(`
       <h1>New exercises</h1>
-      <p class="guided-lead">${left ? `${drafts.length - left} of ${drafts.length} checked. Users only see the ones you approve.` : `All ${drafts.length} are checked.`}</p>
+      <p class="guided-lead">${left || noted ? `${drafts.length - left - noted} of ${drafts.length} decided${noted ? `, and ${noted} waiting for changes you asked for` : ''}. Users only see the ones you approve.` : `All ${drafts.length} are decided.`}</p>
       <p class="guided-note" role="status">${escape(note)}</p>
       <div class="guided-actions">${left ? '<button class="btn-primary" data-go="next">Check the next one</button>' : ''}<button class="guided-link" data-go="home">Home</button></div>
       <div class="toggle-group" role="group" aria-label="Which ones to show">${TABS.map(([key, name]) => `<button class="toggle-btn${key === tab ? ' active' : ''}" aria-pressed="${key === tab}" data-tab="${key}">${name} (${count(key)})</button>`).join('')}</div>
@@ -89,6 +91,10 @@ export function createDraftView(root, app) {
       ${tracking ? `<h2 class="section-title">What the camera checks</h2>
         <p class="guided-note">Copied from ${escape((draft.based_on ?? '').replaceAll('-', ' '))}, and not tested for this exercise yet.</p>
         ${spoken.tracking.faults.map(f => { const l = limitOf(f); return `<div class="link-card"><h3>${escape(f.name)}</h3><p>“${escape(f.cue)}”</p><p>${escape(l.text)}${l.value === null ? '' : ` ${l.value}${l.unit}`}</p></div>`; }).join('')}` : ''}
+      <h2 class="section-title">Your notes</h2>
+      <div data-notes></div>
+      <form class="draft-form" data-note-form><label>What should change?<small>Users never see this. For example: same as the squat, so make it a tempo</small><textarea name="body" rows="3" maxlength="2000"></textarea></label>
+        <div class="draft-actions"><button type="submit" class="btn-ghost">Save note</button></div></form>
       <p class="guided-note" role="status" data-status>${escape(note)}</p>
       ${waiting ? `
         <div class="draft-actions">
@@ -103,10 +109,16 @@ export function createDraftView(root, app) {
           ${draft.status === 'approved' ? `<button class="btn-primary" data-go="open">${canRecord(e) ? 'Open it to record your technique' : 'Open it'}</button>` : ''}
           <button class="btn-ghost" data-go="reopen">${draft.status === 'approved' ? 'Take it away from users and edit it' : 'Move back to drafts'}</button>
         </div>`}
-      <div class="guided-actions">${waiting && inOrder('draft').length > 1 ? '<button class="guided-link" data-go="skip">Skip for now</button>' : ''}<button class="guided-link" data-go="list">All new exercises</button></div>`);
+      <div class="guided-actions">${waiting && inOrder('draft').some(d => d.id !== e.id) ? '<button class="guided-link" data-go="skip">Go to the next one</button>' : ''}<button class="guided-link" data-go="list">All new exercises</button></div>`);
     playDemo($('.movement-demo'), exerciseScene(guide.demo, { view: guide.views?.[0] ?? null, side: dose.each_side ? 'left' : null }), `Animated demo of ${escape(e.name)}`);
 
-    const on = (name, does) => $(`[data-go=${name}]`)?.addEventListener('click', does), here = visit;
+    const here = visit;
+    /** A note that was typed but not saved would be lost by moving on. */
+    const on = (name, does) => $(`[data-go=${name}]`)?.addEventListener('click', () => {
+      if (!$('[name=body]').value.trim() || ['reject', 'keep'].includes(name)) { does(); return; }
+      $('[data-status]').textContent = 'Save your note first, or clear it.';
+      $('[name=body]').focus();
+    });
     /** One decision at a time. The page stays as it was if the server says no. */
     const decide = async (waitingText, job, then) => {
       const buttons = [...root.querySelectorAll('button')];
@@ -121,7 +133,30 @@ export function createDraftView(root, app) {
         buttons.forEach(b => { b.disabled = false; });
       }
     };
-    const after = id => { const order = inOrder('draft').map(d => d.id), i = order.indexOf(id); return order[i + 1] ?? order.find(o => o !== id); };
+    const showNotes = () => {
+      $('[data-notes]').innerHTML = (draft.notes ?? []).map(n => `<div class="link-card draft-note"><p>${escape(n.body)}</p>${n.answer ? `<p><strong>Changed:</strong> ${escape(n.answer)}</p>` : '<p class="guided-note">Waiting</p>'}
+        <button type="button" class="guided-link" data-remove="${n.id}">Remove</button></div>`).join('');
+      root.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', () => decide('Removing…', () => removeNote(e.id, b.dataset.remove), notes => keepNotes(notes, 'Note removed.'))));
+    };
+    const keepNotes = (notes, said) => {
+      draft.notes = notes;
+      drafts.find(d => d.id === e.id).notes = notes.filter(n => !n.answer).length;
+      root.querySelectorAll('button').forEach(b => { b.disabled = false; });
+      $('[data-status]').textContent = said;
+      showNotes();
+    };
+    showNotes();
+    $('[data-note-form]').addEventListener('submit', event => {
+      event.preventDefault();
+      const box = $('[name=body]');
+      if (!box.value.trim()) { $('[data-status]').textContent = 'Write the note first.'; box.focus(); return; }
+      decide('Saving…', () => addNote(e.id, box.value), notes => { box.value = ''; keepNotes(notes, `Note saved.${waiting ? ' You can go on to the next one.' : ''}`); });
+    });
+    /** The next one to check, going on from this one's place even if it has a note. */
+    const after = id => {
+      const place = d => PATTERNS.indexOf(d.pattern) * 1000 + drafts.indexOf(d), from = place(drafts.find(d => d.id === id)), left = inOrder('draft').filter(d => d.id !== id);
+      return (left.find(d => place(d) > from) ?? left[0])?.id;
+    };
     const mark = (status, what) => {
       const next = after(e.id);
       Object.assign(drafts.find(d => d.id === e.id), { status });
@@ -130,7 +165,7 @@ export function createDraftView(root, app) {
     on('approve', () => decide('Approving…', () => approveDraft(e.id), () => mark('approved', 'is approved')));
     on('reject', () => { $('[data-reject]').hidden = false; $('[name=note]').focus(); });
     on('keep', () => { $('[data-reject]').hidden = true; });
-    $('[data-reject]')?.addEventListener('submit', event => { event.preventDefault(); decide('Rejecting…', () => rejectDraft(e.id, $('[name=note]').value), () => mark('rejected', 'is rejected')); });
+    $('[data-reject]')?.addEventListener('submit', event => { event.preventDefault(); if ($('[name=body]').value.trim()) { $('[data-status]').textContent = 'Save your note first, or clear it.'; return; } decide('Rejecting…', () => rejectDraft(e.id, $('[name=note]').value), () => mark('rejected', 'is rejected')); });
     on('reopen', () => decide('Moving it back…', () => reopenDraft(e.id), () => { Object.assign(drafts.find(d => d.id === e.id), { status: 'draft' }); showDraft({ ...draft, status: 'draft', offered_version: null }, 'This is a draft again.'); }));
     on('edit', () => showEdit(draft));
     on('try', () => { close(); app.tryIt(e, () => showDraft(draft)); });
