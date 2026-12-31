@@ -36,8 +36,8 @@ export function mountCalibrationPanel(root, download) {
       const ready = traced.map(({ record, replay }) => ({ record: { ...record, truth: readTruth(record.truth, record) }, trace: replay.trace })).filter(e => e.record.truth);
       const waiting = traced.length - ready.length, rest = waiting ? ` ${waiting} more still need${waiting === 1 ? 's' : ''} you to say what happened. Open ${waiting === 1 ? 'it' : 'them'} in Progress.` : '';
       if (ready.length === 0) { status.textContent = `There is nothing to export yet.${rest || ' Turn on calibration mode and record a test.'}`; return; }
-      download(writeCalibration(ready), 'application/json', `movementscreen-calibration-${new Date().toLocaleDateString('en-CA')}.json`);
-      status.textContent = `Exported ${ready.length} recording${ready.length === 1 ? '' : 's'}. Check your downloads.${rest}`;
+      const place = await download(writeCalibration(ready), 'application/json', `movementscreen-calibration-${new Date().toLocaleDateString('en-CA')}.json`);
+      status.textContent = !place ? 'Not saved, because no place was chosen.' : `Exported ${ready.length} recording${ready.length === 1 ? '' : 's'}. ${place}${rest}`;
     } catch (err) { status.textContent = `That didn't work. ${err?.message ?? ''}`; }
   });
 }

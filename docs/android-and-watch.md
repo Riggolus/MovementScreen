@@ -19,15 +19,16 @@ The Android project was already in the repo (Capacitor, in `android/`), but it c
 The website works as before: it still uses its own address and the browser's voice.
 
 ## Checked, and not checked
-- The app builds. On an emulated phone it installed, opened and connected to Android's voice.
-- **The camera, speech and first screen have not been seen working on Android.** The emulator was overloaded, and its web view crashed before the first screen loaded. Overload is the likely cause, but a problem in the app isn't ruled out.
+- The app builds, and connects to Android's voice.
+- On a real phone, v94 seems to work.
+- On an emulator, v95 opens, and saves and restores a 3 MB backup. Going back without choosing a place is not counted as a backup.
 - In desktop Chromium the app's files loaded without errors, with stand-ins for Android and the server.
 - The connection to the real server is untested.
-- JavaScript tests: 213 pass, 2 fail. Both are in `effort.test.js` and fail without these changes too: they expect kilograms, and fail on a computer set to US units.
+- JavaScript tests: all 218 pass on the laptop. In the phone session, 2 in `effort.test.js` failed because they expect kilograms.
 
 ## Next steps
-1. **Try the APK on a real phone.** Does the camera show a picture? Is the coaching heard? Does admin sign-in work?
-2. **Fix saving files in the Android app.** "Save a backup" and the exports use a browser download, which probably does nothing there, though the app says it worked. See `download()` in `static/data/data_panel.js`. Until then, keep anything important on the website.
+1. ~~Try the APK on a real phone.~~ Done 31 December: v94 was installed and seems to work. Admin sign-in there hasn't been confirmed.
+2. **Try saving files on the phone (v95).** Backups and exports now ask where to save them (`FilePlugin.java`, `static/data/save_file.js`). Save a backup, then restore it.
 3. **Heart rate test.** A small watch app that sends live heart rate to the phone, saved with each set and rest. This shows whether the readings are good enough to build on.
 4. Then the rest of the watch plan below.
 
@@ -49,10 +50,10 @@ If the first screen never appears on the phone, connect it by USB and open `chro
 - Samsung: a Galaxy Watch 4 or newer, as older ones don't run Wear OS. The watch app is a separate APK, with the same app ID and signing key as the phone app.
 - Apple Watch: later. It needs an iPhone app too, and there isn't one.
 
-**Still to answer:** which Galaxy Watch is it?
+**The watch:** a Galaxy Watch 5, which runs Wear OS, so it can run our app.
 
 ## Building the APK on a laptop
-Needs Node, JDK 17 (the project's Gradle 8.2.1 doesn't run on Java 21) and the Android SDK with platform 34. Android Studio can install the SDK.
+Needs Node, JDK 17 (the project's Gradle 8.2.1 doesn't run on Java 21) and the Android SDK with platform 34. Android Studio can install the SDK. If the build says "SDK location not found", set `ANDROID_HOME` to it.
 
 1. `git fetch origin`, then `git checkout claude/serene-galileo-yb7e3d`
 2. `npm ci`

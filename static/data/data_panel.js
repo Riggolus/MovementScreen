@@ -6,6 +6,7 @@ import { icon } from '../icons.js';
 import { getAssessments, getAllEntries, addEntries, getWorkouts, addWorkouts } from '../db/local_db.js';
 import { mountAdminPanel } from '../reference/admin_panel.js';
 import { mountCalibrationPanel } from '../calibration/calibration_panel.js';
+import { saveFile } from './save_file.js';
 import { writeBackup, readBackup, newEntries, newWorkouts, writeCsv } from './backup.js';
 
 const LAST_BACKUP_KEY = 'ms_last_backup';
@@ -18,14 +19,7 @@ function readSettings() {
     .map(k => [k, localStorage.getItem(k)]));
 }
 
-function download(pieces, type, name) {
-  const url = URL.createObjectURL(new Blob(pieces, { type }));
-  const link = Object.assign(document.createElement('a'), { href: url, download: name });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
+const NOT_SAVED = 'Not saved, because no place was chosen.';
 const today = () => new Date().toLocaleDateString('en-CA'); // 2026-12-26
 
 /**
@@ -36,7 +30,7 @@ export function mountDataPanel(root, { thresholds, visible, adminChanged }) {
   root.innerHTML = `
     <div class="settings-section">
       <p class="settings-section-title">Backup</p>
-      <p class="settings-section-desc">Your assessments and workouts are only stored in this browser. Clearing its data or losing this device deletes them, so save a backup now and then. It holds your assessments, workouts, replays, profile and settings, and isn't encrypted, so keep it somewhere private.</p>
+      <p class="settings-section-desc">Your assessments and workouts are only stored on this device. Clearing the browser's or app's data, uninstalling the app, or losing the device deletes them, so save a backup now and then. It holds your assessments, workouts, replays, profile and settings, and isn't encrypted, so keep it somewhere private.</p>
       <div class="data-actions">
         <button type="button" class="btn-ghost" id="d-backup">${icon('download', 18)} Save a backup</button>
         <button type="button" class="btn-ghost" id="d-restore">${icon('upload', 18)} Restore a backup</button>
@@ -56,8 +50,8 @@ export function mountDataPanel(root, { thresholds, visible, adminChanged }) {
     </div>
     <div id="d-calib"></div>
     <div id="d-admin"></div>`;
-  mountCalibrationPanel(root.querySelector('#d-calib'), (pieces, type, name) => download(pieces, type, name));
-  mountAdminPanel(root.querySelector('#d-admin'), download, adminChanged);
+  mountCalibrationPanel(root.querySelector('#d-calib'), saveFile);
+  mountAdminPanel(root.querySelector('#d-admin'), saveFile, adminChanged);
   const $ = id => root.querySelector(`#${id}`);
   const status = $('d-status'), confirmBox = $('d-confirm'), file = $('d-file');
 
@@ -77,17 +71,19 @@ export function mountDataPanel(root, { thresholds, visible, adminChanged }) {
 
   onClick($('d-backup'), status, async () => {
     const [entries, workouts] = await Promise.all([getAllEntries(), getWorkouts()]);
-    download(writeBackup(entries, readSettings(), workouts), 'application/json', `movementscreen-backup-${today()}.json`);
+    const place = await saveFile(writeBackup(entries, readSettings(), workouts), 'application/json', `movementscreen-backup-${today()}.json`);
+    if (!place) return NOT_SAVED;
     localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
     showLast();
-    return `Backup created with ${amounts(entries.length, workouts.length)}. Check your downloads.`;
+    return `Backup created with ${amounts(entries.length, workouts.length)}. ${place}`;
   });
 
   onClick($('d-csv'), $('d-csv-status'), async () => {
     const assessments = await getAssessments(Infinity);
     if (assessments.length === 0) return 'There are no assessments to export yet.';
-    download([writeCsv(assessments.map(visible), thresholds)], 'text/csv', `movementscreen-results-${today()}.csv`);
-    return `Exported ${plural(assessments.length, 'assessment')}. Check your downloads.`;
+    const place = await saveFile([writeCsv(assessments.map(visible), thresholds)], 'text/csv', `movementscreen-results-${today()}.csv`);
+    if (!place) return NOT_SAVED;
+    return `Exported ${plural(assessments.length, 'assessment')}. ${place}`;
   });
 
   $('d-restore').addEventListener('click', () => file.click());

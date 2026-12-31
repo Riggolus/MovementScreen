@@ -37,13 +37,13 @@ export function mountAdminPanel(root, download, changed = () => {}) {
     };
     root.querySelector('form')?.addEventListener('submit', e => {
       e.preventDefault();
-      job(root.querySelector('[type=submit]'), 'Signing in. This can take a minute if the server was asleep…', async () => { await signIn(root.querySelector('#a-pass').value); show('To check new exercises, go to the home screen.'); changed(); });
+      job(root.querySelector('[type=submit]'), 'Signing in. This can take a minute if the server was asleep…', async () => { await signIn(root.querySelector('#a-pass').value); show('To check new exercises, open Exercises.'); changed(); });
     });
     root.querySelector('#a-out')?.addEventListener('click', () => { signOut(); show(); changed(); });
     root.querySelector('#a-export')?.addEventListener('click', e => job(e.currentTarget, 'Getting them…', async () => {
       const all = await exportAll();
-      download([JSON.stringify(all)], 'application/json', `movementscreen-baselines-${new Date().toLocaleDateString('en-CA')}.json`);
-      status.textContent = `Downloaded ${all.baselines.length} version${all.baselines.length === 1 ? '' : 's'}. Check your downloads.`;
+      const place = await download([JSON.stringify(all)], 'application/json', `movementscreen-baselines-${new Date().toLocaleDateString('en-CA')}.json`);
+      status.textContent = !place ? 'Not saved, because no place was chosen.' : `Exported ${all.baselines.length} version${all.baselines.length === 1 ? '' : 's'}. ${place}`;
     }));
   };
   show();
