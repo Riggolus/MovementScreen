@@ -13,6 +13,7 @@ import { createRepTracker } from '../analysis/reps.js';
 import { createReader, MEASURES } from './measures.js';
 import { LOOSE } from '../spine/back_tests.js';
 import { createBackLog } from './back_log.js';
+import { createPace, PACE_CUE, PACE_SHOWN, paceOf } from './tempo.js';
 import { repCall, numberWord } from '../voice.js';
 import { createTurn, depthMeasure, pastReference, summariseRep } from '../reference/reference.js';
 
@@ -214,6 +215,8 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
   /** Every way a fault can show: past its limit, or past the coach's reps. */
   const signs = track.watched.flatMap(f => [{ ...f, read: x => x.values[f.measure] }, ...(compared.includes(f) ? [{ ...f, read: x => x.past[f.id], isBad: v => v > 0 }] : [])]);
   const live = record ? [] : signs.filter(f => f.now), backMode = backModeOf(exercise);
+  const pace = exercise.dose.tempo && !record ? createPace(exercise.dose.tempo) : null;
+  let lastPace = null; // said about tempo after the rep before
   let path = [];       // the whole rep, where frames holds only the working part
   let t0 = null, frames = [], down = false, reached = 0, lastSeen = 0, lastDown = 0;
   let lastActive = 0, tenCalled = false;
@@ -255,11 +258,16 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
     if (backMode === 'bottom') log.rep(bottom.filter(f => f.back).map(f => ({ ...f.back, t: f.t })));
     // Anything already said during the rep, or in the one before, isn't said again now
     const after = !record && !cued && found[0] && found[0].id !== lastCue && reps.length < target ? found[0] : null;
+    const timed = pace?.rep() ?? null, wasFast = lastPace;
+    if (timed) reps.at(-1).pace = timed;
+    lastPace = null;
     lastCue = after?.id ?? cued;
     cued = null; frames = []; path = []; reached = 0; turn.reset();
     if (after) return { say: `${reps.length}. ${after.cue}`, cue: after.cue };
+    // Form comes first. Tempo is mentioned when there's nothing else, and not two reps running
+    if (timed?.fast && !found.length && timed.fast !== wasFast && reps.length < target) { lastPace = timed.fast; return { say: `${reps.length}. ${PACE_CUE[lastPace]}`, cue: PACE_SHOWN[lastPace] }; }
     const count = repCall(reps.length, asked ?? 0);
-    return better && found.length === 0 ? { say: `${count.replace(/\.$/, '')}. Better.`, cue: 'Better', good: true } : { say: count };
+    return (better || (wasFast && timed && !timed.fast)) && found.length === 0 ? { say: `${count.replace(/\.$/, '')}. Better.`, cue: 'Better', good: true } : { say: count };
   }
 
   return {
@@ -282,6 +290,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
       if (value !== null) lastSeen = t;
       else if (t - lastSeen > LOST_MS && t - lastActive <= IDLE_MS) return status({ message: "I can't see you", ok: false });
       if (value !== null) {
+        pace?.add(t, value);
         down = value >= (down ? rule.up_at : rule.down_at);
         reached = Math.max(reached, value);
         const way = turn.next(value), frame = { t, values, back, depth: value, way };
@@ -308,7 +317,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
     finish() {
       const focus = track.watched.find(f => (faults[f.id] ?? 0) >= Math.max(2, reps.length * FOCUS_SHARE));
       const back = log.finish();
-      return resultOf(exercise, { view, side: wantSide ?? track.side, target: asked ?? limit, reps, faults, ...(reference && { compared: true }), ...(focus && { focus: focus.id }), ...(back && { back }) });
+      return resultOf(exercise, { view, side: wantSide ?? track.side, target: asked ?? limit, reps, faults, ...(reference && { compared: true }), ...(focus && { focus: focus.id }), ...(back && { back }), ...(paceOf(reps) && { pace: paceOf(reps) }) });
     },
   };
 }

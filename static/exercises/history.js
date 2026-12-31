@@ -10,6 +10,7 @@ import { icon } from '../icons.js';
 import { effortText, isEffort, isLoad } from './effort.js';
 import { loadText } from './units.js';
 import { isTempo, tempoText } from './dose.js';
+import { isPace, paceText } from './tempo.js';
 import { heartsOf, heartText, readReadings, readSetHeart } from '../watch/heart.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -30,7 +31,7 @@ export function recordOf(name, done, now = new Date()) {
     ...amountOf(step.exercise.dose, result), checked: report.checked,
     ...(result.reps && report.checked && { good: result.reps.filter(r => r.faults.length === 0).length }),
     faults: report.faults.map(f => ({ name: f.name, count: f.count })),
-    ...(result.back && { back: result.back }),
+    ...(result.back && { back: result.back }), ...(result.pace && { pace: result.pace }),
   }));
   return sets.length ? { recorded_at: now.toISOString(), name, sets } : null;
 }
@@ -54,6 +55,7 @@ export function totalsOf(record, exercise) {
     load: Math.max(0, ...sets.map(s => s.load ?? 0)) || null, effort: sets.findLast(s => s.effort)?.effort ?? null,
     faults: [...faults].map(([fault, count]) => ({ name: fault, count })),
     timed: sets[0].timed ?? null, tempo: sets[0].tempo ?? null,
+    paces: sets.filter(s => s.tempo && s.pace).map(s => `Set ${s.set}${s.side ? `, ${s.side} side` : ''} tempo: ${paceText(s.tempo, s.pace)}`),
     backs: sets.map(s => backLine(s.back)).filter(Boolean),
     hearts: heartLines(record, exercise),
   };
@@ -80,6 +82,7 @@ export function workoutsHtml(records) {
         <p>${plural(t.sets, 'set')}, ${valueText(t)}${t.good ? `, ${t.good.reps} of ${t.good.of} with good form` : ''}${feltText(t)}${t.tempo ? `. Tempo: ${tempoText(t.tempo)}` : ''}</p>
         ${t.faults.map(f => `<p>${escape(f.name)}: ${plural(f.count, t.unit === 'reps' ? 'rep' : 'time')}</p>`).join('')}
         ${[...new Set(t.backs)].map(b => `<p>${escape(b)}</p>`).join('')}
+        ${t.paces.map(p => `<p>${escape(p)}</p>`).join('')}
         ${t.hearts.map(h => `<p>${escape(h)}</p>`).join('')}
         ${last ? `<p class="workout-last">${escape(last)}</p>` : ''}`;
     }).join('');
@@ -114,8 +117,8 @@ const isWhole = n => Number.isInteger(n) && n >= 0 && n < 1e5;
 export function readWorkout(raw) {
   if (!raw || typeof raw.recorded_at !== 'string' || Number.isNaN(Date.parse(raw.recorded_at)) || typeof raw.name !== 'string' || !Array.isArray(raw.sets)) return null;
   const sets = raw.sets.filter(s => s && typeof s.exercise === 'string' && typeof s.name === 'string' && ['reps', 'seconds'].includes(s.unit) && isWhole(s.done) && isWhole(s.target))
-    .map(({ good, back, faults, load, effort, heart, timed, tempo, ...s }) => ({
-      ...s, ...(isWhole(timed) && timed > 0 && { timed }), ...(isTempo(tempo) && { tempo }), ...(isWhole(good) && { good }), ...(isLoad(load) && { load }), ...(isEffort(effort) && { effort }),
+    .map(({ good, back, faults, load, effort, heart, timed, tempo, pace, ...s }) => ({
+      ...s, ...(isWhole(timed) && timed > 0 && { timed }), ...(isTempo(tempo) && { tempo, ...(isPace(pace) && { pace }) }), ...(isWhole(good) && { good }), ...(isLoad(load) && { load }), ...(isEffort(effort) && { effort }),
       faults: Array.isArray(faults) ? faults.filter(f => typeof f?.name === 'string' && isWhole(f.count)) : [],
       ...(readBack(back) && { back: readBack(back) }),
       ...(readSetHeart(heart) && { heart: readSetHeart(heart) }),

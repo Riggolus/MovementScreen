@@ -6,6 +6,7 @@
 import { createCoach, roundsOf, backModeOf, forSide, clock } from './coach.js';
 import { backLine } from './back_log.js';
 import { createGuide } from '../voice.js';
+import { paceFocus, paceText } from './tempo.js';
 import { LM } from '../analysis/joint_angles.js';
 
 /**
@@ -64,7 +65,7 @@ export function reportOf(step, result, before = null) {
     faults: (step.exercise.tracking?.faults ?? []).filter(f => result.faults[f.id]).map(f => ({
       name: f.name, cue: f.cue, count: result.faults[f.id], ...(before && { was: before.faults[f.id] ?? 0 }),
     })),
-    back: result.timedOnly ? null : backLine(result.back),
+    back: result.timedOnly ? null : backLine(result.back), pace: result.pace ? paceText(step.exercise.dose.tempo, result.pace) : null,
     better: before ? (step.exercise.tracking?.faults ?? []).filter(f => before.faults[f.id] && !result.faults[f.id]).map(f => f.name) : [],
   };
 }
@@ -101,8 +102,8 @@ export function createWorkout(items, limits, baseline = null, referenceOf = () =
     if (changes) return `${last.step.exercise.name} done. Rest for ${next.rest_s} seconds. Next: ${next.exercise.name}.`;
     if (next.side && next.side !== last.step.side && next.rest_s <= 8) return `Switch to your ${next.side} side.${next.view === 'lateral' ? ' Turn around, so it is nearest the phone.' : ''}`;
     if (next.view !== last.step.view) return `Set done. Rest for ${next.rest_s} seconds. For the next set, ${lowerFirst(facingWords(next))}${next.view === 'lateral' ? ' Keep your arms out in front, clear of your back.' : ''}`;
-    const focus = next.exercise.tracking?.faults?.find(f => f.id === last.result.focus);
-    return `Set done. Rest for ${next.rest_s} seconds.${focus ? ` Next set: ${focus.cue}` : ''}`;
+    const focus = next.exercise.tracking?.faults?.find(f => f.id === last.result.focus), words = focus?.cue ?? paceFocus(last.result.pace);
+    return `Set done. Rest for ${next.rest_s} seconds.${words ? ` Next set: ${words}` : ''}`;
   }
 
   function whileResting(landmarks, now) {

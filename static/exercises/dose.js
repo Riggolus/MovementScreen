@@ -8,6 +8,7 @@
  * half, so plans and tests can use it.
  */
 import { numberWord } from '../voice.js';
+import { checksDown, checksPause } from './tempo.js';
 
 const KEY = 'ms_doses'; // part of a backup, like other settings
 const LIMITS = { sets: [1, 6], reps: [1, 50], seconds: [10, 120], rest_s: [15, 300] };
@@ -81,7 +82,7 @@ export function mountDose(el, exercise, changed) {
         ${unit === 'reps' ? row('reps', 'Reps', dose.reps) : row('seconds', 'Time', `${dose.seconds} s`)}
         ${row('rest_s', 'Rest', `${dose.rest_s} s`)}
         ${takesTempo(exercise) ? `<label class="dose-row"><span>Tempo</span><select data-tempo>${[...TEMPOS, ...(known ? [] : [[dose.tempo, 'Your own']])].map(([t, name]) => `<option value="${JSON.stringify(t)}"${JSON.stringify(t) === tempo ? ' selected' : ''}>${name}</option>`).join('')}</select></label>
-          ${dose.tempo ? `<p class="guided-note">${tempoText(dose.tempo)}. The voice tells you at the start of each set. It isn't checked yet.</p>` : ''}` : ''}
+          ${dose.tempo ? `<p class="guided-note">${tempoText(dose.tempo)}. The voice tells you at the start of each set${checksDown(dose.tempo) || checksPause(dose.tempo) ? `, and the camera times ${[checksDown(dose.tempo) && 'the way down', checksPause(dose.tempo) && 'the pause'].filter(Boolean).join(' and ')}` : ''}.</p>` : ''}` : ''}
         ${selfCounted(exercise) && unit === 'reps' ? '<p class="guided-note">Count them yourself, then tap <strong>Set done</strong>. You can correct the number afterwards.</p>' : ''}
         <button type="button" class="guided-link" data-suggested>Back to the suggested numbers</button>
       </details>`;

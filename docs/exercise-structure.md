@@ -45,7 +45,8 @@ The first two are the library. The last two are chosen for each person when a pr
 - **On the exercise's page**, people set the sets, reps or time, rest and (for squats) tempo. The app remembers it for each exercise.
 - **Squats by time:** the camera counts as many as they do. A rep that has begun may be finished. These sets don't move a plan up or down, as they have no target.
 - **Swings by reps:** the camera can't count them, so people count for themselves, tap **Set done**, and can correct the number afterwards. `by_reps` in a file allows this.
-- **Tempo** is four numbers in seconds: lowering, bottom, lifting, top. The voice says it at the start of each set. **It isn't checked by the camera yet.**
+- **Tempo** is four numbers in seconds: lowering, bottom, lifting, top. The voice says it at the start of each set.
+- **The camera checks tempo since v101** (`tempo.js`): the way down and the pause, not the way up. After a rushed rep it says "Slower on the way down" or "Pause longer at the bottom". Form cues come first, it's never said two reps running, and a rushed rep still counts as good form. It speaks up below about two thirds of the time asked for on the way down, or half the pause. **Those limits come from simulated people, so they need trying for real.**
 
 **Tempo in My plan (approved by the coach, 31 December 2026)**
 
@@ -73,7 +74,7 @@ Each goal gives a shortest and longest rest. Heart rate can only move the rest b
 1. Notes on new exercises. **Built in v98**
 2. Movement and variation format, on the squat family. **Built in v99**
 3. Move reps, time, rest and tempo into the program, with today's numbers as the starting values. **Built in v100 for squats and swings**
-4. Tempo coaching by voice, then checked by the camera
+4. Tempo coaching by voice, then checked by the camera. **Built in v101 for squats**
 5. The other families: split squat and lunge, hinge, bridge, push-up, press, row
 6. Rest by goal, then by heart rate
 

@@ -295,6 +295,7 @@ export function createExerciseView(root, app) {
         ${r.reps.length ? `<ol class="rest-reps" aria-label="Each rep">${r.reps.map((x, i) => `<li class="${x.ok ? 'is-ok' : 'is-off'}">${i + 1}<span>${icon(x.ok ? 'check' : 'warning', 14)}</span><span class="sr-only">${x.ok ? 'good form' : 'needs work'}</span></li>`).join('')}</ol>` : ''}
         ${r.faults.slice(0, 2).map(f => `<p><strong>${escape(f.name)}</strong>: ${times(f)}${change(f)}</p>`).join('')}
         ${r.back ? `<p>${escape(r.back)}</p>` : ''}
+        ${r.pace ? `<p><strong>Tempo</strong>: ${escape(r.pace)}</p>` : ''}
         ${r.better.slice(0, 1).map(n => `<p class="is-good">Fixed since last set: ${escape(n.toLowerCase())}</p>`).join('')}
         ${r.worked && r.checked && !r.faults.length && !r.better.length ? '<p class="is-good">Good form all the way through</p>' : ''}
         ${r.worked && !r.checked ? '<p>Timed only. Your position could not be checked.</p>' : ''}
@@ -560,6 +561,7 @@ export function createExerciseView(root, app) {
         ${plan.items.length > 1 ? `<h2 class="section-title">${escape(exercise.name)}</h2>` : ''}
         ${sets.length === 1 && plan.items.length === 1 && !ownCount(sets[0]) ? '' : sets.length ? `<ul class="exercise-sets">${sets.map(s => `<li><span>${s.report.set}</span><strong>${ownCount(s) ? `<label class="own-count"><input type="number" inputmode="numeric" min="1" max="500" value="${s.result.count}" data-count="${worked.indexOf(s)}" aria-label="Reps in ${s.report.set.toLowerCase()}"> reps</label>` : s.report.did}${s.report.checked && s.report.reps.length ? `<small>${s.report.reps.filter(r => r.ok).length} with good form</small>` : ''}</strong></li>`).join('')}</ul>` : '<p class="guided-lead">Not done this time.</p>'}
         ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || `<div class="tile is-sun coach-tip">${faceHtml('is-light')}<p>No form problems seen from this camera view.</p></div>` : ''}
+        ${sets.some(s => s.report.pace) ? `<div class="link-card"><h3>Tempo</h3>${sets.filter(s => s.report.pace).map(s => `<p>${sets.length > 1 ? `${s.report.set}: ` : ''}${escape(s.report.pace)}</p>`).join('')}</div>` : ''}
         ${isAdmin() ? comparisonHtml(sets) : ''}
         ${backs.length ? `<div class="link-card"><h3>Your back</h3>${backs.map(s => `<p>${s.report.set}: ${escape(backLine(s.result.back) ?? 'Too short to compare the start and end')}</p>`).join('')}${shown ? backShapeHtml(shown.result.back.shapes) : ''}</div>` : ''}
         <div data-heart="${escape(exercise.id)}"></div>
