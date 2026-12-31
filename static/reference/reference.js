@@ -200,6 +200,9 @@ export function outlineOf(record, viewName, measure) {
   return out.includes(null) ? null : out;
 }
 
+/** The recording to use for an exercise: its own, or else its parent's, as a variation is the same movement. */
+export const techniqueOf = ({ id, parent }, find) => find(id) ?? (parent ? find(parent) : null) ?? null;
+
 /** What createCoach() compares each rep with, or null when there's nothing to use for this view. */
 export function referenceFor(record, viewName, leanAllowance = 0) {
   if (!record || !isReady(record, viewName)) return null;

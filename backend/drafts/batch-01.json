@@ -456,443 +456,12 @@
        "during": "peak"
       }
      ]
-    }
+    },
+    "parent": "squat"
    }
   },
   {
    "like": "squat",
-   "exercise": {
-    "format": 1,
-    "id": "pause-squat",
-    "version": 1,
-    "name": "Pause squat",
-    "summary": "Holding the bottom builds strength and control where a squat is hardest",
-    "coaching": "coached",
-    "review": {
-     "status": "draft"
-    },
-    "planning": {
-     "phase": "main",
-     "pattern": "squat",
-     "goals": [
-      "strength",
-      "mobility"
-     ],
-     "equipment": [],
-     "muscles": [
-      "quads",
-      "glutes"
-     ],
-     "level": 2,
-     "easier": [
-      "squat"
-     ],
-     "harder": [],
-     "avoid_with_pain": [
-      "Foot or ankle",
-      "Knee",
-      "Hip",
-      "Lower back"
-     ],
-     "helps": []
-    },
-    "guide": {
-     "demo": {
-      "scene": "squat"
-     },
-     "steps": [
-      "Stand with your feet shoulder-width apart.",
-      "Squat as low as is comfortable and hold still for two seconds.",
-      "Stand up without bouncing."
-     ],
-     "camera": "Phone at hip height, about 2 m away, with your whole body in view. Side-on, keep your arms out in front so your back can be seen.",
-     "views": [
-      "anterior",
-      "lateral"
-     ],
-     "safety": "Keep breathing while you hold. Go less deep if your heels lift."
-    },
-    "dose": {
-     "sets": 2,
-     "reps": 8,
-     "rest_s": 60
-    },
-    "tracking": {
-     "start_say": "Go. Pause for two seconds at the bottom.",
-     "position": [
-      {
-       "view": "lateral",
-       "measure": "knee_bend",
-       "max": 30,
-       "say": "Stand up tall"
-      }
-     ],
-     "reps": {
-      "anterior": {
-       "measure": "hip_drop",
-       "tried_at": 0.07,
-       "up_at": 0.11,
-       "down_at": 0.15
-      },
-      "lateral": {
-       "measure": "knee_bend",
-       "tried_at": 35,
-       "up_at": 50,
-       "down_at": 65
-      }
-     },
-     "faults": [
-      {
-       "id": "knees-in",
-       "name": "Both knees moved inward",
-       "cue": "Push your knees out over your toes.",
-       "now": "Knees out",
-       "measure": "knee_cave_both",
-       "over": "knee_valgus_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "left-knee-in",
-       "name": "Left knee moved inward",
-       "cue": "Push your left knee out over your toes.",
-       "now": "Left knee out",
-       "measure": "knee_cave_left",
-       "over": "knee_valgus_moderate",
-       "during": "bottom",
-       "unless": "knees-in"
-      },
-      {
-       "id": "right-knee-in",
-       "name": "Right knee moved inward",
-       "cue": "Push your right knee out over your toes.",
-       "now": "Right knee out",
-       "measure": "knee_cave_right",
-       "over": "knee_valgus_moderate",
-       "during": "bottom",
-       "unless": "knees-in"
-      },
-      {
-       "id": "knees-out",
-       "name": "Both knees drifted outward",
-       "cue": "Keep your knees over your toes. They drifted outward.",
-       "now": "Knees over toes",
-       "measure": "knee_outside_both",
-       "over": 0.1,
-       "during": "bottom"
-      },
-      {
-       "id": "left-knee-out",
-       "name": "Left knee drifted outward",
-       "cue": "Keep your left knee over your toes. It drifted outward.",
-       "now": "Left knee over toes",
-       "measure": "knee_outside_left",
-       "over": 0.1,
-       "during": "bottom",
-       "unless": "knees-out"
-      },
-      {
-       "id": "right-knee-out",
-       "name": "Right knee drifted outward",
-       "cue": "Keep your right knee over your toes. It drifted outward.",
-       "now": "Right knee over toes",
-       "measure": "knee_outside_right",
-       "over": 0.1,
-       "during": "bottom",
-       "unless": "knees-out"
-      },
-      {
-       "id": "shift-left",
-       "name": "Weight shifted to your left",
-       "cue": "Keep your weight even on both feet. You moved to your left.",
-       "now": "Shift right",
-       "measure": "hip_shift",
-       "over": "hip_shift_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "shift-right",
-       "name": "Weight shifted to your right",
-       "cue": "Keep your weight even on both feet. You moved to your right.",
-       "now": "Shift left",
-       "measure": "hip_shift",
-       "under": "-hip_shift_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "lean-left",
-       "name": "Leaned to your left",
-       "cue": "Keep your shoulders level. You leaned to your left.",
-       "now": "Shoulders level",
-       "measure": "side_lean",
-       "over": "lateral_flexion_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "lean-right",
-       "name": "Leaned to your right",
-       "cue": "Keep your shoulders level. You leaned to your right.",
-       "now": "Shoulders level",
-       "measure": "side_lean",
-       "under": "-lateral_flexion_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "heels-up",
-       "name": "Heels came up",
-       "cue": "Keep your heels down.",
-       "now": "Heels down",
-       "measure": "heel_rise",
-       "over": "heel_rise_mild",
-       "during": "bottom"
-      },
-      {
-       "id": "chest-down",
-       "name": "Chest dropped forward",
-       "cue": "Keep your chest up.",
-       "now": "Chest up",
-       "measure": "trunk_lean",
-       "over": "squat_trunk_lean_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "shallow-front",
-       "name": "Stopped high",
-       "cue": "A little lower, if it's comfortable.",
-       "measure": "hip_drop",
-       "under": 0.23,
-       "during": "peak"
-      },
-      {
-       "id": "shallow-side",
-       "name": "Stopped high",
-       "cue": "A little lower, if it's comfortable.",
-       "measure": "knee_bend",
-       "under": 80,
-       "during": "peak"
-      }
-     ]
-    }
-   }
-  },
-  {
-   "like": "squat",
-   "exercise": {
-    "format": 1,
-    "id": "tempo-squat",
-    "version": 1,
-    "name": "Slow squat",
-    "summary": "Three seconds down makes bodyweight feel heavier, without any equipment",
-    "coaching": "coached",
-    "review": {
-     "status": "draft"
-    },
-    "planning": {
-     "phase": "main",
-     "pattern": "squat",
-     "goals": [
-      "strength",
-      "mobility"
-     ],
-     "equipment": [],
-     "muscles": [
-      "quads",
-      "glutes"
-     ],
-     "level": 1,
-     "easier": [
-      "box-squat"
-     ],
-     "harder": [
-      "goblet-squat"
-     ],
-     "avoid_with_pain": [
-      "Foot or ankle",
-      "Knee",
-      "Hip",
-      "Lower back"
-     ],
-     "helps": []
-    },
-    "guide": {
-     "demo": {
-      "scene": "squat"
-     },
-     "steps": [
-      "Stand with your feet shoulder-width apart.",
-      "Lower yourself for a slow count of three.",
-      "Stand up at normal speed."
-     ],
-     "camera": "Phone at hip height, about 2 m away, with your whole body in view. Side-on, keep your arms out in front so your back can be seen.",
-     "views": [
-      "anterior",
-      "lateral"
-     ],
-     "safety": "Slow the whole way down. Stop if your knees hurt."
-    },
-    "dose": {
-     "sets": 2,
-     "reps": 8,
-     "rest_s": 60
-    },
-    "tracking": {
-     "start_say": "Go. Lower for three seconds, then come up.",
-     "position": [
-      {
-       "view": "lateral",
-       "measure": "knee_bend",
-       "max": 30,
-       "say": "Stand up tall"
-      }
-     ],
-     "reps": {
-      "anterior": {
-       "measure": "hip_drop",
-       "tried_at": 0.07,
-       "up_at": 0.11,
-       "down_at": 0.15
-      },
-      "lateral": {
-       "measure": "knee_bend",
-       "tried_at": 35,
-       "up_at": 50,
-       "down_at": 65
-      }
-     },
-     "faults": [
-      {
-       "id": "knees-in",
-       "name": "Both knees moved inward",
-       "cue": "Push your knees out over your toes.",
-       "now": "Knees out",
-       "measure": "knee_cave_both",
-       "over": "knee_valgus_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "left-knee-in",
-       "name": "Left knee moved inward",
-       "cue": "Push your left knee out over your toes.",
-       "now": "Left knee out",
-       "measure": "knee_cave_left",
-       "over": "knee_valgus_moderate",
-       "during": "bottom",
-       "unless": "knees-in"
-      },
-      {
-       "id": "right-knee-in",
-       "name": "Right knee moved inward",
-       "cue": "Push your right knee out over your toes.",
-       "now": "Right knee out",
-       "measure": "knee_cave_right",
-       "over": "knee_valgus_moderate",
-       "during": "bottom",
-       "unless": "knees-in"
-      },
-      {
-       "id": "knees-out",
-       "name": "Both knees drifted outward",
-       "cue": "Keep your knees over your toes. They drifted outward.",
-       "now": "Knees over toes",
-       "measure": "knee_outside_both",
-       "over": 0.1,
-       "during": "bottom"
-      },
-      {
-       "id": "left-knee-out",
-       "name": "Left knee drifted outward",
-       "cue": "Keep your left knee over your toes. It drifted outward.",
-       "now": "Left knee over toes",
-       "measure": "knee_outside_left",
-       "over": 0.1,
-       "during": "bottom",
-       "unless": "knees-out"
-      },
-      {
-       "id": "right-knee-out",
-       "name": "Right knee drifted outward",
-       "cue": "Keep your right knee over your toes. It drifted outward.",
-       "now": "Right knee over toes",
-       "measure": "knee_outside_right",
-       "over": 0.1,
-       "during": "bottom",
-       "unless": "knees-out"
-      },
-      {
-       "id": "shift-left",
-       "name": "Weight shifted to your left",
-       "cue": "Keep your weight even on both feet. You moved to your left.",
-       "now": "Shift right",
-       "measure": "hip_shift",
-       "over": "hip_shift_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "shift-right",
-       "name": "Weight shifted to your right",
-       "cue": "Keep your weight even on both feet. You moved to your right.",
-       "now": "Shift left",
-       "measure": "hip_shift",
-       "under": "-hip_shift_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "lean-left",
-       "name": "Leaned to your left",
-       "cue": "Keep your shoulders level. You leaned to your left.",
-       "now": "Shoulders level",
-       "measure": "side_lean",
-       "over": "lateral_flexion_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "lean-right",
-       "name": "Leaned to your right",
-       "cue": "Keep your shoulders level. You leaned to your right.",
-       "now": "Shoulders level",
-       "measure": "side_lean",
-       "under": "-lateral_flexion_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "heels-up",
-       "name": "Heels came up",
-       "cue": "Keep your heels down.",
-       "now": "Heels down",
-       "measure": "heel_rise",
-       "over": "heel_rise_mild",
-       "during": "bottom"
-      },
-      {
-       "id": "chest-down",
-       "name": "Chest dropped forward",
-       "cue": "Keep your chest up.",
-       "now": "Chest up",
-       "measure": "trunk_lean",
-       "over": "squat_trunk_lean_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "shallow-front",
-       "name": "Stopped high",
-       "cue": "A little lower, if it's comfortable.",
-       "measure": "hip_drop",
-       "under": 0.23,
-       "during": "peak"
-      },
-      {
-       "id": "shallow-side",
-       "name": "Stopped high",
-       "cue": "A little lower, if it's comfortable.",
-       "measure": "knee_bend",
-       "under": 80,
-       "during": "peak"
-      }
-     ]
-    }
-   }
-  },
-  {
-   "like": "goblet-squat",
    "exercise": {
     "format": 1,
     "id": "dumbbell-squat",
@@ -1176,7 +745,7 @@
       "Push your hips back and bend your knees, keeping your chest up.",
       "Push the floor away to stand up."
      ],
-     "camera": "Phone at hip height, about 2 m away, with your whole body in view. Side-on, keep your arms out in front so your back can be seen.",
+     "camera": "Phone at hip height, about 2 m away, with your whole body in view.",
      "views": [
       "anterior",
       "lateral"
@@ -1342,11 +911,12 @@
        "during": "peak"
       }
      ]
-    }
+    },
+    "parent": "squat"
    }
   },
   {
-   "like": "goblet-squat",
+   "like": "squat",
    "exercise": {
     "format": 1,
     "id": "front-squat",
@@ -1629,7 +1199,7 @@
       "Sit straight down, keeping your elbows up.",
       "Push the floor away to stand up."
      ],
-     "camera": "Phone at hip height, about 2 m away, with your whole body in view. Side-on, keep your arms out in front so your back can be seen.",
+     "camera": "Phone at hip height, about 2 m away, with your whole body in view.",
      "views": [
       "anterior",
       "lateral"
@@ -1795,11 +1365,12 @@
        "during": "peak"
       }
      ]
-    }
+    },
+    "parent": "squat"
    }
   },
   {
-   "like": "goblet-squat",
+   "like": "squat",
    "exercise": {
     "format": 1,
     "id": "back-squat",
@@ -2083,7 +1654,7 @@
       "Take a breath, brace your stomach, and sit down and back.",
       "Drive up through your whole foot."
      ],
-     "camera": "Phone at hip height, about 2 m away, with your whole body in view. Side-on, keep your arms out in front so your back can be seen.",
+     "camera": "Phone at hip height, about 2 m away, with your whole body in view.",
      "views": [
       "anterior",
       "lateral"
@@ -2249,7 +1820,457 @@
        "during": "peak"
       }
      ]
-    }
+    },
+    "parent": "squat"
+   }
+  },
+  {
+   "like": "squat",
+   "exercise": {
+    "format": 1,
+    "id": "heel-elevated-squat",
+    "version": 1,
+    "name": "Heels-up squat",
+    "summary": "Raised heels let stiff ankles squat deeper, and work your quads harder",
+    "coaching": "coached",
+    "review": {
+     "status": "draft"
+    },
+    "planning": {
+     "phase": "main",
+     "pattern": "squat",
+     "goals": [
+      "strength",
+      "mobility"
+     ],
+     "equipment": [],
+     "muscles": [
+      "quads",
+      "glutes"
+     ],
+     "level": 2,
+     "easier": [
+      "squat"
+     ],
+     "harder": [],
+     "avoid_with_pain": [
+      "Foot or ankle",
+      "Knee",
+      "Hip",
+      "Lower back"
+     ],
+     "helps": []
+    },
+    "guide": {
+     "demo": {
+      "seconds": 3.5,
+      "poses": [
+       {
+        "head": [0.2, -124.4],
+        "trunk": [
+         [-17, -56.6],
+         [-3.6, -104.8]
+        ],
+        "nearArm": [
+         [-3.6, -104.8],
+         [24.2, -96.2],
+         [48.5, -90.7]
+        ],
+        "farArm": [
+         [-3.6, -104.8],
+         [24.2, -96.2],
+         [48.5, -90.7]
+        ],
+        "nearLeg": [
+         [-17, -56.6],
+         [24.7, -46],
+         [0, -12],
+         [14, -1]
+        ],
+        "farLeg": [
+         [-17, -56.6],
+         [24.7, -46],
+         [0, -12],
+         [14, -1]
+        ]
+       },
+       {
+        "head": [-0.2, -117.1],
+        "trunk": [
+         [-20, -50],
+         [-4.5, -97.6]
+        ],
+        "nearArm": [
+         [-4.5, -97.6],
+         [24.3, -94.5],
+         [49.3, -93.6]
+        ],
+        "farArm": [
+         [-4.5, -97.6],
+         [24.3, -94.5],
+         [49.3, -93.6]
+        ],
+        "nearLeg": [
+         [-20, -50],
+         [22.9, -47.2],
+         [0, -12],
+         [14, -1]
+        ],
+        "farLeg": [
+         [-20, -50],
+         [22.9, -47.2],
+         [0, -12],
+         [14, -1]
+        ]
+       },
+       {
+        "head": [0.2, -124.4],
+        "trunk": [
+         [-17, -56.6],
+         [-3.6, -104.8]
+        ],
+        "nearArm": [
+         [-3.6, -104.8],
+         [24.2, -96.2],
+         [48.5, -90.7]
+        ],
+        "farArm": [
+         [-3.6, -104.8],
+         [24.2, -96.2],
+         [48.5, -90.7]
+        ],
+        "nearLeg": [
+         [-17, -56.6],
+         [24.7, -46],
+         [0, -12],
+         [14, -1]
+        ],
+        "farLeg": [
+         [-17, -56.6],
+         [24.7, -46],
+         [0, -12],
+         [14, -1]
+        ]
+       },
+       {
+        "head": [1.1, -141.1],
+        "trunk": [
+         [-10, -72],
+         [-1.3, -121.2]
+        ],
+        "nearArm": [
+         [-1.3, -121.2],
+         [19.9, -101.5],
+         [39.6, -86.1]
+        ],
+        "farArm": [
+         [-1.3, -121.2],
+         [19.9, -101.5],
+         [39.6, -86.1]
+        ],
+        "nearLeg": [
+         [-10, -72],
+         [24.4, -46.2],
+         [0, -12],
+         [14, -1]
+        ],
+        "farLeg": [
+         [-10, -72],
+         [24.4, -46.2],
+         [0, -12],
+         [14, -1]
+        ]
+       },
+       {
+        "head": [1.9, -157.2],
+        "trunk": [
+         [-3, -87.4],
+         [0.8, -137.3]
+        ],
+        "nearArm": [
+         [0.8, -137.3],
+         [11.3, -110.2],
+         [22.5, -87.9]
+        ],
+        "farArm": [
+         [0.8, -137.3],
+         [11.3, -110.2],
+         [22.5, -87.9]
+        ],
+        "nearLeg": [
+         [-3, -87.4],
+         [18.1, -49.9],
+         [0, -12],
+         [14, -1]
+        ],
+        "farLeg": [
+         [-3, -87.4],
+         [18.1, -49.9],
+         [0, -12],
+         [14, -1]
+        ]
+       },
+       {
+        "head": [2.2, -164],
+        "trunk": [
+         [0, -94],
+         [1.7, -144]
+        ],
+        "nearArm": [
+         [1.7, -144],
+         [6.8, -115.4],
+         [13.7, -91.4]
+        ],
+        "farArm": [
+         [1.7, -144],
+         [6.8, -115.4],
+         [13.7, -91.4]
+        ],
+        "nearLeg": [
+         [0, -94],
+         [11.2, -52.5],
+         [0, -12],
+         [14, -1]
+        ],
+        "farLeg": [
+         [0, -94],
+         [11.2, -52.5],
+         [0, -12],
+         [14, -1]
+        ]
+       },
+       {
+        "head": [1.9, -157.2],
+        "trunk": [
+         [-3, -87.4],
+         [0.8, -137.3]
+        ],
+        "nearArm": [
+         [0.8, -137.3],
+         [11.3, -110.2],
+         [22.5, -87.9]
+        ],
+        "farArm": [
+         [0.8, -137.3],
+         [11.3, -110.2],
+         [22.5, -87.9]
+        ],
+        "nearLeg": [
+         [-3, -87.4],
+         [18.1, -49.9],
+         [0, -12],
+         [14, -1]
+        ],
+        "farLeg": [
+         [-3, -87.4],
+         [18.1, -49.9],
+         [0, -12],
+         [14, -1]
+        ]
+       },
+       {
+        "head": [1.1, -141.1],
+        "trunk": [
+         [-10, -72],
+         [-1.3, -121.2]
+        ],
+        "nearArm": [
+         [-1.3, -121.2],
+         [19.9, -101.5],
+         [39.6, -86.1]
+        ],
+        "farArm": [
+         [-1.3, -121.2],
+         [19.9, -101.5],
+         [39.6, -86.1]
+        ],
+        "nearLeg": [
+         [-10, -72],
+         [24.4, -46.2],
+         [0, -12],
+         [14, -1]
+        ],
+        "farLeg": [
+         [-10, -72],
+         [24.4, -46.2],
+         [0, -12],
+         [14, -1]
+        ]
+       }
+      ],
+      "props": [
+       [
+        [-8, 0],
+        [-8, -6],
+        [4, -6],
+        [4, 0]
+       ]
+      ]
+     },
+     "steps": [
+      "Stand with your heels on a thick book or a small plate, feet hip-width apart.",
+      "Sit straight down, keeping your chest tall.",
+      "Push through your whole foot to stand."
+     ],
+     "camera": "Phone at hip height, about 2 m away, with your whole body in view. Side-on, keep your arms out in front so your back can be seen.",
+     "views": [
+      "anterior",
+      "lateral"
+     ],
+     "safety": "The book must not slide. Stop if the front of your knees hurts."
+    },
+    "dose": {
+     "sets": 2,
+     "reps": 8,
+     "rest_s": 60
+    },
+    "tracking": {
+     "start_say": "Go. Slow, controlled squats.",
+     "position": [
+      {
+       "view": "lateral",
+       "measure": "knee_bend",
+       "max": 30,
+       "say": "Stand up tall"
+      }
+     ],
+     "reps": {
+      "anterior": {
+       "measure": "hip_drop",
+       "tried_at": 0.07,
+       "up_at": 0.11,
+       "down_at": 0.15
+      },
+      "lateral": {
+       "measure": "knee_bend",
+       "tried_at": 35,
+       "up_at": 50,
+       "down_at": 65
+      }
+     },
+     "faults": [
+      {
+       "id": "knees-in",
+       "name": "Both knees moved inward",
+       "cue": "Push your knees out over your toes.",
+       "now": "Knees out",
+       "measure": "knee_cave_both",
+       "over": "knee_valgus_moderate",
+       "during": "bottom"
+      },
+      {
+       "id": "left-knee-in",
+       "name": "Left knee moved inward",
+       "cue": "Push your left knee out over your toes.",
+       "now": "Left knee out",
+       "measure": "knee_cave_left",
+       "over": "knee_valgus_moderate",
+       "during": "bottom",
+       "unless": "knees-in"
+      },
+      {
+       "id": "right-knee-in",
+       "name": "Right knee moved inward",
+       "cue": "Push your right knee out over your toes.",
+       "now": "Right knee out",
+       "measure": "knee_cave_right",
+       "over": "knee_valgus_moderate",
+       "during": "bottom",
+       "unless": "knees-in"
+      },
+      {
+       "id": "knees-out",
+       "name": "Both knees drifted outward",
+       "cue": "Keep your knees over your toes. They drifted outward.",
+       "now": "Knees over toes",
+       "measure": "knee_outside_both",
+       "over": 0.1,
+       "during": "bottom"
+      },
+      {
+       "id": "left-knee-out",
+       "name": "Left knee drifted outward",
+       "cue": "Keep your left knee over your toes. It drifted outward.",
+       "now": "Left knee over toes",
+       "measure": "knee_outside_left",
+       "over": 0.1,
+       "during": "bottom",
+       "unless": "knees-out"
+      },
+      {
+       "id": "right-knee-out",
+       "name": "Right knee drifted outward",
+       "cue": "Keep your right knee over your toes. It drifted outward.",
+       "now": "Right knee over toes",
+       "measure": "knee_outside_right",
+       "over": 0.1,
+       "during": "bottom",
+       "unless": "knees-out"
+      },
+      {
+       "id": "shift-left",
+       "name": "Weight shifted to your left",
+       "cue": "Keep your weight even on both feet. You moved to your left.",
+       "now": "Shift right",
+       "measure": "hip_shift",
+       "over": "hip_shift_moderate",
+       "during": "bottom"
+      },
+      {
+       "id": "shift-right",
+       "name": "Weight shifted to your right",
+       "cue": "Keep your weight even on both feet. You moved to your right.",
+       "now": "Shift left",
+       "measure": "hip_shift",
+       "under": "-hip_shift_moderate",
+       "during": "bottom"
+      },
+      {
+       "id": "lean-left",
+       "name": "Leaned to your left",
+       "cue": "Keep your shoulders level. You leaned to your left.",
+       "now": "Shoulders level",
+       "measure": "side_lean",
+       "over": "lateral_flexion_moderate",
+       "during": "bottom"
+      },
+      {
+       "id": "lean-right",
+       "name": "Leaned to your right",
+       "cue": "Keep your shoulders level. You leaned to your right.",
+       "now": "Shoulders level",
+       "measure": "side_lean",
+       "under": "-lateral_flexion_moderate",
+       "during": "bottom"
+      },
+      {
+       "id": "chest-down",
+       "name": "Chest dropped forward",
+       "cue": "Keep your chest up.",
+       "now": "Chest up",
+       "measure": "trunk_lean",
+       "over": "squat_trunk_lean_moderate",
+       "during": "bottom"
+      },
+      {
+       "id": "shallow-front",
+       "name": "Stopped high",
+       "cue": "A little lower, if it's comfortable.",
+       "measure": "hip_drop",
+       "under": 0.23,
+       "during": "peak"
+      },
+      {
+       "id": "shallow-side",
+       "name": "Stopped high",
+       "cue": "A little lower, if it's comfortable.",
+       "measure": "knee_bend",
+       "under": 80,
+       "during": "peak"
+      }
+     ]
+    },
+    "parent": "squat"
    }
   },
   {
@@ -2316,177 +2337,6 @@
     },
     "tracking": {
      "start_say": "Go. Straight down and up.",
-     "loose_angle": true,
-     "one_leg": true,
-     "position": [
-      {
-       "view": "anterior",
-       "measure": "foot_ahead_front_{side}",
-       "min": 0.15,
-       "say": "Step your {side} foot forward"
-      },
-      {
-       "view": "lateral",
-       "measure": "foot_ahead_side_{side}",
-       "min": 0.3,
-       "say": "Step your {side} foot forward"
-      },
-      {
-       "view": "lateral",
-       "measure": "knee_bend",
-       "max": 45,
-       "say": "Stand up tall"
-      }
-     ],
-     "reps": {
-      "anterior": {
-       "measure": "hip_drop_{side}",
-       "tried_at": 0.07,
-       "up_at": 0.11,
-       "down_at": 0.15
-      },
-      "lateral": {
-       "measure": "knee_bend",
-       "tried_at": 45,
-       "up_at": 52,
-       "down_at": 65
-      }
-     },
-     "faults": [
-      {
-       "id": "knee-in",
-       "name": "{Side} knee moved inward",
-       "cue": "Push your {side} knee out over your toes.",
-       "now": "Knee out",
-       "measure": "knee_inside_{side}",
-       "over": 0.12,
-       "during": "bottom"
-      },
-      {
-       "id": "knee-out",
-       "name": "{Side} knee drifted outward",
-       "cue": "Keep your {side} knee over your toes. It drifted outward.",
-       "now": "Knee over toes",
-       "measure": "knee_outside_{side}",
-       "over": 0.1,
-       "during": "bottom"
-      },
-      {
-       "id": "lean-left",
-       "name": "Leaned to your left",
-       "cue": "Keep your shoulders level. You leaned to your left.",
-       "now": "Shoulders level",
-       "measure": "side_lean",
-       "over": "lateral_flexion_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "lean-right",
-       "name": "Leaned to your right",
-       "cue": "Keep your shoulders level. You leaned to your right.",
-       "now": "Shoulders level",
-       "measure": "side_lean",
-       "under": "-lateral_flexion_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "chest-down",
-       "name": "Chest dropped forward",
-       "cue": "Keep your chest up.",
-       "now": "Chest up",
-       "measure": "trunk_lean",
-       "over": "trunk_lean_moderate",
-       "during": "bottom"
-      },
-      {
-       "id": "heel-up",
-       "name": "Front heel came up",
-       "cue": "Keep your front heel down.",
-       "now": "Heel down",
-       "measure": "heel_rise",
-       "over": "heel_rise_mild",
-       "during": "bottom"
-      },
-      {
-       "id": "shallow-front",
-       "name": "Stopped high",
-       "cue": "A little lower, if it's comfortable.",
-       "measure": "hip_drop_{side}",
-       "under": 0.2,
-       "during": "peak"
-      },
-      {
-       "id": "shallow-side",
-       "name": "Stopped high",
-       "cue": "A little lower, if it's comfortable.",
-       "measure": "knee_bend",
-       "under": 75,
-       "during": "peak"
-      }
-     ]
-    }
-   }
-  },
-  {
-   "like": "split-squat",
-   "exercise": {
-    "format": 1,
-    "id": "pause-split-squat",
-    "version": 1,
-    "name": "Pause split squat",
-    "summary": "A two-second hold at the bottom, for balance and control",
-    "coaching": "coached",
-    "review": {
-     "status": "draft"
-    },
-    "planning": {
-     "phase": "main",
-     "pattern": "single-leg",
-     "goals": [
-      "strength",
-      "balance"
-     ],
-     "equipment": [],
-     "muscles": [
-      "quads",
-      "glutes"
-     ],
-     "level": 2,
-     "easier": [
-      "split-squat"
-     ],
-     "harder": [],
-     "avoid_with_pain": [
-      "Foot or ankle",
-      "Knee",
-      "Hip"
-     ],
-     "helps": []
-    },
-    "guide": {
-     "demo": {
-      "scene": "lunge"
-     },
-     "steps": [
-      "Take a long step, with your {side} foot in front.",
-      "Lower yourself, and hold for two seconds with your back knee just above the floor.",
-      "Push through your front foot to stand up."
-     ],
-     "camera": "Phone between knee and hip height, about 2.5 m away, with your whole body in view.",
-     "views": [
-      "anterior",
-      "lateral"
-     ],
-     "safety": "Hold on to something if you feel unsteady."
-    },
-    "dose": {
-     "sets": 2,
-     "reps": 8,
-     "each_side": true,
-     "rest_s": 45
-    },
-    "tracking": {
-     "start_say": "Go. Pause for two seconds at the bottom.",
      "loose_angle": true,
      "one_leg": true,
      "position": [
@@ -3281,176 +3131,6 @@
    "like": "glute-bridge",
    "exercise": {
     "format": 1,
-    "id": "pause-glute-bridge",
-    "version": 1,
-    "name": "Glute bridge with a hold",
-    "summary": "Two seconds at the top teaches your glutes to do the work",
-    "coaching": "coached",
-    "review": {
-     "status": "draft"
-    },
-    "planning": {
-     "phase": "main",
-     "pattern": "hinge",
-     "goals": [
-      "strength"
-     ],
-     "equipment": [
-      "mat"
-     ],
-     "muscles": [
-      "glutes",
-      "hamstrings"
-     ],
-     "level": 1,
-     "easier": [
-      "glute-bridge"
-     ],
-     "harder": [
-      "single-leg-glute-bridge"
-     ],
-     "avoid_with_pain": [
-      "Lower back"
-     ],
-     "helps": []
-    },
-    "guide": {
-     "demo": {
-      "seconds": 4,
-      "poses": [
-       {
-        "head": [-68, -10],
-        "trunk": [
-         [2, -9],
-         [-48, -9]
-        ],
-        "nearArm": [
-         [-48, -9],
-         [-20, -5],
-         [5, -3]
-        ],
-        "farArm": [
-         [-48, -9],
-         [-20, -5],
-         [5, -3]
-        ],
-        "nearLeg": [
-         [2, -9],
-         [28.2, -43.1],
-         [48, -6],
-         [63, -1]
-        ],
-        "farLeg": [
-         [2, -9],
-         [28.2, -43.1],
-         [48, -6],
-         [63, -1]
-        ]
-       },
-       {
-        "head": [-68, -10],
-        "trunk": [
-         [-2.3, -29.2],
-         [-48, -9]
-        ],
-        "nearArm": [
-         [-48, -9],
-         [-20, -5],
-         [5, -3]
-        ],
-        "farArm": [
-         [-48, -9],
-         [-20, -5],
-         [5, -3]
-        ],
-        "nearLeg": [
-         [-2.3, -29.2],
-         [37.1, -46.6],
-         [48, -6],
-         [63, -1]
-        ],
-        "farLeg": [
-         [-2.3, -29.2],
-         [37.1, -46.6],
-         [48, -6],
-         [63, -1]
-        ]
-       }
-      ]
-     },
-     "steps": [
-      "Lie on your back, side-on to the phone, with your knees bent and feet flat.",
-      "Lift your hips into a straight line and squeeze for two seconds.",
-      "Lower slowly."
-     ],
-     "camera": "Phone between floor and knee height, about 2.5 m away, with all of you in the picture.",
-     "views": [
-      "lateral"
-     ],
-     "safety": "Stop if your lower back hurts or your hamstrings cramp."
-    },
-    "dose": {
-     "sets": 2,
-     "reps": 12,
-     "rest_s": 45
-    },
-    "tracking": {
-     "start_say": "Go. Hold for two seconds at the top.",
-     "on_floor": true,
-     "back": "none",
-     "missed_say": "Not high enough to count. Lift your hips further.",
-     "position": [
-      {
-       "measure": "trunk_lean",
-       "min": 65,
-       "max": 125,
-       "say": "Lie on your back"
-      },
-      {
-       "measure": "knee_bend",
-       "min": 55,
-       "say": "Bend your knees, with your feet flat"
-      },
-      {
-       "measure": "knee_height",
-       "min": 0.35,
-       "say": "Put your feet flat on the floor"
-      }
-     ],
-     "reps": {
-      "lateral": {
-       "measure": "hip_lift",
-       "tried_at": 27,
-       "up_at": 29,
-       "down_at": 34
-      }
-     },
-     "faults": [
-      {
-       "id": "hips-short",
-       "name": "Hips not all the way up",
-       "cue": "Lift your hips until your body is straight.",
-       "now": "Higher",
-       "measure": "hip_bend",
-       "over": 18,
-       "during": "bottom"
-      },
-      {
-       "id": "feet-far",
-       "name": "Feet too far away",
-       "cue": "Bring your feet a little closer.",
-       "measure": "knee_bend",
-       "under": 60,
-       "during": "bottom"
-      }
-     ]
-    }
-   }
-  },
-  {
-   "like": "glute-bridge",
-   "exercise": {
-    "format": 1,
     "id": "weighted-glute-bridge",
     "version": 1,
     "name": "Weighted glute bridge",
@@ -4173,192 +3853,6 @@
    "like": "push-up",
    "exercise": {
     "format": 1,
-    "id": "tempo-push-up",
-    "version": 1,
-    "name": "Slow push-up",
-    "summary": "Three seconds down builds strength and control without extra reps",
-    "coaching": "coached",
-    "review": {
-     "status": "draft"
-    },
-    "planning": {
-     "phase": "main",
-     "pattern": "push",
-     "goals": [
-      "strength",
-      "core"
-     ],
-     "equipment": [
-      "mat"
-     ],
-     "muscles": [
-      "chest",
-      "shoulders",
-      "triceps"
-     ],
-     "level": 2,
-     "easier": [
-      "push-up"
-     ],
-     "harder": [],
-     "avoid_with_pain": [
-      "Lower back",
-      "Shoulder"
-     ],
-     "helps": []
-    },
-    "guide": {
-     "demo": {
-      "seconds": 4,
-      "poses": [
-       {
-        "head": [65.6, -62],
-        "trunk": [
-         [-0.6, -38.7],
-         [46.6, -55]
-        ],
-        "nearArm": [
-         [46.6, -55],
-         [45.1, -26],
-         [52, -2]
-        ],
-        "farArm": [
-         [46.6, -55],
-         [45.1, -26],
-         [52, -2]
-        ],
-        "nearLeg": [
-         [-0.6, -38.7],
-         [-41.4, -24.6],
-         [-81, -11],
-         [-77, 0]
-        ],
-        "farLeg": [
-         [-0.6, -38.7],
-         [-41.4, -24.6],
-         [-81, -11],
-         [-77, 0]
-        ]
-       },
-       {
-        "head": [72.9, -24],
-        "trunk": [
-         [4, -14.8],
-         [53.9, -17]
-        ],
-        "nearArm": [
-         [53.9, -17],
-         [27.2, -5.5],
-         [52, -2]
-        ],
-        "farArm": [
-         [53.9, -17],
-         [27.2, -5.5],
-         [52, -2]
-        ],
-        "nearLeg": [
-         [4, -14.8],
-         [-39.2, -12.9],
-         [-81, -11],
-         [-77, 0]
-        ],
-        "farLeg": [
-         [4, -14.8],
-         [-39.2, -12.9],
-         [-81, -11],
-         [-77, 0]
-        ]
-       }
-      ]
-     },
-     "steps": [
-      "Get into a high plank with your hands under your shoulders.",
-      "Lower yourself for a slow count of three.",
-      "Push up at normal speed."
-     ],
-     "camera": "Phone between floor and knee height, about 2.5 m away. It's fine if your feet are cut off.",
-     "views": [
-      "lateral"
-     ],
-     "safety": "Drop to your knees when your hips start to sag."
-    },
-    "dose": {
-     "sets": 2,
-     "reps": 8,
-     "rest_s": 60
-    },
-    "tracking": {
-     "start_say": "Go. Lower for three seconds, then come up.",
-     "on_floor": true,
-     "feet_optional": true,
-     "back": "steady",
-     "position": [
-      {
-       "measure": "trunk_lean",
-       "min": 55,
-       "max": 125,
-       "say": "Get into a high plank"
-      },
-      {
-       "measure": "knee_bend",
-       "max": 45,
-       "if_seen": true,
-       "say": "Straighten your legs"
-      },
-      {
-       "measure": "elbow_up",
-       "max": 0.3,
-       "say": "Push up until your arms are straight"
-      },
-      {
-       "measure": "hip_bend",
-       "max": 50,
-       "say": "Lower your hips into a straight line"
-      }
-     ],
-     "reps": {
-      "lateral": {
-       "measure": "elbow_up",
-       "tried_at": 0.45,
-       "up_at": 0.55,
-       "down_at": 0.75
-      }
-     },
-     "faults": [
-      {
-       "id": "hips-low",
-       "name": "Hips dropped",
-       "cue": "Keep your hips in line. They dropped.",
-       "now": "Hips up",
-       "measure": "hip_sag",
-       "over": 16,
-       "during": "bottom"
-      },
-      {
-       "id": "hips-high",
-       "name": "Hips lifted",
-       "cue": "Keep your hips in line. They lifted.",
-       "now": "Hips down",
-       "measure": "hip_sag",
-       "under": -25,
-       "during": "bottom"
-      },
-      {
-       "id": "shallow",
-       "name": "Stopped high",
-       "cue": "A little lower, if it's comfortable.",
-       "measure": "elbow_up",
-       "under": 0.88,
-       "during": "peak"
-      }
-     ]
-    }
-   }
-  },
-  {
-   "like": "push-up",
-   "exercise": {
-    "format": 1,
     "id": "close-push-up",
     "version": 1,
     "name": "Close-grip push-up",
@@ -4475,193 +3969,6 @@
     },
     "tracking": {
      "start_say": "Go. Lower slowly.",
-     "on_floor": true,
-     "feet_optional": true,
-     "back": "steady",
-     "position": [
-      {
-       "measure": "trunk_lean",
-       "min": 55,
-       "max": 125,
-       "say": "Get into a high plank"
-      },
-      {
-       "measure": "knee_bend",
-       "max": 45,
-       "if_seen": true,
-       "say": "Straighten your legs"
-      },
-      {
-       "measure": "elbow_up",
-       "max": 0.3,
-       "say": "Push up until your arms are straight"
-      },
-      {
-       "measure": "hip_bend",
-       "max": 50,
-       "say": "Lower your hips into a straight line"
-      }
-     ],
-     "reps": {
-      "lateral": {
-       "measure": "elbow_up",
-       "tried_at": 0.45,
-       "up_at": 0.55,
-       "down_at": 0.75
-      }
-     },
-     "faults": [
-      {
-       "id": "hips-low",
-       "name": "Hips dropped",
-       "cue": "Keep your hips in line. They dropped.",
-       "now": "Hips up",
-       "measure": "hip_sag",
-       "over": 16,
-       "during": "bottom"
-      },
-      {
-       "id": "hips-high",
-       "name": "Hips lifted",
-       "cue": "Keep your hips in line. They lifted.",
-       "now": "Hips down",
-       "measure": "hip_sag",
-       "under": -25,
-       "during": "bottom"
-      },
-      {
-       "id": "shallow",
-       "name": "Stopped high",
-       "cue": "A little lower, if it's comfortable.",
-       "measure": "elbow_up",
-       "under": 0.88,
-       "during": "peak"
-      }
-     ]
-    }
-   }
-  },
-  {
-   "like": "push-up",
-   "exercise": {
-    "format": 1,
-    "id": "pause-push-up",
-    "version": 1,
-    "name": "Pause push-up",
-    "summary": "A hold at the bottom, where a push-up is hardest",
-    "coaching": "coached",
-    "review": {
-     "status": "draft"
-    },
-    "planning": {
-     "phase": "main",
-     "pattern": "push",
-     "goals": [
-      "strength",
-      "core"
-     ],
-     "equipment": [
-      "mat"
-     ],
-     "muscles": [
-      "chest",
-      "shoulders",
-      "triceps"
-     ],
-     "level": 3,
-     "easier": [
-      "push-up",
-      "tempo-push-up"
-     ],
-     "harder": [],
-     "avoid_with_pain": [
-      "Lower back",
-      "Shoulder"
-     ],
-     "helps": []
-    },
-    "guide": {
-     "demo": {
-      "seconds": 4,
-      "poses": [
-       {
-        "head": [65.6, -62],
-        "trunk": [
-         [-0.6, -38.7],
-         [46.6, -55]
-        ],
-        "nearArm": [
-         [46.6, -55],
-         [45.1, -26],
-         [52, -2]
-        ],
-        "farArm": [
-         [46.6, -55],
-         [45.1, -26],
-         [52, -2]
-        ],
-        "nearLeg": [
-         [-0.6, -38.7],
-         [-41.4, -24.6],
-         [-81, -11],
-         [-77, 0]
-        ],
-        "farLeg": [
-         [-0.6, -38.7],
-         [-41.4, -24.6],
-         [-81, -11],
-         [-77, 0]
-        ]
-       },
-       {
-        "head": [72.9, -24],
-        "trunk": [
-         [4, -14.8],
-         [53.9, -17]
-        ],
-        "nearArm": [
-         [53.9, -17],
-         [27.2, -5.5],
-         [52, -2]
-        ],
-        "farArm": [
-         [53.9, -17],
-         [27.2, -5.5],
-         [52, -2]
-        ],
-        "nearLeg": [
-         [4, -14.8],
-         [-39.2, -12.9],
-         [-81, -11],
-         [-77, 0]
-        ],
-        "farLeg": [
-         [4, -14.8],
-         [-39.2, -12.9],
-         [-81, -11],
-         [-77, 0]
-        ]
-       }
-      ]
-     },
-     "steps": [
-      "Get into a high plank with your hands under your shoulders.",
-      "Lower yourself and hold just above the floor for two seconds.",
-      "Push back up in one straight line."
-     ],
-     "camera": "Phone between floor and knee height, about 2.5 m away. It's fine if your feet are cut off.",
-     "views": [
-      "lateral"
-     ],
-     "safety": "Don't rest on the floor. Stop when your hips start to sag."
-    },
-    "dose": {
-     "sets": 2,
-     "reps": 8,
-     "rest_s": 60
-    },
-    "tracking": {
-     "start_say": "Go. Pause for two seconds at the bottom.",
      "on_floor": true,
      "feet_optional": true,
      "back": "steady",
@@ -5468,194 +4775,6 @@
    }
   },
   {
-   "like": "single-arm-row",
-   "exercise": {
-    "format": 1,
-    "id": "pause-row",
-    "version": 1,
-    "name": "Single-arm row with a hold",
-    "summary": "Two seconds at the top, so your back does the work and not momentum",
-    "coaching": "coached",
-    "review": {
-     "status": "draft"
-    },
-    "planning": {
-     "phase": "main",
-     "pattern": "pull",
-     "goals": [
-      "strength"
-     ],
-     "equipment": [
-      [
-       "dumbbell",
-       "kettlebell"
-      ]
-     ],
-     "muscles": [
-      "lats",
-      "upper back",
-      "biceps"
-     ],
-     "level": 2,
-     "easier": [
-      "single-arm-row"
-     ],
-     "harder": [],
-     "avoid_with_pain": [
-      "Lower back",
-      "Upper back or neck",
-      "Shoulder"
-     ],
-     "helps": []
-    },
-    "guide": {
-     "demo": {
-      "seconds": 4,
-      "poses": [
-       {
-        "head": [40.7, -107.3],
-        "trunk": [
-         [-22, -78],
-         [23.7, -98.3]
-        ],
-        "nearArm": [
-         [23.7, -98.3],
-         [23.7, -69.3],
-         [24.5, -44.4]
-        ],
-        "farArm": [
-         [23.7, -98.3],
-         [1.5, -79.7],
-         [4.7, -54.9]
-        ],
-        "nearLeg": [
-         [-22, -78],
-         [-14.4, -35.7],
-         [-46, -8],
-         [-32, -1]
-        ],
-        "farLeg": [
-         [-22, -78],
-         [8.7, -47.9],
-         [12, -6],
-         [27, -1]
-        ]
-       },
-       {
-        "head": [40.7, -107.3],
-        "trunk": [
-         [-22, -78],
-         [23.7, -98.3]
-        ],
-        "nearArm": [
-         [23.7, -98.3],
-         [-5, -102.4],
-         [-1.6, -77.6]
-        ],
-        "farArm": [
-         [23.7, -98.3],
-         [1.5, -79.7],
-         [4.7, -54.9]
-        ],
-        "nearLeg": [
-         [-22, -78],
-         [-14.4, -35.7],
-         [-46, -8],
-         [-32, -1]
-        ],
-        "farLeg": [
-         [-22, -78],
-         [8.7, -47.9],
-         [12, -6],
-         [27, -1]
-        ]
-       }
-      ]
-     },
-     "steps": [
-      "Hold the weight in your {side} hand and step that foot back.",
-      "Lean forward with a flat back, with your other hand on your front thigh or a chair.",
-      "Pull your elbow up towards your hip, hold for two seconds, then lower it slowly."
-     ],
-     "camera": "Phone at about knee height, 2.5 m away. Stand side-on, with the weight on the side nearest the phone.",
-     "views": [
-      "lateral"
-     ],
-     "safety": "Use less weight than for a normal row."
-    },
-    "dose": {
-     "sets": 2,
-     "reps": 10,
-     "each_side": true,
-     "rest_s": 45
-    },
-    "tracking": {
-     "start_say": "Go. Hold for two seconds at the top.",
-     "loose_angle": true,
-     "back": "steady",
-     "missed_say": "Not high enough to count. Pull your elbow up further.",
-     "position": [
-      {
-       "measure": "trunk_lean",
-       "min": 35,
-       "max": 115,
-       "say": "Push your hips back and lean forward"
-      },
-      {
-       "measure": "elbow_up",
-       "max": 0.25,
-       "say": "Let your {side} arm hang straight down"
-      }
-     ],
-     "reps": {
-      "lateral": {
-       "measure": "arm_pull",
-       "tried_at": 0.45,
-       "up_at": 0.55,
-       "down_at": 0.75
-      }
-     },
-     "faults": [
-      {
-       "id": "back-rounding",
-       "name": "Back rounded",
-       "cue": "Flatten your back before the next pull.",
-       "now": "Flat back",
-       "measure": "back_change",
-       "over": 14,
-       "during": "bottom"
-      },
-      {
-       "id": "swinging",
-       "name": "Body lifted with the weight",
-       "cue": "Keep your body still and let your arm do the work.",
-       "now": "Body still",
-       "measure": "trunk_rise",
-       "over": 20,
-       "during": "bottom"
-      },
-      {
-       "id": "upright",
-       "name": "Stood too upright",
-       "cue": "Lean further forward.",
-       "measure": "trunk_lean",
-       "under": 30,
-       "during": "bottom",
-       "unless": "swinging"
-      },
-      {
-       "id": "short-pull",
-       "name": "Short pull",
-       "cue": "Pull your elbow a little higher.",
-       "measure": "arm_pull",
-       "under": 0.85,
-       "during": "peak"
-      }
-     ]
-    }
-   }
-  },
-  {
    "like": null,
    "exercise": {
     "format": 1,
@@ -6096,314 +5215,6 @@
      {
       "at_s": 15,
       "say": "Knees out over your toes."
-     },
-     {
-      "at_s": 25,
-      "say": "Five more seconds."
-     }
-    ]
-   }
-  },
-  {
-   "like": null,
-   "exercise": {
-    "format": 1,
-    "id": "heel-elevated-squat",
-    "version": 1,
-    "name": "Heels-up squat",
-    "summary": "Raised heels let stiff ankles squat deeper, and work your quads harder",
-    "coaching": "guided",
-    "review": {
-     "status": "draft"
-    },
-    "planning": {
-     "phase": "main",
-     "pattern": "squat",
-     "goals": [
-      "strength"
-     ],
-     "equipment": [],
-     "muscles": [
-      "quads",
-      "glutes"
-     ],
-     "level": 2,
-     "easier": [
-      "squat"
-     ],
-     "harder": [],
-     "avoid_with_pain": [
-      "Foot or ankle",
-      "Knee"
-     ],
-     "helps": []
-    },
-    "guide": {
-     "demo": {
-      "seconds": 3.5,
-      "poses": [
-       {
-        "head": [0.2, -124.4],
-        "trunk": [
-         [-17, -56.6],
-         [-3.6, -104.8]
-        ],
-        "nearArm": [
-         [-3.6, -104.8],
-         [24.2, -96.2],
-         [48.5, -90.7]
-        ],
-        "farArm": [
-         [-3.6, -104.8],
-         [24.2, -96.2],
-         [48.5, -90.7]
-        ],
-        "nearLeg": [
-         [-17, -56.6],
-         [24.7, -46],
-         [0, -12],
-         [14, -1]
-        ],
-        "farLeg": [
-         [-17, -56.6],
-         [24.7, -46],
-         [0, -12],
-         [14, -1]
-        ]
-       },
-       {
-        "head": [-0.2, -117.1],
-        "trunk": [
-         [-20, -50],
-         [-4.5, -97.6]
-        ],
-        "nearArm": [
-         [-4.5, -97.6],
-         [24.3, -94.5],
-         [49.3, -93.6]
-        ],
-        "farArm": [
-         [-4.5, -97.6],
-         [24.3, -94.5],
-         [49.3, -93.6]
-        ],
-        "nearLeg": [
-         [-20, -50],
-         [22.9, -47.2],
-         [0, -12],
-         [14, -1]
-        ],
-        "farLeg": [
-         [-20, -50],
-         [22.9, -47.2],
-         [0, -12],
-         [14, -1]
-        ]
-       },
-       {
-        "head": [0.2, -124.4],
-        "trunk": [
-         [-17, -56.6],
-         [-3.6, -104.8]
-        ],
-        "nearArm": [
-         [-3.6, -104.8],
-         [24.2, -96.2],
-         [48.5, -90.7]
-        ],
-        "farArm": [
-         [-3.6, -104.8],
-         [24.2, -96.2],
-         [48.5, -90.7]
-        ],
-        "nearLeg": [
-         [-17, -56.6],
-         [24.7, -46],
-         [0, -12],
-         [14, -1]
-        ],
-        "farLeg": [
-         [-17, -56.6],
-         [24.7, -46],
-         [0, -12],
-         [14, -1]
-        ]
-       },
-       {
-        "head": [1.1, -141.1],
-        "trunk": [
-         [-10, -72],
-         [-1.3, -121.2]
-        ],
-        "nearArm": [
-         [-1.3, -121.2],
-         [19.9, -101.5],
-         [39.6, -86.1]
-        ],
-        "farArm": [
-         [-1.3, -121.2],
-         [19.9, -101.5],
-         [39.6, -86.1]
-        ],
-        "nearLeg": [
-         [-10, -72],
-         [24.4, -46.2],
-         [0, -12],
-         [14, -1]
-        ],
-        "farLeg": [
-         [-10, -72],
-         [24.4, -46.2],
-         [0, -12],
-         [14, -1]
-        ]
-       },
-       {
-        "head": [1.9, -157.2],
-        "trunk": [
-         [-3, -87.4],
-         [0.8, -137.3]
-        ],
-        "nearArm": [
-         [0.8, -137.3],
-         [11.3, -110.2],
-         [22.5, -87.9]
-        ],
-        "farArm": [
-         [0.8, -137.3],
-         [11.3, -110.2],
-         [22.5, -87.9]
-        ],
-        "nearLeg": [
-         [-3, -87.4],
-         [18.1, -49.9],
-         [0, -12],
-         [14, -1]
-        ],
-        "farLeg": [
-         [-3, -87.4],
-         [18.1, -49.9],
-         [0, -12],
-         [14, -1]
-        ]
-       },
-       {
-        "head": [2.2, -164],
-        "trunk": [
-         [0, -94],
-         [1.7, -144]
-        ],
-        "nearArm": [
-         [1.7, -144],
-         [6.8, -115.4],
-         [13.7, -91.4]
-        ],
-        "farArm": [
-         [1.7, -144],
-         [6.8, -115.4],
-         [13.7, -91.4]
-        ],
-        "nearLeg": [
-         [0, -94],
-         [11.2, -52.5],
-         [0, -12],
-         [14, -1]
-        ],
-        "farLeg": [
-         [0, -94],
-         [11.2, -52.5],
-         [0, -12],
-         [14, -1]
-        ]
-       },
-       {
-        "head": [1.9, -157.2],
-        "trunk": [
-         [-3, -87.4],
-         [0.8, -137.3]
-        ],
-        "nearArm": [
-         [0.8, -137.3],
-         [11.3, -110.2],
-         [22.5, -87.9]
-        ],
-        "farArm": [
-         [0.8, -137.3],
-         [11.3, -110.2],
-         [22.5, -87.9]
-        ],
-        "nearLeg": [
-         [-3, -87.4],
-         [18.1, -49.9],
-         [0, -12],
-         [14, -1]
-        ],
-        "farLeg": [
-         [-3, -87.4],
-         [18.1, -49.9],
-         [0, -12],
-         [14, -1]
-        ]
-       },
-       {
-        "head": [1.1, -141.1],
-        "trunk": [
-         [-10, -72],
-         [-1.3, -121.2]
-        ],
-        "nearArm": [
-         [-1.3, -121.2],
-         [19.9, -101.5],
-         [39.6, -86.1]
-        ],
-        "farArm": [
-         [-1.3, -121.2],
-         [19.9, -101.5],
-         [39.6, -86.1]
-        ],
-        "nearLeg": [
-         [-10, -72],
-         [24.4, -46.2],
-         [0, -12],
-         [14, -1]
-        ],
-        "farLeg": [
-         [-10, -72],
-         [24.4, -46.2],
-         [0, -12],
-         [14, -1]
-        ]
-       }
-      ],
-      "props": [
-       [
-        [-8, 0],
-        [-8, -6],
-        [4, -6],
-        [4, 0]
-       ]
-      ]
-     },
-     "steps": [
-      "Stand with your heels on a thick book or a small plate, feet hip-width apart.",
-      "Sit straight down, keeping your chest tall.",
-      "Push through your whole foot to stand."
-     ],
-     "safety": "The book must not slide. Stop if the front of your knees hurts."
-    },
-    "dose": {
-     "sets": 2,
-     "seconds": 30,
-     "rest_s": 45
-    },
-    "prompts": [
-     {
-      "at_s": 0,
-      "say": "Straight down, and up."
-     },
-     {
-      "at_s": 15,
-      "say": "Chest tall. Heels heavy."
      },
      {
       "at_s": 25,
@@ -8576,8 +7387,7 @@
      ],
      "level": 2,
      "easier": [
-      "glute-bridge",
-      "pause-glute-bridge"
+      "glute-bridge"
      ],
      "harder": [
       "hip-thrust"
@@ -17983,7 +16793,7 @@
     "format": 1,
     "id": "slow-mountain-climber",
     "version": 1,
-    "name": "Slow mountain climber",
+    "name": "Mountain climber",
     "summary": "A plank with one knee at a time coming forward",
     "coaching": "guided",
     "review": {

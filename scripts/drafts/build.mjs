@@ -11,11 +11,12 @@ const library = id => JSON.parse(fs.readFileSync(at(`static/exercises/library/${
 const { COACHED, GUIDED } = await import(`./${batch}.mjs`);
 
 function coached(d) {
-  const e = structuredClone(library(d.like)), { planning: p, guide: g, tracking: t } = e;
-  Object.assign(e, { id: d.id, version: 1, name: d.name, summary: d.summary, review: { status: 'draft' } });
-  Object.assign(p, { level: d.level, easier: d.easier ?? [], harder: d.harder ?? [], helps: [], ...(d.equipment && { equipment: d.equipment }), ...(d.muscles && { muscles: d.muscles }), phase: 'main' });
+  const e = structuredClone(library(d.parent ?? d.like)), { planning: p, guide: g, tracking: t } = e;
+  Object.assign(e, { id: d.id, version: 1, name: d.name, summary: d.summary, review: { status: 'draft' }, ...(d.parent && { parent: d.parent }) });
+  Object.assign(p, { level: d.level, easier: d.easier ?? [], harder: d.harder ?? [], helps: [], ...(d.equipment && { equipment: d.equipment }), ...(d.muscles && { muscles: d.muscles }), ...(d.goals && { goals: d.goals }), phase: 'main' });
   if (d.pain) p.avoid_with_pain = [...new Set([...p.avoid_with_pain, ...d.pain])];
-  Object.assign(g, { steps: d.steps, safety: d.safety, ...(d.demo && { demo: d.demo }) });
+  Object.assign(g, { steps: d.steps, safety: d.safety, ...(d.demo && { demo: d.demo }), ...(d.camera && { camera: d.camera }) });
+  if (d.without) t.faults = t.faults.filter(f => !d.without.includes(f.id));
   if (d.start) t.start_say = d.start;
   // Hands on a chair leave the body more upright than on the floor
   if (d.lean) t.position.find(c => c.measure === 'trunk_lean').min = d.lean;
@@ -30,7 +31,7 @@ const guided = ([id, name, summary, planning, steps, safety, dose, cues, demo]) 
   prompts: [{ at_s: 0, say: cues[0] }, { at_s: Math.round(dose.seconds / 2), say: cues[1] }, { at_s: dose.seconds - 5, say: 'Five more seconds.' }],
 });
 
-const drafts = [...COACHED.map(d => ({ like: d.like, exercise: coached(d) })), ...GUIDED.map(d => ({ like: null, exercise: guided(d) }))];
+const drafts = [...COACHED.map(d => ({ like: d.parent ?? d.like, exercise: coached(d) })), ...GUIDED.map(d => ({ like: null, exercise: guided(d) }))];
 // In the order the edit form uses, so saving without a change changes nothing
 for (const { exercise: { planning: p } } of drafts) p.avoid_with_pain = PAIN_AREAS.filter(a => p.avoid_with_pain.includes(a));
 const bad = drafts.map(d => [d.exercise.id, problemsIn(d.exercise)]).filter(([, p]) => p.length);

@@ -1,4 +1,4 @@
-# How exercises should be built (direction, not built yet)
+# How exercises should be built
 
 Set by the coach on 31 December 2026. **C** marks what the coach decided. **?** marks my suggestion, still to be agreed.
 
@@ -21,26 +21,23 @@ The first two are the library. The last two are chosen for each person when a pr
 - **Reps or time is a choice,** not a property of the exercise. A swing can be either.
 - **Rest isn't fixed.** It follows the goal, and later heart rate, for people who train to a heart rate.
 
-## What changes in the library
-**Become a tempo of their parent:** pause squat, tempo squat, pause split squat, pause glute bridge, tempo push-up, pause push-up, pause row. These 7 drafts wouldn't be exercises any more. "Slow mountain climber" only needs a new name.
+## The squat family (built in v99)
+`parent` in an exercise says which one it's a variation of. Drafts in `scripts/drafts` hold only what differs, and the build fills in the rest, so the app still gets complete exercises.
 
-**First family, the two-legged squat (?)**
-
-| Variation | Load | Equipment |
+| Variation of the bodyweight squat | Load | Differs in |
 |---|---|---|
-| Squat | none | none |
-| Goblet squat | front | dumbbell or kettlebell |
-| Front squat | front | barbell |
-| Dumbbell squat | sides | dumbbells |
-| Back squat | back | barbell |
-| Box squat | none, to a target | chair |
-| Sumo squat | none, wide stance | none |
-| Heel-elevated squat | none, heels raised | none |
+| Goblet squat | front | Words, equipment, phone setup |
+| Barbell front squat | front | Words, equipment, pain areas, phone setup |
+| Dumbbell squat | sides | Words, equipment, phone setup |
+| Barbell back squat | back | Words, equipment, pain areas, phone setup |
+| Squat to a chair | none | Words, equipment |
+| Heels-up squat | none | Words. The check for heels lifting is left out |
 
-**What can't simply be inherited (?)**
-- **Form limits that depend on load.** A back squat leans further forward than a goblet squat, so a variation must be able to override a limit. The parent's recorded technique is a starting point, not proof for every variation.
-- **Pain rules and level.** A barbell on the back loads the shoulders and spine differently.
-- **Safety words and setup steps**, which differ by equipment.
+- **The recorded technique is shared (C).** A variation is compared with the coach's squat until it has a published technique of its own. These squats are the same movement.
+- **The wide (sumo) squat is its own movement (C),** with its own pattern. It has no parent, and only a demo and timer for now.
+- **Dropped, as tempo replaces them (C):** pause squat, slow squat, pause split squat, glute bridge with a hold, slow push-up, pause push-up, single-arm row with a hold.
+- Pain areas, level, safety words and setup are set for each variation.
+- A test checks that a variation keeps its parent's rules, so the two can't drift apart.
 
 ## Tempo (?)
 - Four numbers, in seconds: lowering, bottom, lifting, top. "Fast" is allowed for lifting.
@@ -63,7 +60,7 @@ Each goal gives a shortest and longest rest. Heart rate can only move the rest b
 
 ## Order of work (?)
 1. Notes on new exercises. **Built in v98**
-2. Movement and variation format, tried on the squat family only. The app keeps receiving complete exercises, so nothing else has to change at first
+2. Movement and variation format, on the squat family. **Built in v99**
 3. Move reps, time, rest and tempo into the program, with today's numbers as the starting values
 4. Tempo coaching by voice, then checked by the camera
 5. The other families: split squat and lunge, hinge, bridge, push-up, press, row

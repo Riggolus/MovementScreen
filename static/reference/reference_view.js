@@ -58,6 +58,7 @@ export function mountReferenceCard(el, exercise, actions) {
         ${(exercise.dose.each_side ? ['left', 'right'] : ['']).map(side => `<button type="button" class="btn-ghost" data-ref="record" data-side="${side}">${side ? `Record ${saved ? 'again, ' : 'my '}${side} side` : saved ? 'Record again' : 'Record my technique'}</button>`).join('')}
         ${saved ? '<button type="button" class="btn-ghost" data-ref="review">Review and publish</button><button type="button" class="btn-ghost" data-ref="delete">Delete from this phone</button>' : ''}
       </div>
+      ${exercise.parent ? `<p class="data-note">This is a variation of the ${escape(exercise.parent.replaceAll('-', ' '))}. Your technique for that is used here until you publish one for this.</p>` : ''}
       <div data-versions><p class="data-note">Looking up saved versions…</p></div>
       <p class="data-status" role="status"></p>
     </div>`;

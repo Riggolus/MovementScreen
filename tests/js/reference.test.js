@@ -5,7 +5,7 @@ import { createCoach, forSide } from '../../static/exercises/coach.js';
 import { createWorkout } from '../../static/exercises/workout.js';
 import { problemsIn } from '../../static/exercises/schema.js';
 import { DEFAULT_THRESHOLDS as limits } from '../../static/analysis/thresholds.js';
-import { STEP, canRecord, depthMeasure, draftFrom, getReference, isReady, openReplay, outlineOf, readReference, isCompared, recordingOf, referenceFor, saveReference, deleteReference } from '../../static/reference/reference.js';
+import { STEP, canRecord, depthMeasure, draftFrom, getReference, isReady, openReplay, outlineOf, readReference, isCompared, recordingOf, referenceFor, techniqueOf, saveReference, deleteReference } from '../../static/reference/reference.js';
 import { measureSegment, outsideAt, rangeOverlay } from '../../static/reference/range_overlay.js';
 import { createReplayRecorder } from '../../static/replay/replay_data.js';
 import { comparisonHtml } from '../../static/reference/reference_view.js';
@@ -106,7 +106,7 @@ test('longer thighs allow more lean', () => {
 });
 
 test('a workout uses the recording for its view, and not while recording', () => {
-  const asked = [], find = (id, view) => { asked.push(`${id} ${view}`); return null; };
+  const asked = [], find = ({ id }, view) => { asked.push(`${id} ${view}`); return null; };
   createWorkout([{ exercise: squat, views: ['lateral'] }], limits, null, find).tick(null, 0);
   createWorkout([{ exercise: squat, views: ['lateral'], record: true }], limits, null, find).tick(null, 0);
   assert.deepEqual(asked, ['squat lateral']);
@@ -224,6 +224,12 @@ test('recordings from before the row still open', () => {
   assert.deepEqual(readReference(old), coachReps);
 });
 
+test("a variation uses its parent's technique until it has its own", () => {
+  const has = (...ids) => id => (ids.includes(id) ? id : null), goblet = { id: 'goblet-squat', parent: 'squat' };
+  assert.deepEqual([has('squat'), has('squat', 'goblet-squat'), has('push-up')].map(find => techniqueOf(goblet, find)), ['squat', 'goblet-squat', null]);
+  assert.equal(techniqueOf({ id: 'squat' }, has('goblet-squat')), null, 'never the other way round');
+});
+
 // ── Every other exercise that counts reps ─────────────────
 const LIBRARY = new URL('../../static/exercises/library/', import.meta.url);
 const everyExercise = JSON.parse(fs.readFileSync(new URL('index.json', LIBRARY), 'utf8')).exercises.map(e => JSON.parse(fs.readFileSync(new URL(`${e.id}.json`, LIBRARY), 'utf8')));
@@ -259,6 +265,15 @@ function doWorkout(exercise, poses, s, change = {}, { record = false, reference 
   }
   return workout.done;
 }
+test("a goblet squat is compared with a recorded bodyweight squat", () => {
+  const [poses] = CASES['goblet-squat'], goblet = file('goblet-squat'), views = goblet.guide.views;
+  const recorded = draftFrom(squat, doWorkout(squat, poses, null, {}, { record: true })), reference = techniqueOf(goblet, id => (id === 'squat' ? recorded : null));
+  const found = (change, ref) => doWorkout(goblet, poses, null, { lateral: [change, change, change] }, { reference: ref })[views.indexOf('lateral')].result.reps.flatMap(r => r.faults.map(f => f.id ?? f));
+  assert.equal(reference, recorded);
+  assert.deepEqual(found({}, reference), []);
+  assert.ok(found({ lean: 54 }, reference).includes('chest-down'), 'further forward than the coach');
+  assert.ok(!found({ lean: 54 }, null).includes('chest-down'), 'the usual limit alone allows it');
+});
 const quietCtx = () => { const words = []; return { words, ctx: new Proxy({ measureText: t => ({ width: t.length * 6 }), fillText: t => words.push(t) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true }) }; };
 
 test('everything that counts reps can be recorded, and holds cannot yet', () => {
@@ -305,7 +320,7 @@ const DRAFTS = JSON.parse(fs.readFileSync(new URL('../../backend/drafts/batch-01
 test('every draft with camera rules is counted, and can be recorded once approved', () => {
   const POSES = { ...Object.fromEntries(Object.entries(CASES).map(([id, [poses]]) => [id, poses])), squat: { anterior: squatFront, lateral: squatSide }, 'single-arm-row': { lateral: (k, o, s) => rowPose(s)(k, o) } };
   const coached = DRAFTS.filter(d => d.like);
-  assert.equal(coached.length, 20);
+  assert.equal(coached.length, 14);
   for (const { like, exercise } of coached) {
     assert.ok(canRecord(exercise), exercise.id);
     const poses = POSES[like], views = exercise.guide.views, record = draftFrom(exercise, doWorkout(exercise, poses, 'left', {}, { record: true }), {});

@@ -26,7 +26,7 @@ import { say, hush, primeVoice } from '../voice.js';
 import { AFTER_LAST_MS, heart, withHeart } from '../watch/heart.js';
 import { icon } from '../icons.js';
 import { getBody, leanAllowance } from '../analysis/body_measurements.js';
-import { canRecord, draftFrom, getReference, recordingOf, referenceFor } from '../reference/reference.js';
+import { canRecord, draftFrom, getReference, recordingOf, referenceFor, techniqueOf } from '../reference/reference.js';
 import { isAdmin } from '../reference/admin.js';
 import { loadPublished, publishedFor } from '../reference/published.js';
 import { createSpeedLog } from '../speed/rep_speed.js';
@@ -51,9 +51,9 @@ const GROUPS = [
 /** More lean to allow for long thighs or a short back, when their lengths are known. */
 const ownLean = () => { const lengths = getBody()?.lengths; return lengths ? leanAllowance(lengths) : 0; };
 /** What reps are compared with: the published baseline, or one the admin is trying out on this phone. */
-function referenceOf(id, view) {
-  const trying = isAdmin() ? getReference(id) : null;
-  return referenceFor(trying?.active ? trying : publishedFor(id), view, ownLean());
+function referenceOf(exercise, view) {
+  const find = id => { const trying = isAdmin() ? getReference(id) : null; return trying?.active ? trying : publishedFor(id); };
+  return referenceFor(techniqueOf(exercise, find), view, ownLean());
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 

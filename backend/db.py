@@ -66,6 +66,10 @@ async def load_drafts(conn: asyncpg.Connection, folder: Path = DRAFTS) -> None:
            WHERE d.status = 'draft' AND NOT d.edited AND (d.position, d.content) IS DISTINCT FROM (EXCLUDED.position, EXCLUDED.content)""",
         rows,
     )
+    # One that was dropped from the files goes too, unless the coach has done something with it
+    await conn.execute(
+        """DELETE FROM exercise_drafts d WHERE status = 'draft' AND NOT edited AND id <> ALL($1::text[])
+           AND NOT EXISTS (SELECT 1 FROM exercise_notes n WHERE n.exercise = d.id)""", [r[0] for r in rows])
 
 
 class Database:

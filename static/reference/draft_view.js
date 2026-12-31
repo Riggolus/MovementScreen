@@ -89,7 +89,8 @@ export function createDraftView(root, app) {
       <h2 class="section-title">What it says</h2>
       <ul class="exercise-sets">${(tracking ? [['Start', spoken.tracking.start_say]] : spoken.prompts.map(x => [`${x.at_s} s`, x.say])).map(([when, say]) => `<li><span>${when}</span><span>${escape(say)}</span></li>`).join('')}</ul>
       ${tracking ? `<h2 class="section-title">What the camera checks</h2>
-        <p class="guided-note">Copied from ${escape((draft.based_on ?? '').replaceAll('-', ' '))}, and not tested for this exercise yet.</p>
+        <p class="guided-note">${e.parent ? `A variation of the ${escape(e.parent.replaceAll('-', ' '))}, so it has the same checks, unless one doesn't apply. It uses your technique for that one until you record one for this.`
+    : `Copied from ${escape((draft.based_on ?? '').replaceAll('-', ' '))}, and not tested for this exercise yet.`}</p>
         ${spoken.tracking.faults.map(f => { const l = limitOf(f); return `<div class="link-card"><h3>${escape(f.name)}</h3><p>“${escape(f.cue)}”</p><p>${escape(l.text)}${l.value === null ? '' : ` ${l.value}${l.unit}`}</p></div>`; }).join('')}` : ''}
       <h2 class="section-title">Your notes</h2>
       <div data-notes></div>

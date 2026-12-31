@@ -270,13 +270,28 @@ def test_taking_one_back_and_approving_it_again(client):
     assert admin(client, "POST", "drafts/sumo-squat/reject", json={"note": 5}).status_code == 422
 
 
+def test_a_draft_dropped_from_the_files_goes_unless_the_coach_used_it(client):
+    async def add():
+        import asyncpg
+        conn = await asyncpg.connect(os.environ["TEST_DATABASE_URL"])
+        for name, status, edited in (("old-a", "draft", False), ("old-b", "draft", True), ("old-c", "rejected", False), ("old-d", "draft", False)):
+            await conn.execute("INSERT INTO exercise_drafts (id, position, status, edited, content) SELECT $1, 1, $2, $3, content FROM exercise_drafts WHERE id = 'wall-sit'", name, status, edited)
+        await conn.close()
+    assert len(admin(client, "GET", "drafts").json()["drafts"]) == len(WRITTEN)
+    asyncio.run(add())
+    admin(client, "POST", "drafts/old-d/notes", json={"body": "Keep"})
+    with TestClient(app_with(os.environ["TEST_DATABASE_URL"])) as again:
+        ids = {d["id"] for d in admin(again, "GET", "drafts").json()["drafts"]}
+        assert {i for i in ids if i.startswith("old-")} == {"old-b", "old-c", "old-d"} and len(ids) == len(WRITTEN) + 3
+
+
 def test_an_approved_exercise_can_have_a_baseline(client):
-    row = {**recording(), "exercise": "tempo-squat"}
+    row = {**recording(), "exercise": "box-squat"}
     assert client.post("/api/admin/baselines", json=row, headers=AUTH).status_code == 422, "not while it's a draft"
-    admin(client, "POST", "drafts/tempo-squat/approve")
+    admin(client, "POST", "drafts/box-squat/approve")
     assert client.post("/api/admin/baselines", json=row, headers=AUTH).json() == {"version": 1}
-    assert admin(client, "POST", "baselines/tempo-squat/1/publish").status_code == 200
-    assert {d["id"] for d in admin(client, "GET", "drafts").json()["drafts"] if d["recorded"]} == {"tempo-squat"}
+    assert admin(client, "POST", "baselines/box-squat/1/publish").status_code == 200
+    assert {d["id"] for d in admin(client, "GET", "drafts").json()["drafts"] if d["recorded"]} == {"box-squat"}
 
 
 def test_edits_and_decisions_survive_a_restart(client):

@@ -1,6 +1,6 @@
 /**
  * batch-01.mjs
- * The first 100 drafts for the coach to check. Write them out with: node scripts/drafts/build.mjs batch-01
+ * The first drafts for the coach to check. Write them out with: node scripts/drafts/build.mjs batch-01
  * An entry with `like` copies the camera rules of an exercise in the library, so its limits are provisional.
  */
 import { side, straight, front, between, sweep, round, mix, FEET, UP } from './figure.mjs';
@@ -27,48 +27,44 @@ const move = (muscles, pain = [], o = {}) => ({ ...main('mobility', 1, muscles, 
 const stretch = (muscles, equipment = [], pain = [], o = {}) => ({ ...main('stretch', 1, muscles, equipment, pain), phase: 'cool-down', goals: ['mobility'], ...o });
 const core = { goals: ['core'] };
 
-const SLOW = 'Go. Lower for three seconds, then come up.', PAUSE = 'Go. Pause for two seconds at the bottom.';
-/** Camera-coached: only what differs from the exercise it's like. */
+/** Squats with a weight can't hold their arms out to the camera. */
+const LOADED = { goals: ['strength'], muscles: ['quads', 'glutes', 'upper back'], camera: 'Phone at hip height, about 2 m away, with your whole body in view.' };
+/**
+ * Camera-coached: only what differs from another exercise.
+ * parent: it's the same movement, so it also uses that one's recorded technique. without: checks that don't apply to it.
+ * like:   only the camera rules are copied.
+ */
 const COACHED = [
   // Squats
-  { id: 'box-squat', like: 'squat', name: 'Squat to a chair', summary: 'A squat with a chair to aim for, so you always know how low to go', equipment: ['chair'], level: 1, harder: ['squat'],
+  { id: 'box-squat', parent: 'squat', name: 'Squat to a chair', summary: 'A squat with a chair to aim for, so you always know how low to go', equipment: ['chair'], level: 1, harder: ['squat'],
     steps: ['Stand just in front of a chair, with your feet shoulder-width apart.', 'Push your hips back until you touch the seat lightly.', 'Stand up again without resting on it.'], safety: 'Use a chair that can\'t slide, against a wall if possible.', start: 'Go. Touch the seat lightly, then stand up.',
     demo: props(sweep(4, k => side({ hip: [mix(0, -29, k), mix(-90.5, -51, k)], lean: mix(2, 32, k), arms: [mix(4, 82, k), mix(14, 86, k)] })), [[-52, 0], [-52, -42], [-14, -42], [-14, 0]]) },
-  { id: 'pause-squat', like: 'squat', name: 'Pause squat', summary: 'Holding the bottom builds strength and control where a squat is hardest', level: 2, easier: ['squat'],
-    steps: ['Stand with your feet shoulder-width apart.', 'Squat as low as is comfortable and hold still for two seconds.', 'Stand up without bouncing.'], safety: 'Keep breathing while you hold. Go less deep if your heels lift.', start: PAUSE },
-  { id: 'tempo-squat', like: 'squat', name: 'Slow squat', summary: 'Three seconds down makes bodyweight feel heavier, without any equipment', level: 1, easier: ['box-squat'], harder: ['goblet-squat'],
-    steps: ['Stand with your feet shoulder-width apart.', 'Lower yourself for a slow count of three.', 'Stand up at normal speed.'], safety: 'Slow the whole way down. Stop if your knees hurt.', start: SLOW },
-  { id: 'dumbbell-squat', like: 'goblet-squat', name: 'Dumbbell squat', summary: 'Leg strength with a weight in each hand', equipment: ['dumbbell'], level: 2, easier: ['goblet-squat'], harder: ['front-squat', 'back-squat'],
+  { id: 'dumbbell-squat', parent: 'squat', ...LOADED, name: 'Dumbbell squat', summary: 'Leg strength with a weight in each hand', equipment: ['dumbbell'], level: 2, easier: ['goblet-squat'], harder: ['front-squat', 'back-squat'],
     steps: ['Hold a dumbbell in each hand, by your sides.', 'Push your hips back and bend your knees, keeping your chest up.', 'Push the floor away to stand up.'], safety: 'Let the weights hang straight down. Don\'t let them pull your back round.', demo: sweep(4, k => squatTo(k, [2, 4])) },
-  { id: 'front-squat', like: 'goblet-squat', name: 'Barbell front squat', summary: 'A barbell in front keeps you upright and works your quads and upper back', equipment: ['barbell'], level: 3, easier: ['goblet-squat', 'dumbbell-squat'], pain: ['Upper back or neck'],
+  { id: 'front-squat', parent: 'squat', ...LOADED, name: 'Barbell front squat', summary: 'A barbell in front keeps you upright and works your quads and upper back', equipment: ['barbell'], level: 3, easier: ['goblet-squat', 'dumbbell-squat'], pain: ['Upper back or neck'],
     steps: ['Rest the bar on the front of your shoulders, with your elbows high.', 'Sit straight down, keeping your elbows up.', 'Push the floor away to stand up.'], safety: 'Use a rack with safety bars. If your elbows drop, the weight is too heavy.', demo: sweep(4, k => side({ hip: [mix(0, -26, k), mix(-90.5, -50, k)], lean: mix(2, 22, k), arms: [78, 200] })) },
-  { id: 'back-squat', like: 'goblet-squat', name: 'Barbell back squat', summary: 'The classic heavy squat, for your whole lower body', equipment: ['barbell'], level: 3, easier: ['goblet-squat', 'dumbbell-squat'], pain: ['Upper back or neck', 'Shoulder'],
+  { id: 'back-squat', parent: 'squat', ...LOADED, name: 'Barbell back squat', summary: 'The classic heavy squat, for your whole lower body', equipment: ['barbell'], level: 3, easier: ['goblet-squat', 'dumbbell-squat'], pain: ['Upper back or neck', 'Shoulder'],
     steps: ['Rest the bar across your upper back, not on your neck, and hold it tight.', 'Take a breath, brace your stomach, and sit down and back.', 'Drive up through your whole foot.'], safety: 'Use a rack with safety bars set just below your lowest point.', demo: sweep(4, k => side({ hip: [mix(0, -30, k), mix(-90.5, -50, k)], lean: mix(4, 38, k), arms: [mix(-20, 14, k), mix(170, 200, k)] })) },
+  { id: 'heel-elevated-squat', parent: 'squat', without: ['heels-up'], name: 'Heels-up squat', summary: 'Raised heels let stiff ankles squat deeper, and work your quads harder', level: 2, easier: ['squat'],
+    steps: ['Stand with your heels on a thick book or a small plate, feet hip-width apart.', 'Sit straight down, keeping your chest tall.', 'Push through your whole foot to stand.'], safety: 'The book must not slide. Stop if the front of your knees hurts.',
+    demo: props(sweep(3.5, k => side({ hip: [mix(0, -20, k), mix(-94, -50, k)], lean: mix(2, 18, k), arms: [mix(10, 84, k), mix(16, 88, k)], legs: { at: [0, -12], toe: [14, 11] } })), [[-8, 0], [-8, -6], [4, -6], [4, 0]]) },
   // Split squats
   { id: 'dumbbell-split-squat', like: 'split-squat', name: 'Dumbbell split squat', summary: 'One leg at a time, with a weight in each hand', equipment: ['dumbbell'], level: 2, easier: ['split-squat'], harder: ['bulgarian-split-squat'],
     steps: ['Hold a dumbbell in each hand and take a long step, with your {side} foot in front.', 'Drop straight down until your back knee is just above the floor.', 'Push through your front foot to stand up.'], safety: 'Master it without weights first. Put them down if you wobble.' },
-  { id: 'pause-split-squat', like: 'split-squat', name: 'Pause split squat', summary: 'A two-second hold at the bottom, for balance and control', level: 2, easier: ['split-squat'],
-    steps: ['Take a long step, with your {side} foot in front.', 'Lower yourself, and hold for two seconds with your back knee just above the floor.', 'Push through your front foot to stand up.'], safety: 'Hold on to something if you feel unsteady.', start: PAUSE },
   // Hinges and bridges
   { id: 'good-morning', like: 'romanian-deadlift', name: 'Bodyweight good morning', summary: 'A hip hinge with your arms crossed, for the backs of your legs', equipment: [], level: 1, easier: ['hip-hinge'], harder: ['romanian-deadlift'],
     steps: ['Stand with your feet hip-width apart and your arms crossed on your chest.', 'Push your hips back and tip forward with a flat back.', 'Squeeze your glutes to stand tall.'], safety: 'Stop as soon as your back wants to round.', demo: sweep(4, k => side({ hip: [mix(0, -20, k), mix(-90.5, -84, k)], lean: mix(2, 68, k), arms: [mix(20, 80, k), mix(150, 200, k)] })) },
   { id: 'staggered-deadlift', like: 'single-leg-deadlift', name: 'Staggered deadlift', summary: 'Mostly one leg, with the other foot behind for balance', equipment: [DB], level: 2, easier: ['romanian-deadlift'], harder: ['single-leg-deadlift'],
     steps: ['Stand on your {side} leg, with the toes of your other foot just behind your heel.', 'Push your hips back and slide the weight down your thigh.', 'Push through your {side} foot to stand tall.'], safety: 'Keep both hips facing forward. Go only as low as a flat back allows.',
     demo: sweep(4, k => side({ hip: [mix(0, -20, k), mix(-90, -82, k)], lean: mix(2, 66, k), arms: [mix(4, 0, k), 4], legs: { at: FEET }, farLeg: { at: [-22, -12], toe: [10, 11] } })) },
-  { id: 'pause-glute-bridge', like: 'glute-bridge', name: 'Glute bridge with a hold', summary: 'Two seconds at the top teaches your glutes to do the work', level: 1, easier: ['glute-bridge'], harder: ['single-leg-glute-bridge'],
-    steps: ['Lie on your back, side-on to the phone, with your knees bent and feet flat.', 'Lift your hips into a straight line and squeeze for two seconds.', 'Lower slowly.'], safety: 'Stop if your lower back hurts or your hamstrings cramp.', start: 'Go. Hold for two seconds at the top.' },
   { id: 'weighted-glute-bridge', like: 'glute-bridge', name: 'Weighted glute bridge', summary: 'A glute bridge with a weight on your hips', equipment: ['mat', ['dumbbell', 'kettlebell', 'barbell']], level: 2, easier: ['glute-bridge'], harder: ['hip-thrust'],
     steps: ['Lie on your back with your knees bent, and hold a weight across the front of your hips.', 'Push through your heels and lift your hips into a straight line.', 'Lower slowly.'], safety: 'Put a towel under the weight, and hold it the whole time.', demo: sweep(4, k => bridge(k, { arms: [mix(92, 100, k), 95] })) },
   // Push-ups
   { id: 'incline-push-up', like: 'push-up', name: 'Incline push-up', summary: 'Hands on a chair or bench makes a push-up easier, with the same body line', equipment: [['chair', 'bench']], level: 1, easier: ['wall-push-up'], harder: ['push-up'],
     steps: ['Put your hands on the edge of a chair or bench and walk your feet back into a straight line.', 'Lower your chest towards the edge.', 'Push back up until your arms are straight.'], safety: 'Put it against a wall so it can\'t slide.', lean: 38,
     demo: props(sweep(4, k => straight({ up: mix(40, 25, k), arms: { to: [30, -45] } })), [[24, 0], [24, -43], [62, -43], [62, 0]]) },
-  { id: 'tempo-push-up', like: 'push-up', name: 'Slow push-up', summary: 'Three seconds down builds strength and control without extra reps', level: 2, easier: ['push-up'],
-    steps: ['Get into a high plank with your hands under your shoulders.', 'Lower yourself for a slow count of three.', 'Push up at normal speed.'], safety: 'Drop to your knees when your hips start to sag.', start: SLOW },
   { id: 'close-push-up', like: 'push-up', name: 'Close-grip push-up', summary: 'Narrow hands move the work to the backs of your arms', level: 2, easier: ['push-up'], muscles: ['triceps', 'chest', 'shoulders'],
     steps: ['Get into a high plank with your hands just inside your shoulders.', 'Lower yourself with your elbows brushing your ribs.', 'Push back up until your arms are straight.'], safety: 'Move your hands wider if your wrists or elbows hurt.' },
-  { id: 'pause-push-up', like: 'push-up', name: 'Pause push-up', summary: 'A hold at the bottom, where a push-up is hardest', level: 3, easier: ['push-up', 'tempo-push-up'],
-    steps: ['Get into a high plank with your hands under your shoulders.', 'Lower yourself and hold just above the floor for two seconds.', 'Push back up in one straight line.'], safety: 'Don\'t rest on the floor. Stop when your hips start to sag.', start: PAUSE },
   // Presses
   { id: 'neutral-press', like: 'overhead-press', name: 'Palms-in overhead press', summary: 'An overhead press that many shoulders find more comfortable', equipment: ['dumbbell'], level: 2, easier: ['wall-slide'], harder: ['overhead-press'],
     steps: ['Hold a dumbbell at each shoulder, palms facing each other.', 'Tighten your stomach, then press both up until your arms are straight.', 'Lower slowly to your shoulders.'], safety: 'Start light. Stop if your lower back arches or your shoulders pinch.' },
@@ -78,8 +74,6 @@ const COACHED = [
   { id: 'bent-over-row', like: 'single-arm-row', name: 'Bent-over row', summary: 'Both arms together, for your whole upper back', equipment: [['dumbbell', 'barbell']], level: 2, easier: ['band-row', 'single-arm-row'], both: true,
     steps: ['Hold the weight with both hands, push your hips back and lean forward with a flat back.', 'Pull your elbows up towards your hips and squeeze your shoulder blades.', 'Lower until your arms are straight.'], safety: 'Keep your stomach tight. Stop if your lower back hurts.',
     demo: sweep(3.5, k => side({ hip: [-20, -82], lean: 62, arms: [mix(0, -62, k), mix(2, 14, k)] })) },
-  { id: 'pause-row', like: 'single-arm-row', name: 'Single-arm row with a hold', summary: 'Two seconds at the top, so your back does the work and not momentum', level: 2, easier: ['single-arm-row'],
-    steps: ['Hold the weight in your {side} hand and step that foot back.', 'Lean forward with a flat back, with your other hand on your front thigh or a chair.', 'Pull your elbow up towards your hip, hold for two seconds, then lower it slowly.'], safety: 'Use less weight than for a normal row.', start: 'Go. Hold for two seconds at the top.' },
 ];
 
 /** Demo and timer. [id, name, summary, planning, steps, safety, dose, cues, demo] */
@@ -91,9 +85,6 @@ const GUIDED = [
   ['sumo-squat', 'Wide squat', 'A wide stance that also works your inner thighs', main('squat', 1, ['adductors', 'glutes', 'quads'], [], [K, H], { easier: ['squat'] }),
     ['Stand with your feet wide and your toes turned out.', 'Lower your hips straight down, with your knees following your toes.', 'Squeeze your glutes to stand up.'], 'Take a narrower stance if your hips pinch.', time(2, 30, 45), ['Down between your feet, and up.', 'Knees out over your toes.'],
     sweep(3.5, k => front({ hipY: mix(-82, -54, k), feet: [38, 38], l: [mix(20, 40, k), mix(-40, -60, k)] }))],
-  ['heel-elevated-squat', 'Heels-up squat', 'Raised heels let stiff ankles squat deeper, and work your quads harder', main('squat', 2, ['quads', 'glutes'], [], [K, F], { easier: ['squat'] }),
-    ['Stand with your heels on a thick book or a small plate, feet hip-width apart.', 'Sit straight down, keeping your chest tall.', 'Push through your whole foot to stand.'], 'The book must not slide. Stop if the front of your knees hurts.', time(2, 30, 45), ['Straight down, and up.', 'Chest tall. Heels heavy.'],
-    props(sweep(3.5, k => side({ hip: [mix(0, -20, k), mix(-94, -50, k)], lean: mix(2, 18, k), arms: [mix(10, 84, k), mix(16, 88, k)], legs: { at: [0, -12], toe: [14, 11] } })), [[-8, 0], [-8, -6], [4, -6], [4, 0]])],
   ['sit-to-stand', 'Sit to stand', 'The gentlest squat, and one you use every day', main('squat', 1, ['quads', 'glutes'], ['chair'], [K], { harder: ['box-squat', 'squat'] }),
     ['Sit near the front of a chair with your feet under your knees.', 'Lean forward and stand up, without your hands if you can.', 'Sit down slowly.'], 'Put the chair against a wall. Push off your thighs if you need to.', time(2, 30, 45), ['Lean forward and stand. Sit down slowly.', 'Slowly down. No dropping.'],
     props(sweep(3.5, k => side({ hip: [mix(0, -30, k), mix(-90.5, -48, k)], lean: mix(2, 24, k), arms: [mix(6, 40, k), mix(12, 60, k)], legs: { at: [6, -6] } })), [[-56, 0], [-56, -40], [-16, -40], [-16, 0]])],
@@ -123,7 +114,7 @@ const GUIDED = [
     ['Stand on your {side} leg, close to a wall or chair.', 'Lift your other foot and keep your hips level.', 'Look at one spot. Close your eyes to make it harder.'], 'Keep something within reach to hold on to.', time(2, 30, 20, true), ['Lift your other foot and hold.', 'Stand tall. Hips level.'],
     still(side({ arms: [30, 40], far: [-30, -20], farLeg: { t: 58, s: -16 } }), side({ lean: 4, arms: [38, 48], far: [-38, -28], farLeg: { t: 64, s: -12 } }))],
   // Hinges
-  ['single-leg-glute-bridge', 'One-leg glute bridge', 'Shows whether one side of your hips is stronger', main('hinge', 2, ['glutes', 'hamstrings'], ['mat'], [B], { easier: ['glute-bridge', 'pause-glute-bridge'], harder: ['hip-thrust'] }),
+  ['single-leg-glute-bridge', 'One-leg glute bridge', 'Shows whether one side of your hips is stronger', main('hinge', 2, ['glutes', 'hamstrings'], ['mat'], [B], { easier: ['glute-bridge'], harder: ['hip-thrust'] }),
     ['Lie on your back with your {side} foot flat, and lift your other foot.', 'Push through your {side} heel and lift your hips.', 'Lower slowly, keeping your hips level.'], 'Go back to two legs if your hamstring cramps.', time(2, 30, 45, true), ['Push up through your heel. Slowly down.', 'Keep your hips level.'],
     sweep(3, k => bridge(k, { farLeg: { t: mix(125, 118, k), s: mix(125, 112, k) } }))],
   ['hip-thrust', 'Hip thrust', 'The strongest glute exercise, with your back on a bench', main('hinge', 2, ['glutes', 'hamstrings'], ['bench'], [B, N], { easier: ['glute-bridge', 'weighted-glute-bridge'] }),
@@ -231,7 +222,7 @@ const GUIDED = [
   ['shoulder-tap', 'Plank shoulder tap', 'Keeping still while your hands move, for a steadier trunk', main('core', 2, ['abdominals', 'shoulders'], ['mat'], [S, B], { ...core, easier: ['high-plank'], harder: ['renegade-row'] }),
     ['Get into a high plank with your feet wide.', 'Touch one hand to the opposite shoulder without tipping.', 'Put it down and change hands.'], 'Go slowly. Put your knees down if your hips swing.', time(2, 30, 45), ['Tap, down, and change.', 'Hips still.'],
     round(3.6, plank({}), plank({ arms: [36, 196], far: { to: [50, -2] } }), plank({}), plank({ arms: { to: [50, -2] }, far: [36, 196] }))],
-  ['slow-mountain-climber', 'Slow mountain climber', 'A plank with one knee at a time coming forward', main('core', 2, ['abdominals', 'hip flexors', 'shoulders'], ['mat'], [S, B], { goals: ['core', 'endurance'], easier: ['high-plank'] }),
+  ['slow-mountain-climber', 'Mountain climber', 'A plank with one knee at a time coming forward', main('core', 2, ['abdominals', 'hip flexors', 'shoulders'], ['mat'], [S, B], { goals: ['core', 'endurance'], easier: ['high-plank'] }),
     ['Get into a high plank.', 'Bring one knee slowly towards your chest.', 'Step it back and change legs.'], 'Keep your hips low and level. Rest when they rise.', time(2, 30, 45), ['Knee in, back, and change.', 'Shoulders over your hands.'],
     (() => { const a = plank({ farLeg: { t: 50, s: -96, toe: [-3, 10] } }); return round(3.6, plank({}), a, plank({}), swap(a)); })()],
   ['hollow-hold', 'Hollow hold', 'A strong hold for the front of your trunk', main('core', 3, ['abdominals'], ['mat'], [B, N], { ...core, easier: ['dead-bug', 'reverse-crunch'] }),

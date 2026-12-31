@@ -79,7 +79,7 @@ function handIsUp(l) {
   return up('LEFT') || up('RIGHT');
 }
 
-/** @param {(exercise: string, view: string) => Object|null} [referenceOf] - a coach's reps to compare with */
+/** @param {(exercise: Object, view: string) => Object|null} [referenceOf] - a coach's reps to compare with */
 export function createWorkout(items, limits, baseline = null, referenceOf = () => null) {
   const steps = stepsOf(items), done = [];
   let index = 0, coach = null, rest = null, over = false;
@@ -154,7 +154,7 @@ export function createWorkout(items, limits, baseline = null, referenceOf = () =
         if (state) return state;
       }
       const step = steps[index];
-      coach ??= createCoach(step.exercise, { view: step.view, side: step.side, limits, baseline, record: !!step.record, reference: step.record ? null : referenceOf(step.exercise.id, step.view) });
+      coach ??= createCoach(step.exercise, { view: step.view, side: step.side, limits, baseline, record: !!step.record, reference: step.record ? null : referenceOf(step.exercise, step.view) });
       const s = coach.update(landmarks, now, aspect, back);
       if (step.view === 'lateral' && s.ok) side = coach.side ?? side;
       spoken = s.say ?? null;

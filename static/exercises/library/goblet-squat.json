@@ -1,7 +1,8 @@
 {
   "format": 1,
   "id": "goblet-squat",
-  "version": 1,
+  "version": 2,
+  "parent": "squat",
   "name": "Goblet squat",
   "summary": "A squat with a weight at your chest, which helps you stay upright",
   "coaching": "coached",
@@ -25,7 +26,7 @@
       "Sit down between your hips, with your chest up and heels down.",
       "Push the floor away to stand up."
     ],
-    "camera": "Phone at hip height, about 2 m away, with your whole body in view. Side-on, keep your arms out in front so your back can be seen.",
+    "camera": "Phone at hip height, about 2 m away, with your whole body in view.",
     "views": ["anterior", "lateral"],
     "safety": "Pick a weight you can hold without leaning forward."
   },

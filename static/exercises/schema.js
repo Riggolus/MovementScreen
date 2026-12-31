@@ -6,6 +6,7 @@
  *
  * {
  *   format, id, version, name, summary,
+ *   parent?   the exercise this is a variation of. Same movement, so its recorded technique is used until this has its own
  *   coaching: 'coached' | 'counted' | 'guided',
  *   review:   { status: 'draft' | 'reviewed', by },
  *   planning: { phase: 'warm-up' | 'main' | 'cool-down', pattern, goals, equipment, muscles, level, easier, harder, avoid_with_pain, helps },
@@ -73,6 +74,7 @@ export function problemsIn(file) {
   need(count(ex.version, 1e6), 'version must be a whole number from 1');
   need(isText(ex.name), 'name is missing');
   need(isText(ex.summary), 'summary is missing');
+  need(ex.parent === undefined || (isId(ex.parent) && ex.parent !== ex.id), 'parent must be the id of another exercise');
   need(COACHING.includes(ex.coaching), `coaching must be one of ${COACHING.join(', ')}`);
   const review = part('review');
   need(review.status === 'draft' || (review.status === 'reviewed' && isText(review.by)), 'review must be draft, or reviewed with who reviewed it');

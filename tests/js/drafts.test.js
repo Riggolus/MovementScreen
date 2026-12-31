@@ -13,7 +13,7 @@ const library = read('static/exercises/library/index.json').exercises.map(e => r
 const all = new Map([...library, ...exercises].map(e => [e.id, e])), get = id => structuredClone(all.get(id));
 
 test('every draft is valid, is marked as a draft, and has an id of its own', () => {
-  assert.equal(exercises.length, 100);
+  assert.equal(exercises.length, 93);
   assert.equal(all.size, library.length + exercises.length);
   assert.equal(new Set([...all.values()].map(e => e.name.toLowerCase())).size, all.size, 'names differ too');
   for (const { exercise: e, like } of drafts) {
@@ -25,6 +25,21 @@ test('every draft is valid, is marked as a draft, and has an id of its own', () 
     assert.deepEqual(e.planning.avoid_with_pain, PAIN_AREAS.filter(a => e.planning.avoid_with_pain.includes(a)), e.id);
     assert.deepEqual(withFields(e, fieldsOf(e)).exercise, e, `${e.id}: saving without a change changes nothing`);
   }
+});
+
+test('a variation moves like its parent, and is judged like it', () => {
+  const family = [...all.values()].filter(e => e.parent === 'squat').map(e => e.id).sort(), root = all.get('squat');
+  assert.deepEqual(family, ['back-squat', 'box-squat', 'dumbbell-squat', 'front-squat', 'goblet-squat', 'heel-elevated-squat']);
+  for (const id of family) {
+    const e = all.get(id), left = new Set(e.tracking.faults.map(f => f.id));
+    assert.deepEqual([e.tracking.reps, e.tracking.position, e.guide.views], [root.tracking.reps, root.tracking.position, root.guide.views], id);
+    assert.deepEqual(e.tracking.faults, root.tracking.faults.filter(f => left.has(f.id)), id);
+    assert.equal(root.tracking.faults.length - e.tracking.faults.length, id === 'heel-elevated-squat' ? 1 : 0, id);
+    if (e.planning.equipment.length && id !== 'box-squat') assert.doesNotMatch(e.guide.camera, /arms out/, id);
+  }
+  assert.ok(!all.get('sumo-squat').parent, 'it is its own movement');
+  for (const e of all.values()) if (e.parent) assert.ok(all.has(e.parent) && !all.get(e.parent).parent, e.id);
+  assert.match(problemsIn({ ...get('goblet-squat'), parent: 'goblet-squat' }).join(), /parent/);
 });
 
 test('easier and harder ones exist, and are in the right order', () => {
