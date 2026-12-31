@@ -3,8 +3,8 @@
  * Where the API is. The website shares its address with the server. The installed app
  * carries its own files, so it needs the server's full address.
  */
-/** The server's web address, such as https://example.com. Until it's filled in, the installed app only uses its own files. */
-export const SERVER = '';
+/** The server's web address, without a slash at the end. Only the installed app uses it. */
+export const SERVER = 'https://movementscreen.onrender.com';
 
 const native = globalThis.Capacitor;
 export const inApp = !!native?.isNativePlatform?.();
