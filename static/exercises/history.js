@@ -9,6 +9,7 @@ import { isShape } from '../spine/back_shape.js';
 import { icon } from '../icons.js';
 import { effortText, isEffort, isLoad } from './effort.js';
 import { loadText } from './units.js';
+import { heartText, readReadings, readSetHeart } from '../watch/heart.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -40,6 +41,7 @@ export function totalsOf(record, exercise) {
     load: Math.max(0, ...sets.map(s => s.load ?? 0)) || null, effort: sets.findLast(s => s.effort)?.effort ?? null,
     faults: [...faults].map(([fault, count]) => ({ name: fault, count })),
     backs: sets.map(s => backLine(s.back)).filter(Boolean),
+    hearts: sets.filter(s => s.heart).map(s => `Set ${s.set}${s.side ? `, ${s.side} side` : ''}. ${heartText(s.heart)}`),
   };
 }
 const valueText = t => `${t.unit === 'reps' ? plural(t.value, 'rep') : `${t.sets > 1 ? 'longest ' : ''}${plural(t.value, 'second')}`}${t.load ? ` with ${loadText(t.load)}` : ''}`;
@@ -64,6 +66,7 @@ export function workoutsHtml(records) {
         <p>${plural(t.sets, 'set')}, ${valueText(t)}${t.good ? `, ${t.good.reps} of ${t.good.of} with good form` : ''}${feltText(t)}</p>
         ${t.faults.map(f => `<p>${escape(f.name)}: ${plural(f.count, t.unit === 'reps' ? 'rep' : 'time')}</p>`).join('')}
         ${[...new Set(t.backs)].map(b => `<p>${escape(b)}</p>`).join('')}
+        ${t.hearts.map(h => `<p>${escape(h)}</p>`).join('')}
         ${last ? `<p class="workout-last">${escape(last)}</p>` : ''}`;
     }).join('');
     return `<details class="link-card workout-record"${i === 0 ? ' open' : ''}>
@@ -97,12 +100,14 @@ const isWhole = n => Number.isInteger(n) && n >= 0 && n < 1e5;
 export function readWorkout(raw) {
   if (!raw || typeof raw.recorded_at !== 'string' || Number.isNaN(Date.parse(raw.recorded_at)) || typeof raw.name !== 'string' || !Array.isArray(raw.sets)) return null;
   const sets = raw.sets.filter(s => s && typeof s.exercise === 'string' && typeof s.name === 'string' && ['reps', 'seconds'].includes(s.unit) && isWhole(s.done) && isWhole(s.target))
-    .map(({ good, back, faults, load, effort, ...s }) => ({
+    .map(({ good, back, faults, load, effort, heart, ...s }) => ({
       ...s, ...(isWhole(good) && { good }), ...(isLoad(load) && { load }), ...(isEffort(effort) && { effort }),
       faults: Array.isArray(faults) ? faults.filter(f => typeof f?.name === 'string' && isWhole(f.count)) : [],
       ...(readBack(back) && { back: readBack(back) }),
+      ...(readSetHeart(heart) && { heart: readSetHeart(heart) }),
     }));
-  return sets.length ? { recorded_at: raw.recorded_at, name: raw.name, sets } : null;
+  const readings = readReadings(raw.heart);
+  return sets.length ? { recorded_at: raw.recorded_at, name: raw.name, sets, ...(readings.length && { heart: readings }) } : null;
 }
 function readBack(b) {
   if (typeof b?.problem === 'string') return { problem: b.problem };

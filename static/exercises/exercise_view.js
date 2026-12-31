@@ -23,6 +23,7 @@ import { openCamera } from '../pose/camera.js';
 import { createReplayRecorder } from '../replay/replay_data.js';
 import { toSquare } from '../analysis/geometry.js';
 import { say, hush, primeVoice } from '../voice.js';
+import { heart, heartText, RECOVERY_S, withHeart } from '../watch/heart.js';
 import { icon } from '../icons.js';
 import { getBody, leanAllowance } from '../analysis/body_measurements.js';
 import { canRecord, draftFrom, getReference, recordingOf, referenceFor } from '../reference/reference.js';
@@ -38,6 +39,8 @@ const LEVEL = {
   counted: 'Counts for you',
   guided:  'Demo and timer, no camera',
 };
+/** Heart rate in each set, when a watch was sending it. */
+const heartHtml = sets => (sets.some(s => s.heart) ? `<div class="link-card"><h3>Heart rate</h3>${sets.map(s => `<p>Set ${s.set}${s.side ? `, ${s.side} side` : ''}: ${escape(heartText(s.heart)?.replace('Heart rate: ', '') ?? 'no reading')}</p>`).join('')}</div>` : '');
 const VIEW_NAME = { anterior: 'Front', lateral: 'Side' };
 const LOOK = { good: 'rgba(16,185,129,.9)', wait: 'rgba(122,79,201,.85)', fix: 'rgba(250,204,21,.95)' };
 const RETRACK_EVERY_MS = 5000, SEE_LAST_REP_MS = 1300, STOP_CUE_MS = 5000, BAR_UP_MS = 900, LOW = -95;
@@ -310,6 +313,7 @@ export function createExerciseView(root, app) {
         ${needsCamera ? '<div class="camera-loading"><athlete-loader kind="plates" done="1"></athlete-loader><p>Getting the camera ready…</p></div>' : ''}
         <div class="workout-pip"><div class="movement-demo"></div></div>
         <div class="workout-rest" hidden></div>
+        <p class="workout-heart" hidden></p>
         <div class="body-scan-guide">
           <p class="spine-step"></p>
           <p class="position-message" role="status">Getting ready…</p>
@@ -329,8 +333,17 @@ export function createExerciseView(root, app) {
     const recorder = plan.onDone ? createReplayRecorder() : null; // joint positions, to watch back
     const speed = plan.speed ? createSpeedLog(plan.speed, { advise: plan.advise }) : null;
     let recording = -1, ending = 0, stopCue = null;
+    /** When each set began and ended, to match with the watch. */
+    let began = null;
+    const timeSets = now => { workout.done.forEach(d => { d.time ??= { start: began ?? now, end: now }; }); began = null; };
+    const showHeart = () => { const el = $('.workout-heart'); if (!el) return; const bpm = heart.now; el.hidden = !heart.connected; el.innerHTML = `${icon('heart', 18)} ${bpm ?? '--'}<span class="sr-only"> beats a minute</span>`; };
+    const unlisten = heart.listen(showHeart), checkHeart = heart.available ? setInterval(showHeart, 2000) : 0;
+    showHeart();
     const stop = () => {
       stopped = true;
+      timeSets(Date.now());
+      unlisten();
+      clearInterval(checkHeart);
       clearTimeout(ending);
       tracker?.release();
       cancelAnimationFrame(raf);
@@ -351,7 +364,7 @@ export function createExerciseView(root, app) {
       workout.end();
       stop();
       const saved = plan.onDone ? null : recordOf(plan.name, workout.done);
-      if (saved) addWorkouts([saved]).catch(err => console.error('Workout not saved', err));
+      if (saved) addWorkouts([withHeart(saved, timesOf(workout.done), heartSince(workout.done))]).catch(err => console.error('Workout not saved', err));
     };
     $('#ex-finish').addEventListener('click', finish);
     $('#ex-skip').addEventListener('click', () => workout.skipRest(performance.now()));
@@ -363,6 +376,7 @@ export function createExerciseView(root, app) {
     /** @returns {string} how to draw the person */
     function step(landmarks, now, aspect, back) {
       const finished = workout.done.length, s = workout.tick(landmarks, now, aspect, back), set = workout.done.length;
+      if (set > finished) timeSets(Date.now()); else if (s.mode === 'work' && s.started) began ??= Date.now();
       if (s.say && s.mode !== 'done') say(s.say);
       const stop = speed?.add(landmarks, now, { set, working: s.mode === 'work' && set === finished, started: s.started, side: workout.side, counted: workout.counted, target: workout.step.exercise.dose.reps });
       if (stop) { say(stop); stopCue = { text: 'Next one is your last', until: now + STOP_CUE_MS }; }
@@ -464,8 +478,12 @@ export function createExerciseView(root, app) {
     }
   }
 
+  const timesOf = done => done.filter(d => d.report.worked).map(d => d.time);
+  const heartSince = done => (timesOf(done).length ? heart.since(timesOf(done)[0].start - 5000) : []);
+
   async function saveAndCompare(plan, done) {
-    const record = recordOf(plan.name, done), note = $('[data-saved]');
+    const plain = recordOf(plan.name, done), note = $('[data-saved]');
+    const record = plain && withHeart(plain, timesOf(done), heartSince(done));
     if (!record) { note.remove(); return; }
     try {
       const earlier = await getWorkouts();
@@ -473,6 +491,17 @@ export function createExerciseView(root, app) {
       if (!note.isConnected) return;
       note.textContent = 'Saved. See it under Progress, Workouts.';
       let saved = { ...record, id };
+      const showHearts = () => root.querySelectorAll('[data-heart]').forEach(el => { el.innerHTML = heartHtml(saved.sets.filter(s => s.exercise === el.dataset.heart)); });
+      showHearts();
+      // How it falls after the last set is still to come
+      if (heart.connected) {
+        setTimeout(async () => {
+          saved = withHeart(saved, timesOf(done), heartSince(done));
+          if (!(await getWorkouts()).some(w => w.id === id)) return; // deleted meanwhile
+          await changeWorkout(saved).catch(err => console.error('Heart rate not saved', err));
+          if (note.isConnected) showHearts();
+        }, (RECOVERY_S + 7) * 1000);
+      }
       const compare = () => root.querySelectorAll('[data-last]').forEach(el => { el.textContent = comparison(saved, earlier, el.dataset.last) ?? ''; });
       compare();
       plan.items.forEach(({ exercise }, item) => {
@@ -518,6 +547,7 @@ export function createExerciseView(root, app) {
         ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || `<div class="tile is-sun coach-tip">${faceHtml('is-light')}<p>No form problems seen from this camera view.</p></div>` : ''}
         ${isAdmin() ? comparisonHtml(sets) : ''}
         ${backs.length ? `<div class="link-card"><h3>Your back</h3>${backs.map(s => `<p>${s.report.set}: ${escape(backLine(s.result.back) ?? 'Too short to compare the start and end')}</p>`).join('')}${shown ? backShapeHtml(shown.result.back.shapes) : ''}</div>` : ''}
+        <div data-heart="${escape(exercise.id)}"></div>
         <div data-feel="${item}"></div>
         <p class="workout-last" data-last="${escape(exercise.id)}"></p>`;
     };

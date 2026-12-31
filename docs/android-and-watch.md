@@ -29,10 +29,22 @@ The website works as before: it still uses its own address and the browser's voi
 ## Next steps
 1. ~~Try the APK on a real phone.~~ Done 31 December: v94 was installed and seems to work. Admin sign-in there hasn't been confirmed.
 2. **Try saving files on the phone (v95).** Backups and exports now ask where to save them (`FilePlugin.java`, `static/data/save_file.js`). Save a backup, then restore it.
-3. **Heart rate test.** A small watch app that sends live heart rate to the phone, saved with each set and rest. This shows whether the readings are good enough to build on.
+3. **Heart rate test (v96, built, not tried on a watch yet).** Install both apps, start the watch app, and do a normal workout with grips and rests. Then look at Progress, Workouts: how much of each set had a clear reading, and does it fall in each rest?
 4. Then the rest of the watch plan below.
 
 If the first screen never appears on the phone, connect it by USB and open `chrome://inspect` in Chrome on the laptop to see the errors.
+
+## How the heart rate test works
+| What | Where |
+|---|---|
+| Watch app: one screen with Start and Stop. Reads the sensor and sends it every second, also with the screen off. Stops by itself after 3 hours | `android/watch/` |
+| Passes the watch's messages to the page | `WatchPlugin.java` |
+| Corrects for the watch's clock, and works out each set's average, peak, fall in rest and share of clear readings | `static/watch/heart.js` |
+| Shows it live over the camera, in the results, in Progress and in backups | `exercise_view.js`, `history.js` |
+
+- Every reading is saved with the workout as `heart`: seconds from the start, beats a minute, and Android's accuracy. Weak ones are kept for the test, but never counted.
+- Both apps need the same ID and signing key, or Android drops the messages without an error.
+- Checked: a whole workout with a simulated watch, and the watch app on an emulator with another sensor standing in. **Not checked: a real heart sensor, and the real connection between watch and phone.**
 
 ## The watch plan
 | Order | Idea | Notes |
@@ -59,7 +71,7 @@ Needs Node, JDK 17 (the project's Gradle 8.2.1 doesn't run on Java 21) and the A
 2. `npm ci`
 3. `npm run cap:sync`
 4. In `android/`, run `./gradlew assembleDebug` (`gradlew.bat assembleDebug` on Windows)
-5. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`
+5. The APK is `android/app/build/outputs/apk/debug/app-debug.apk`, and the watch's is `android/watch/build/outputs/apk/debug/watch-debug.apk`
 
 Run the tests with `node --experimental-detect-module --test tests/js/*.test.js`. `npm test` failed on Node 22, because it passes a folder.
 

@@ -1,0 +1,22 @@
+// The watch app. It needs the same ID and signing key as the phone app, or Android won't pass messages between them
+apply plugin: 'com.android.application'
+
+android {
+    namespace "com.movementscreen.watch"
+    compileSdk rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.movementscreen.app"
+        minSdkVersion 30 // Wear OS 3: Galaxy Watch 4 and newer
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1096
+        versionName "96"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.android.gms:play-services-wearable:$playServicesWearableVersion"
+}

@@ -6,6 +6,7 @@
 import { CHOICES, drawAthlete, getLook, setLook } from '../demos/athlete.js';
 import { gobletFront } from '../demos/scenes.js';
 import { icon } from '../icons.js';
+import { heart } from '../watch/heart.js';
 
 const isColour = v => v[0] === '#';
 const spoken = key => key.replace(/^./, c => c.toUpperCase());
@@ -42,9 +43,20 @@ export function mountMe(root, on) {
       <p class="guided-lead">They show you every exercise. Make them look how you like.</p>
       <div data-athlete></div>
       <button type="button" class="exercise-row" data-body><span class="row-icon">${icon('ruler', 24)}</span><span><strong>Body measurements</strong><small>Makes your results fit your build</small></span>${icon('chevronRight', 18)}</button>
+      ${heart.available ? `<div class="exercise-row is-info"><span class="row-icon">${icon('heart', 24)}</span><span role="status"><strong>Watch</strong><small data-watch></small></span></div>` : ''}
       <button type="button" class="exercise-row" data-settings><span class="row-icon">${icon('settings', 24)}</span><span><strong>Settings</strong><small>Profile, tests, backup and reminders</small></span>${icon('chevronRight', 18)}</button>
     </div>`;
   mountAthlete(root.querySelector('[data-athlete]'));
+  const watch = root.querySelector('[data-watch]');
+  if (watch) {
+    const show = () => {
+      if (!watch.isConnected) { clearInterval(timer); return; }
+      const text = !heart.connected ? 'Not sending. Open MovementScreen on your watch and tap Start' : heart.now ? `Heart rate ${heart.now}` : 'Connected. Finding your pulse';
+      if (watch.textContent !== text) watch.textContent = text;
+    };
+    const timer = setInterval(show, 1000);
+    show();
+  }
   root.querySelector('[data-body]').addEventListener('click', on.body);
   root.querySelector('[data-settings]').addEventListener('click', on.settings);
 }
