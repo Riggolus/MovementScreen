@@ -39,11 +39,22 @@ The first two are the library. The last two are chosen for each person when a pr
 - Pain areas, level, safety words and setup are set for each variation.
 - A test checks that a variation keeps its parent's rules, so the two can't drift apart.
 
-## Tempo (?)
-- Four numbers, in seconds: lowering, bottom, lifting, top. "Fast" is allowed for lifting.
-- The camera already times each rep, so it could check tempo and cue it. How exact that is has to be tested.
-- Holds and stretches have no tempo, only time.
-- Findings could choose it. For example, a slower lowering phase for someone who loses position on the way down. The coach sets these rules.
+## Reps or time, rest and tempo (built in v100)
+`static/exercises/dose.js` puts these on an exercise from outside. The `dose` in an exercise's file is now only where to start. **For now it covers squats and the kettlebell swing.** Everything else works as before.
+
+- **On the exercise's page**, people set the sets, reps or time, rest and (for squats) tempo. The app remembers it for each exercise.
+- **Squats by time:** the camera counts as many as they do. A rep that has begun may be finished. These sets don't move a plan up or down, as they have no target.
+- **Swings by reps:** the camera can't count them, so people count for themselves, tap **Set done**, and can correct the number afterwards. `by_reps` in a file allows this.
+- **Tempo** is four numbers in seconds: lowering, bottom, lifting, top. The voice says it at the start of each set. **It isn't checked by the camera yet.**
+
+**Tempo in My plan (approved by the coach, 31 December 2026)**
+
+| When | Tempo |
+|---|---|
+| Learning, or strength | 3 s down, 1 s up |
+| Knees move inward, or leaning too far forward | 3 s down, 2 s hold, 1 s up |
+| Squat stops high | 1 s down, 2 s hold, 1 s up |
+| Endurance, no such finding | none |
 
 ## Rest (?)
 Each goal gives a shortest and longest rest. Heart rate can only move the rest between those two.
@@ -61,7 +72,7 @@ Each goal gives a shortest and longest rest. Heart rate can only move the rest b
 ## Order of work (?)
 1. Notes on new exercises. **Built in v98**
 2. Movement and variation format, on the squat family. **Built in v99**
-3. Move reps, time, rest and tempo into the program, with today's numbers as the starting values
+3. Move reps, time, rest and tempo into the program, with today's numbers as the starting values. **Built in v100 for squats and swings**
 4. Tempo coaching by voice, then checked by the camera
 5. The other families: split squat and lunge, hinge, bridge, push-up, press, row
 6. Rest by goal, then by heart rate

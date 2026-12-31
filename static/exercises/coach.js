@@ -20,6 +20,8 @@ const READY_MS = 1000, STALL_MS = 500, LOST_MS = 1500, NEAR_MS = 1000, TWITCH_MS
 const SLIP_MS = 300;            // tracking often slips for a frame or two, which shouldn't start the wait again
 const RISEN = 0.7;             // back up, as a share of the smallest dip that counts as trying
 const BOTTOM = 0.8;            // the lowest part of a rep, where form is judged
+const SELF_LEAST_S = 3;         // less than this wasn't a set
+const LAST_REP_MS = 4000;       // when time is up, a rep that has begun may be finished
 const HOLD_OUT_MS = 6000, MIN_HOLD_S = 3;
 const HOLD_FAULT_MS = 1500, HOLD_CUE_AGAIN_MS = 8000, HOLD_FIXED_MS = 700;
 const SLACK = 0.2;             // once holding, positions may drift this much further than was needed to start
@@ -57,8 +59,8 @@ export function forSide(exercise, side) {
  */
 export function createCoach(file, { view = null, side = null, limits = {}, baseline = null, reference = null, record = false } = {}) {
   const exercise = forSide(file, side);
-  if (exercise.coaching === 'guided') return createTimer(exercise, side);
-  return exercise.dose.reps ? createRepCoach(exercise, view, limits, side, baseline, reference, record) : createHoldCoach(exercise, view, limits, side);
+  if (exercise.coaching === 'guided') return exercise.dose.reps ? createSelfCount(exercise, side) : createTimer(exercise, side);
+  return exercise.tracking.reps ? createRepCoach(exercise, view, limits, side, baseline, reference, record) : createHoldCoach(exercise, view, limits, side);
 }
 
 const resultOf = (exercise, extra) => ({ exercise: { id: exercise.id, version: exercise.version }, ...extra });
@@ -77,6 +79,26 @@ function createTimer(exercise, side) {
       return { phase: done ? 'done' : 'work', message: clock(Math.ceil(seconds - held)), progress: held / seconds, ok: true, ...(say && !done && { say }) };
     },
     finish: () => resultOf(exercise, { side, target: seconds, held: Math.floor(held), faults: {} }),
+  };
+}
+
+/** Reps nobody can count but them. It goes on until they say the set is done. */
+function createSelfCount(exercise, side) {
+  const { reps } = exercise.dose, prompts = [...exercise.prompts].sort((a, b) => a.at_s - b.at_s);
+  let start = null, last = null, next = 0, over = false;
+  const passed = () => (start === null ? 0 : (last - start) / 1000);
+  return {
+    selfCounted: true,
+    setDone() { over = true; },
+    update(_, t) {
+      start ??= t;
+      last = t;
+      let say = null;
+      while (next < prompts.length && prompts[next].at_s <= passed()) say = prompts[next++].say;
+      return { phase: over ? 'done' : 'work', message: `${reps} reps`, progress: over ? 1 : 0, ok: true, ...(say && !over && { say }) };
+    },
+    /** They most likely did what was asked, and can correct it afterwards. */
+    finish: () => resultOf(exercise, { side, target: reps, count: over || passed() >= SELF_LEAST_S ? reps : 0, held: Math.floor(passed()), faults: {} }),
   };
 }
 
@@ -185,7 +207,8 @@ const withoutRepeats = found => found.filter(f => !found.some(o => o.id === f.un
 // ── Reps ──────────────────────────────────────────────────
 function createRepCoach(exercise, view, limits, wantSide, baseline, given, record) {
   const reference = given?.measure === depthMeasure(exercise.tracking.reps[view].measure) ? given : null; // it may be for another version of the exercise
-  const track = createTracking(exercise, view, limits, wantSide), rule = exercise.tracking.reps[view], target = exercise.dose.reps;
+  const track = createTracking(exercise, view, limits, wantSide), rule = exercise.tracking.reps[view];
+  const { reps: asked, seconds: limit } = exercise.dose, target = asked ?? Infinity; // by time, as many as they can
   const counter = createRepTracker(), reps = [], faults = {}, log = createBackLog(baseline);
   const compared = reference ? track.watched.filter(reference.covers) : [], turn = createTurn();
   /** Every way a fault can show: past its limit, or past the coach's reps. */
@@ -193,7 +216,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
   const live = record ? [] : signs.filter(f => f.now), backMode = backModeOf(exercise);
   let path = [];       // the whole rep, where frames holds only the working part
   let t0 = null, frames = [], down = false, reached = 0, lastSeen = 0, lastDown = 0;
-  let lastActive = 0;
+  let lastActive = 0, tenCalled = false;
   let cued = null;     // said during this rep
   let lastCue = null;  // said during or after the rep before
 
@@ -235,7 +258,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
     lastCue = after?.id ?? cued;
     cued = null; frames = []; path = []; reached = 0; turn.reset();
     if (after) return { say: `${reps.length}. ${after.cue}`, cue: after.cue };
-    const count = repCall(reps.length, target);
+    const count = repCall(reps.length, asked ?? 0);
     return better && found.length === 0 ? { say: `${count.replace(/\.$/, '')}. Better.`, cue: 'Better', good: true } : { say: count };
   }
 
@@ -248,9 +271,12 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
         if (!s.ready && track.inView > GIVE_UP_MS) return { phase: 'done', message: s.message, progress: 0, ok: false, say: "I couldn't see you well enough to count, so let's move on." };
         if (!s.ready) return waiting(s);
         t0 = lastSeen = lastActive = t;
-        return { phase: 'work', message: `0 of ${target}`, progress: 0, ok: true, say: exercise.tracking.start_say };
+        return { phase: 'work', message: asked ? `0 of ${asked}` : `${clock(limit)}, 0 reps`, progress: 0, ok: true, say: exercise.tracking.start_say };
       }
-      const status = extra => ({ phase: reps.length >= target ? 'done' : 'work', message: `${reps.length} of ${target}`, progress: reps.length / target, ok: true, ...extra });
+      const passed = t - t0, timeUp = !!limit && passed >= limit * 1000 && (!down || passed >= limit * 1000 + LAST_REP_MS);
+      const status = extra => ({ phase: reps.length >= target || timeUp ? 'done' : 'work', message: asked ? `${reps.length} of ${asked}` : `${clock(Math.ceil(Math.max(0, limit - passed / 1000)))}, ${reps.length} rep${reps.length === 1 ? '' : 's'}`,
+        progress: asked ? reps.length / asked : Math.min(1, passed / 1000 / limit), ok: true, ...extra });
+      if (timeUp && !down) return status();
       // Away from the start an arm or shoulder can pass for the edge of the back
       const values = landmarks ? track.read(landmarks, t, down ? null : back) : {}, value = values[rule.measure] ?? null;
       if (value !== null) lastSeen = t;
@@ -274,6 +300,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
         if (reached < rule.down_at || t - lastDown > TWITCH_MS) { reached = 0; frames = []; path = []; cued = null; turn.reset(); }
         if (missed) return status({ say: exercise.tracking.missed_say ?? "Not low enough to count. Go lower only if it's comfortable.", cue: 'That one didn\'t count' });
       }
+      if (limit > 15 && !tenCalled && limit - passed / 1000 <= 10) { tenCalled = true; return status({ say: 'Ten seconds left.' }); }
       // They've stopped early, or walked off
       if (t - lastActive > IDLE_MS) return status({ phase: 'done', say: `I'll stop there, at ${numberWord(reps.length)}.` });
       return status();
@@ -281,7 +308,7 @@ function createRepCoach(exercise, view, limits, wantSide, baseline, given, recor
     finish() {
       const focus = track.watched.find(f => (faults[f.id] ?? 0) >= Math.max(2, reps.length * FOCUS_SHARE));
       const back = log.finish();
-      return resultOf(exercise, { view, side: wantSide ?? track.side, target, reps, faults, ...(reference && { compared: true }), ...(focus && { focus: focus.id }), ...(back && { back }) });
+      return resultOf(exercise, { view, side: wantSide ?? track.side, target: asked ?? limit, reps, faults, ...(reference && { compared: true }), ...(focus && { focus: focus.id }), ...(back && { back }) });
     },
   };
 }

@@ -26,7 +26,7 @@
     { "id": "pogo-hop", "version": 1, "name": "Ankle hops", "summary": "Small, quick hops that teach your ankles to spring", "coaching": "guided", "phase": "main", "pattern": "power" },
     { "id": "squat-jump", "version": 1, "name": "Squat jump", "summary": "Leg power, one jump at a time", "coaching": "guided", "phase": "main", "pattern": "power" },
     { "id": "skater-hop", "version": 1, "name": "Skater hops", "summary": "Sideways power and balance on one leg", "coaching": "guided", "phase": "main", "pattern": "power" },
-    { "id": "kettlebell-swing", "version": 1, "name": "Kettlebell swing", "summary": "Fast, strong hips", "coaching": "guided", "phase": "main", "pattern": "power" },
+    { "id": "kettlebell-swing", "version": 2, "name": "Kettlebell swing", "summary": "Fast, strong hips", "coaching": "guided", "phase": "main", "pattern": "power" },
     { "id": "calf-stretch", "version": 1, "name": "Calf stretch", "summary": "Loosens your calves, for ankles that bend further", "coaching": "guided", "phase": "cool-down", "pattern": "stretch" },
     { "id": "hamstring-stretch", "version": 1, "name": "Hamstring stretch", "summary": "Loosens the backs of your legs", "coaching": "guided", "phase": "cool-down", "pattern": "stretch" },
     { "id": "figure-four-stretch", "version": 1, "name": "Seated glute stretch", "summary": "Loosens your glutes and the outside of your hips", "coaching": "guided", "phase": "cool-down", "pattern": "stretch" },

@@ -5,6 +5,7 @@
  */
 import { createWorkout, stepName, doseOf, minutesOf, STARTER } from './workout.js';
 import { forSide } from './coach.js';
+import { mountDose, tempoText } from './dose.js';
 import { recordOf, comparison, heartLines } from './history.js';
 import { lastLoad, mountFeel, withFeel } from './effort.js';
 import { backLine } from './back_log.js';
@@ -65,8 +66,8 @@ function ringSvg(reps) {
   return `<svg class="ring" viewBox="-34 -34 68 68" aria-hidden="true">${pieces.map((ok, i) => { const a = i * step - Math.PI / 2 + gap / 2, b = a + step - gap; return `<path class="${ok ? '' : 'is-off'}" d="M${at(a)}A28 28 0 ${b - a > Math.PI ? 1 : 0} 1 ${at(b)}"/>`; }).join('')}<text y="7">${good}</text></svg>`;
 }
 
-export function doseText({ sets, reps, seconds, each_side }) {
-  return `${plural(sets, 'set')} of ${reps ? plural(reps, 'rep') : `${seconds} seconds`}${each_side ? ' on each side' : ''}`;
+export function doseText({ sets, reps, seconds, each_side, tempo }) {
+  return `${plural(sets, 'set')} of ${reps ? plural(reps, 'rep') : `${seconds} seconds`}${each_side ? ' on each side' : ''}${tempo ? `, ${tempoText(tempo)}` : ''}`;
 }
 
 export const SET_UP_HTML = `
@@ -228,7 +229,8 @@ export function createExerciseView(root, app) {
         </div>
         <div class="tile joint-chart" hidden></div>
         <h1>${escape(exercise.name)}</h1>
-        <p class="guided-lead">${doseText(dose)}. ${LEVEL[coaching]}.</p>
+        <p class="guided-lead" data-dose-text></p>
+        <div data-dose></div>
         <ol class="exercise-steps">${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
         ${dose.each_side ? '<p class="guided-note">You start with your left side, then do the same on your right.</p>' : ''}
         <p class="tile is-peach exercise-safety">${escape(guide.safety)}</p>
@@ -243,7 +245,9 @@ export function createExerciseView(root, app) {
     if (isAdmin() && SPEED_EXERCISES.includes(exercise.id)) mountSpeedCard($('[data-speed]'), exercise, { start: setup => timeReps(exercise, setup), show: trial => showSpeed(exercise, trial) });
     bigDemo(exercise, view, dose.each_side ? 'left' : null);
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => showIntro(exercise, b.dataset.view)));
-    $('[data-go=start]').addEventListener('click', () => run({ name: exercise.name, items: [{ exercise, view: view ?? undefined }], back: message => showIntro(exercise, view, message) }));
+    let today = exercise;
+    mountDose($('[data-dose]'), exercise, asked => { today = asked; $('[data-dose-text]').textContent = `${doseText(asked.dose)}, ${asked.dose.rest_s} seconds of rest. ${asked.dose.reps && coaching === 'guided' ? 'Demo and voice' : LEVEL[coaching]}.`; });
+    $('[data-go=start]').addEventListener('click', () => run({ name: exercise.name, items: [{ exercise: today, view: view ?? undefined }], back: message => showIntro(exercise, view, message) }));
     $('[data-go=home]').addEventListener('click', leave.go);
     window.scrollTo(0, 0);
   }
@@ -322,6 +326,7 @@ export function createExerciseView(root, app) {
         <p class="body-hint">Stop if anything hurts.</p>
         <div class="recording-controls">
           ${needsCamera ? '<button class="btn-ghost" id="ex-flip"><span>Flip camera</span></button><button class="btn-ghost" id="ex-wide" hidden><span></span></button>' : ''}
+          <button class="btn-primary" id="ex-set-done" hidden>Set done</button>
           <button class="btn-ghost" id="ex-skip" hidden><span>Skip rest</span></button>
           <button class="btn-ghost" id="ex-finish"><span>Finish</span></button>
         </div></div>`;
@@ -366,6 +371,7 @@ export function createExerciseView(root, app) {
       if (saved) addWorkouts([withHeart(saved, timesOf(workout.done), heartSince(workout.done))]).catch(err => console.error('Workout not saved', err));
     };
     $('#ex-finish').addEventListener('click', finish);
+    $('#ex-set-done').addEventListener('click', () => workout.setDone());
     $('#ex-skip').addEventListener('click', () => workout.skipRest(performance.now()));
     // Nobody touches the phone, so stop it going to sleep. Not every browser can
     const keepAwake = () => navigator.wakeLock?.request('screen').then(lock => { if (stopped) lock.release(); else wakeLock = lock; }).catch(() => {});
@@ -384,6 +390,7 @@ export function createExerciseView(root, app) {
       if (s.mode === 'done') { if (speed) ending ||= setTimeout(finish, SEE_LAST_REP_MS); else finish(); return 'good'; }
       setText('.spine-step', s.heading);
       setText('.position-message', s.message);
+      $('#ex-set-done').hidden = !workout.selfCounted;
       setText('.exercise-cue', stopCue?.text ?? s.cue?.text ?? '');
       $('.exercise-cue').classList.toggle('is-good', !!s.cue?.good);
       $('.position-bar').style.width = `${Math.round(s.progress * 100)}%`;
@@ -503,6 +510,14 @@ export function createExerciseView(root, app) {
       }
       const compare = () => root.querySelectorAll('[data-last]').forEach(el => { el.textContent = comparison(saved, earlier, el.dataset.last) ?? ''; });
       compare();
+      root.querySelectorAll('[data-count]').forEach(input => input.addEventListener('change', async () => {
+        const count = Number(input.value), set = saved.sets[input.dataset.count];
+        if (!Number.isInteger(count) || count < 1 || count > 500) { input.value = set.done; return; }
+        saved = { ...saved, sets: saved.sets.map(s => (s === set ? { ...s, done: count } : s)) };
+        $('[data-total]').textContent = saved.sets.reduce((n, s) => n + (s.unit === 'reps' ? s.done : 0), 0);
+        compare();
+        await changeWorkout(saved).then(() => { note.textContent = 'Saved. See it under Progress, Workouts.'; }, () => { note.textContent = 'The new number could not be saved.'; });
+      }));
       plan.items.forEach(({ exercise }, item) => {
         // Once for each exercise, even if the workout has it twice
         if (!saved.sets.some(s => s.exercise === exercise.id) || plan.items.findIndex(i => i.exercise.id === exercise.id) !== item) return;
@@ -521,20 +536,21 @@ export function createExerciseView(root, app) {
   /** The set as a whole: a ring with a piece for each rep, and how much was done. */
   function scoreHtml(done) {
     const worked = done.filter(d => d.report.worked), reps = worked.filter(d => d.report.checked).flatMap(d => d.report.reps), good = reps.filter(r => r.ok).length;
-    const total = worked.reduce((n, d) => n + (d.result.reps?.length ?? 0), 0), held = worked.reduce((n, d) => n + (d.result.reps ? 0 : d.result.held ?? 0), 0);
+    const total = worked.reduce((n, d) => n + (d.result.reps?.length ?? d.result.count ?? 0), 0), held = worked.reduce((n, d) => n + (d.result.reps || d.result.count ? 0 : d.result.held ?? 0), 0);
     const amount = total ? [total, total === 1 ? 'rep' : 'reps'] : [held, held === 1 ? 'second' : 'seconds'];
     return `<div class="tiles score">
       ${reps.length ? `<div class="tile is-lilac">${ringSvg(reps)}<p>${good} of ${plural(reps.length, 'rep')} with good form</p></div>` : ''}
-      <div class="tile is-sky${reps.length ? '' : ' is-wide'}"><strong class="tile-number">${amount[0]}</strong><p>${amount[1]} in ${plural(worked.length, 'set')}</p></div>
+      <div class="tile is-sky${reps.length ? '' : ' is-wide'}"><strong class="tile-number"${total ? ' data-total' : ''}>${amount[0]}</strong><p>${amount[1]} in ${plural(worked.length, 'set')}</p></div>
     </div>`;
   }
 
   function showSummary(plan, done, tooSlow) {
+    const worked = done.filter(d => d.report.worked), ownCount = s => s.report.worked && s.result.count !== undefined;
     const exerciseHtml = ({ exercise }, item) => {
       const sets = done.filter(d => d.step.item === item);
       const faults = [...new Map(sets.flatMap(s => s.step.exercise.tracking?.faults ?? []).map(f => [f.name, f])).values()];
       const setsWith = f => sets.filter(s => s.step.exercise.tracking.faults.some(x => x.name === f.name));
-      const repsFor = f => setsWith(f).reduce((n, s) => n + s.report.reps.length, 0), byReps = !!exercise.dose.reps;
+      const repsFor = f => setsWith(f).reduce((n, s) => n + s.report.reps.length, 0), byReps = sets.some(s => s.result.reps);
       const fixed = f => setsWith(f).reduce((n, s) => n + (s.result.reps ?? []).filter(r => r.fixed === f.id).length, 0);
       const seen = faults.map(f => ({ ...f, count: setsWith(f).reduce((n, s) => n + (s.result.faults[f.id] ?? 0), 0) })).filter(f => f.count > 0 || fixed(f) > 0);
       const often = f => (!byReps ? plural(f.count, 'time') : [f.count > 0 && `On ${f.count} of ${plural(repsFor(f), 'rep')}`, fixed(f) > 0 && `${f.count > 0 ? 'corrected' : 'Corrected'} mid-rep on ${f.count > 0 ? `${fixed(f)} more` : plural(fixed(f), 'rep')}`].filter(Boolean).join(', '));
@@ -542,7 +558,7 @@ export function createExerciseView(root, app) {
       const backs = sets.filter(s => s.report.worked && s.result.back), shown = backs.filter(s => s.result.back.shapes?.length).at(-1);
       return `
         ${plan.items.length > 1 ? `<h2 class="section-title">${escape(exercise.name)}</h2>` : ''}
-        ${sets.length === 1 && plan.items.length === 1 ? '' : sets.length ? `<ul class="exercise-sets">${sets.map(s => `<li><span>${s.report.set}</span><strong>${s.report.did}${s.report.checked && s.report.reps.length ? `<small>${s.report.reps.filter(r => r.ok).length} with good form</small>` : ''}</strong></li>`).join('')}</ul>` : '<p class="guided-lead">Not done this time.</p>'}
+        ${sets.length === 1 && plan.items.length === 1 && !ownCount(sets[0]) ? '' : sets.length ? `<ul class="exercise-sets">${sets.map(s => `<li><span>${s.report.set}</span><strong>${ownCount(s) ? `<label class="own-count"><input type="number" inputmode="numeric" min="1" max="500" value="${s.result.count}" data-count="${worked.indexOf(s)}" aria-label="Reps in ${s.report.set.toLowerCase()}"> reps</label>` : s.report.did}${s.report.checked && s.report.reps.length ? `<small>${s.report.reps.filter(r => r.ok).length} with good form</small>` : ''}</strong></li>`).join('')}</ul>` : '<p class="guided-lead">Not done this time.</p>'}
         ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || `<div class="tile is-sun coach-tip">${faceHtml('is-light')}<p>No form problems seen from this camera view.</p></div>` : ''}
         ${isAdmin() ? comparisonHtml(sets) : ''}
         ${backs.length ? `<div class="link-card"><h3>Your back</h3>${backs.map(s => `<p>${s.report.set}: ${escape(backLine(s.result.back) ?? 'Too short to compare the start and end')}</p>`).join('')}${shown ? backShapeHtml(shown.result.back.shapes) : ''}</div>` : ''}
@@ -550,12 +566,11 @@ export function createExerciseView(root, app) {
         <div data-feel="${item}"></div>
         <p class="workout-last" data-last="${escape(exercise.id)}"></p>`;
     };
-    const worked = done.some(d => d.report.worked);
     root.innerHTML = `
       <div class="guided">
-        <h1>${worked ? 'Done' : 'Nothing recorded'}</h1>
+        <h1>${worked.length ? 'Done' : 'Nothing recorded'}</h1>
         <p class="guided-lead">${escape(plan.name)}</p>
-        ${worked ? scoreHtml(done) : ''}
+        ${worked.length ? scoreHtml(done) : ''}
         ${plan.items.map(exerciseHtml).join('')}
         <div class="guided-actions">
           <button class="btn-primary" data-go="home">${leave === toHome ? 'Done' : leave.name}</button>

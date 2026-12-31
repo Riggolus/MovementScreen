@@ -43,7 +43,8 @@ export function recentPain(assessments, now = new Date()) {
 export function historyOf(workouts, library) {
   const byId = new Map(library.map(e => [e.id, e])), history = new Map();
   for (const w of newestFirst(workouts)) for (const id of new Set(w.sets.map(s => s.exercise))) {
-    const ex = byId.get(id), sets = w.sets.filter(s => s.exercise === id), recent = history.get(id) ?? [];
+    const ex = byId.get(id), sets = w.sets.filter(s => s.exercise === id && !s.timed), // as many as they can has no target to judge by
+      recent = history.get(id) ?? [];
     if (!ex || !sets.some(s => s.checked) || recent.length === 3) continue; // a timer alone says nothing about form
     const counted = sets.filter(s => s.good !== undefined), reps = counted.reduce((n, s) => n + s.done, 0), faults = {};
     for (const f of sets.flatMap(s => s.faults)) {

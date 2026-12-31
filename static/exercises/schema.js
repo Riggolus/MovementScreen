@@ -11,7 +11,8 @@
  *   review:   { status: 'draft' | 'reviewed', by },
  *   planning: { phase: 'warm-up' | 'main' | 'cool-down', pattern, goals, equipment, muscles, level, easier, harder, avoid_with_pain, helps },
  *   guide:    { demo, steps, camera?, views?, safety },
- *   dose:     { sets, reps | seconds, each_side?, rest_s },
+ *   by_reps:  true when a timed exercise can also be counted, by the person themselves
+ *   dose:     where to start, as the person's program decides (dose.js): { sets, reps | seconds, each_side?, rest_s },
  *   tracking: { start_say, position, reps?, faults?, ... }   coached and counted only
  *   prompts:  [{ at_s, say }]                           timed exercises and holds
  * Anything may use {side}, {Side} and {other_side} when the dose is for each side, even the name of a measure.
@@ -106,6 +107,7 @@ export function problemsIn(file) {
   need(own(dose, 'reps') ? count(dose.reps, 100) : count(dose.seconds, 600), 'dose.reps or dose.seconds is out of range');
 
   if (guided || own(ex, 'prompts')) list(ex.prompts, p => isObject(p) && isNumber(p.at_s) && p.at_s >= 0 && p.at_s < dose.seconds && isText(p.say), 'prompts must each have a time within the hold and something to say', 1);
+  need(ex.by_reps === undefined || (ex.by_reps === true && guided), 'by_reps is only for timed exercises');
   if (guided) {
     need(own(dose, 'seconds'), 'a guided exercise is timed, so dose needs seconds');
     need(!own(ex, 'tracking'), "a guided exercise isn't tracked");

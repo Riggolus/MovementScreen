@@ -48,17 +48,17 @@ export function stepsOf(items) {
 }
 
 /** Roughly how long it takes, in minutes. */
-export const minutesOf = items => Math.round(stepsOf(items).reduce((s, x) => s + x.rest_s + SET_UP_S + (x.exercise.dose.seconds ?? x.exercise.dose.reps * REP_S), 0) / 60);
+export const minutesOf = items => Math.round(stepsOf(items).reduce((s, x) => s + x.rest_s + SET_UP_S + (x.exercise.dose.seconds ?? x.exercise.dose.reps * (x.exercise.dose.tempo?.reduce((a, b) => a + b, 0.5) ?? REP_S)), 0) / 60);
 
 export const stepName = s => [`Set ${s.set} of ${s.sets}`, s.side && `${s.side} side`].filter(Boolean).join(', ');
 
 /** How a set went, next to the one before it. */
 export function reportOf(step, result, before = null) {
-  const { reps: target, seconds } = step.exercise.dose, reps = result.reps ?? null;
+  const { reps: target, seconds } = step.exercise.dose, reps = result.reps ?? null, count = reps?.length ?? result.count;
   return {
     name: step.exercise.name, set: stepName(step),
-    did: target ? `${reps.length} of ${target} reps` : `${result.held} of ${seconds} seconds`,
-    worked: target ? reps.length > 0 : result.held > 0,
+    did: target ? `${count} of ${target} reps` : reps ? `${count} rep${count === 1 ? '' : 's'} in ${seconds} seconds` : `${result.held} of ${seconds} seconds`,
+    worked: count === undefined ? result.held > 0 : count > 0,
     checked: step.exercise.coaching === 'coached' && !result.timedOnly,
     reps: reps?.map(r => ({ ok: r.faults.length === 0, fixed: !!r.fixed })) ?? [],
     faults: (step.exercise.tracking?.faults ?? []).filter(f => result.faults[f.id]).map(f => ({
@@ -136,6 +136,9 @@ export function createWorkout(items, limits, baseline = null, referenceOf = () =
     get opening() {
       return items.length > 1 ? `First: ${steps[0].exercise.name}. ${facingWords(steps[0])}` : null;
     },
+    /** True during a set only they can count. It ends with setDone(). */
+    get selfCounted() { return !over && !rest && !!steps[index].exercise.dose.reps && steps[index].exercise.coaching === 'guided'; },
+    setDone() { if (!over && !rest) coach?.setDone?.(); },
     skipRest(now) { if (rest) rest.until = now; },
     /** Stop here, keeping what was done. */
     end() {

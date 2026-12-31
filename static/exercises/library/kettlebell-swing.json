@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "kettlebell-swing",
-  "version": 1,
+  "version": 2,
   "name": "Kettlebell swing",
   "summary": "Fast, strong hips",
   "coaching": "guided",
@@ -47,6 +47,7 @@
     ],
     "safety": "Learn the hinge and the Romanian deadlift first. Leave clear space in front of you."
   },
+  "by_reps": true,
   "dose": { "sets": 2, "seconds": 20, "rest_s": 90 },
   "prompts": [{"at_s": 0, "say": "Hips back, then snap."}, {"at_s": 10, "say": "Flat back. Let your hips do the work."}]
 }

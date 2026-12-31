@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import { makePlan, workoutItems } from '../static/plans/plan.js';
+import { tempoText } from '../static/exercises/dose.js';
 
 const DIR = new URL('../static/exercises/library/', import.meta.url), read = f => JSON.parse(fs.readFileSync(new URL(f, DIR), 'utf8'));
 const library = read('index.json').exercises.map(e => read(`${e.id}.json`)), name = id => library.find(e => e.id === id).name;
@@ -32,7 +33,7 @@ for (const [who, change] of PEOPLE) {
   console.log(`Asked for ${change.minutes ?? base.minutes} minutes, takes about ${plan.minutes}. ${workoutItems(plan, library).length} exercises.\n\n| Part | Exercise | Dose | Rest | Why |\n|---|---|---|---|---|`);
   for (const i of plan.items) {
     const side = library.find(e => e.id === i.exercise).dose.each_side ? ` each side${i.first_side ? `, ${i.first_side} first` : ''}` : '';
-    console.log(`| ${i.role} | ${name(i.exercise)} | ${i.sets} × ${i.reps ?? `${i.seconds} s`}${side} | ${i.rest_s} s | ${i.reason}${i.effort ? ` *${i.effort}*` : ''} |`);
+    console.log(`| ${i.role} | ${name(i.exercise)} | ${i.sets} × ${i.reps ?? `${i.seconds} s`}${side}${i.tempo ? `, ${tempoText(i.tempo)}` : ''} | ${i.rest_s} s | ${i.reason}${i.effort ? ` *${i.effort}*` : ''} |`);
   }
   if (plan.left_out.length) console.log(`\n**Left out**\n${plan.left_out.map(l => `- ${l.name}: ${l.reason}`).join('\n')}`);
   if (plan.advice.length) console.log(`\n**Advice**\n${plan.advice.map(a => `- ${a}`).join('\n')}`);

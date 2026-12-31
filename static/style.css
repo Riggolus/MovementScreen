@@ -1989,6 +1989,17 @@ body:has(.workout, #view-recording.active, #onboarding-overlay:not(.hidden)) .he
 .more summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; font-weight: 700; cursor: pointer; }
 .more summary::after { content: '+'; font-size: 24px; font-weight: 500; }
 .more[open] summary::after { content: '–'; }
+#ex-set-done[hidden] { display: none; }
+#ex-set-done { color: #1c1530; background: #fff; }
+.dose-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; font-weight: 600; }
+.dose-row + .dose-row { border-top: 1px solid var(--border); }
+.dose-row select { max-width: 62%; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 16px; font-weight: 400; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-sm); }
+.dose-step { display: flex; align-items: center; gap: 6px; }
+.dose-step strong { min-width: 58px; text-align: center; }
+.dose-step button { width: 44px; height: 44px; font: inherit; font-size: 22px; line-height: 1; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: 50%; cursor: pointer; }
+.dose-step button:disabled { opacity: .35; cursor: default; }
+.exercise-sets .own-count { justify-content: flex-end; gap: 8px; }
+.exercise-sets .own-count input { width: 76px; height: 44px; padding: 8px; font: inherit; font-size: 16px; text-align: center; color: var(--text); background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--r-sm); }
 .guided-actions.is-stuck { position: sticky; bottom: var(--nav-h); z-index: 5; margin: 12px 0; padding: 10px 0 14px; background: linear-gradient(transparent, var(--bg) 14px); }
 
 /* Results */

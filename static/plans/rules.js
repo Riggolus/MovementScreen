@@ -90,6 +90,13 @@ export const DOSE = {
   conditioning: { sets: [3, 6], rest_s: [20, 40] },
   mobility:     { sets: [1, 2], rest_s: [15, 20] },
 };
+/**
+ * How fast, as [lowering, bottom, lifting, top] in seconds, for exercises that take a tempo. Approved by
+ * the coach. A finding the exercise is there to work on comes before the goal.
+ */
+export const TEMPO = { learn: [3, 0, 1, 0], strength: [3, 0, 1, 0] };
+export const TEMPO_FOR = { knee_valgus: [3, 2, 1, 0], forward_trunk_lean: [3, 2, 1, 0], reduced_squat_depth: [1, 2, 1, 0] };
+
 /** One exercise used two ways. */
 export const DOSE_BY_USE = {
   'kettlebell-swing': { power: { seconds: 15, rest_s: 90, effort: 'Heavy but fast. Stop while every swing is still sharp.' }, conditioning: { seconds: 20, rest_s: 30, effort: 'Light to moderate. You should be breathing hard.' } },
