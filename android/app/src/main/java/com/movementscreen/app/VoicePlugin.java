@@ -17,17 +17,25 @@ public class VoicePlugin extends Plugin {
     /** Asked for while the voice was still starting. Only the newest is worth saying. */
     private String waiting = null;
     private float waitingVolume = 1f;
+    /** Already started again for this text, so don't keep trying. */
+    private boolean restarted = false;
 
     @Override
     public void load() {
+        start();
+    }
+
+    private void start() {
+        ready = false;
         tts = new TextToSpeech(getContext(), status -> {
             synchronized (this) {
                 if (status != TextToSpeech.SUCCESS || tts == null) return;
                 Locale own = Locale.getDefault();
                 tts.setLanguage("en".equals(own.getLanguage()) ? own : Locale.US);
                 ready = true;
-                if (waiting != null) sayNow(waiting, waitingVolume);
+                String text = waiting;
                 waiting = null;
+                if (text != null) sayNow(text, waitingVolume);
             }
         });
     }
@@ -37,6 +45,7 @@ public class VoicePlugin extends Plugin {
     public synchronized void speak(PluginCall call) {
         String text = call.getString("text", "");
         float volume = call.getFloat("volume", 1f);
+        restarted = false;
         if (ready) {
             sayNow(text, volume);
         } else {
@@ -56,7 +65,13 @@ public class VoicePlugin extends Plugin {
     private void sayNow(String text, float volume) {
         Bundle how = new Bundle();
         how.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, how, "voice");
+        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, how, "voice") == TextToSpeech.SUCCESS || restarted) return;
+        // Android can close the speech engine at any time. Start it again, and say this once it's back
+        restarted = true;
+        waiting = text;
+        waitingVolume = volume;
+        tts.shutdown();
+        start();
     }
 
     @Override
