@@ -29,7 +29,7 @@ The website works as before: it still uses its own address and the browser's voi
 ## Next steps
 1. ~~Try the APK on a real phone.~~ Done 31 December: v94 was installed and seems to work. Admin sign-in there hasn't been confirmed.
 2. **Try saving files on the phone (v95).** Backups and exports now ask where to save them (`FilePlugin.java`, `static/data/save_file.js`). Save a backup, then restore it.
-3. **Heart rate test (v96, built, not tried on a watch yet).** Install both apps, start the watch app, and do a normal workout with grips and rests. Then look at Progress, Workouts: how much of each set had a clear reading, and does it fall in each rest?
+3. **Heart rate test: first results are good.** Next, one harder workout with 90-second rests, to see if the fall is clearer. See "What the first workouts showed".
 4. Then the rest of the watch plan below.
 
 If the first screen never appears on the phone, connect it by USB and open `chrome://inspect` in Chrome on the laptop to see the errors.
@@ -39,12 +39,21 @@ If the first screen never appears on the phone, connect it by USB and open `chro
 |---|---|
 | Watch app: one screen with Start and Stop. Reads the sensor and sends it every second, also with the screen off. Stops by itself after 3 hours | `android/watch/` |
 | Passes the watch's messages to the page | `WatchPlugin.java` |
-| Corrects for the watch's clock, and works out each set's average, peak, fall in rest and share of clear readings | `static/watch/heart.js` |
+| Corrects for the watch's clock, and works out each set's peak, how late it came, the fall after it, and the share of clear readings | `static/watch/heart.js` |
 | Shows it live over the camera, in the results, in Progress and in backups | `exercise_view.js`, `history.js` |
 
 - Every reading is saved with the workout as `heart`: seconds from the start, beats a minute, and Android's accuracy. Weak ones are kept for the test, but never counted.
 - Both apps need the same ID and signing key, or Android drops the messages without an error.
-- Checked: a whole workout with a simulated watch, and the watch app on an emulator with another sensor standing in. **Not checked: a real heart sensor, and the real connection between watch and phone.**
+- Checked: a whole workout with a simulated watch, and the watch app on an emulator with another sensor standing in. On 31 December it was installed on a Galaxy Watch 5 (Wear OS 6, Android 16) and a Z Fold5, and both showed the heart rate. **Not checked: a real workout, with grips and rests.**
+
+## What the first workouts showed
+31 December, Galaxy Watch 5 on the left wrist, 2 sets of squats, 2 of presses and 4 of rows, all fairly light.
+
+- **The connection is reliable:** 601 readings, never more than 1.3 seconds apart, and only 4 not trusted.
+- **Gripping didn't upset it.** The rows had smooth climbs, like the others.
+- **It shows an effort late.** The highest came 7 to 38 seconds after most sets. How much of that is the watch and how much the heart isn't known, as nothing else measured it.
+- v96 counted the fall from the end of the set, so it was often wrong. From v97 it's counted from the peak, over 30 seconds. Then it fell 12 to 18 in all four rests that were long enough.
+- With 60-second rests, the next set often starts too soon to measure the fall. **So rests that adapt to heart rate need more care than planned:** for the first half minute the number can still be rising.
 
 ## The watch plan
 | Order | Idea | Notes |
@@ -78,7 +87,9 @@ Run the tests with `node --experimental-detect-module --test tests/js/*.test.js`
 ### Signing key
 Android only installs an update signed with the same key as before. Otherwise the app has to be uninstalled first, **which deletes its data**.
 
-The first APK was signed with `movementscreen-test-signing.keystore`, sent in the chat. Before building, save it as `.android/debug.keystore` in your home folder. If a file is already there, keep a copy: other Android projects may use it. **Never commit the key: this repo is public.** It is only for testing, so a Play Store release needs its own.
+**Since v96, the phone and watch apps are signed with the laptop's own `.android/debug.keystore`.** Updates have to be built there, or with a copy of that key.
+
+Before that, the first APK was signed with `movementscreen-test-signing.keystore`, sent in the chat. It's no longer needed. **Never commit the key: this repo is public.** It is only for testing, so a Play Store release needs its own.
 
 ## Installing
 - **Phone:** open the APK and allow the install.

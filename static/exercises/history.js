@@ -9,7 +9,7 @@ import { isShape } from '../spine/back_shape.js';
 import { icon } from '../icons.js';
 import { effortText, isEffort, isLoad } from './effort.js';
 import { loadText } from './units.js';
-import { heartText, readReadings, readSetHeart } from '../watch/heart.js';
+import { heartsOf, heartText, readReadings, readSetHeart } from '../watch/heart.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -28,6 +28,12 @@ export function recordOf(name, done, now = new Date()) {
   return sets.length ? { recorded_at: now.toISOString(), name, sets } : null;
 }
 
+/** Heart rate in each set of an exercise, when a watch was sending it. */
+export function heartLines(record, exercise) {
+  const hearts = heartsOf(record);
+  return record.sets.flatMap((s, i) => (s.exercise === exercise && hearts[i] ? [`Set ${s.set}${s.side ? `, ${s.side} side` : ''}. ${heartText(hearts[i])}`] : []));
+}
+
 /** One exercise's sets together: reps are added up, and a hold is as good as its longest. */
 export function totalsOf(record, exercise) {
   const sets = record.sets.filter(s => s.exercise === exercise);
@@ -41,7 +47,7 @@ export function totalsOf(record, exercise) {
     load: Math.max(0, ...sets.map(s => s.load ?? 0)) || null, effort: sets.findLast(s => s.effort)?.effort ?? null,
     faults: [...faults].map(([fault, count]) => ({ name: fault, count })),
     backs: sets.map(s => backLine(s.back)).filter(Boolean),
-    hearts: sets.filter(s => s.heart).map(s => `Set ${s.set}${s.side ? `, ${s.side} side` : ''}. ${heartText(s.heart)}`),
+    hearts: heartLines(record, exercise),
   };
 }
 const valueText = t => `${t.unit === 'reps' ? plural(t.value, 'rep') : `${t.sets > 1 ? 'longest ' : ''}${plural(t.value, 'second')}`}${t.load ? ` with ${loadText(t.load)}` : ''}`;

@@ -5,7 +5,7 @@
  */
 import { createWorkout, stepName, doseOf, minutesOf, STARTER } from './workout.js';
 import { forSide } from './coach.js';
-import { recordOf, comparison } from './history.js';
+import { recordOf, comparison, heartLines } from './history.js';
 import { lastLoad, mountFeel, withFeel } from './effort.js';
 import { backLine } from './back_log.js';
 import { backShapeHtml } from '../spine/back_shape.js';
@@ -23,7 +23,7 @@ import { openCamera } from '../pose/camera.js';
 import { createReplayRecorder } from '../replay/replay_data.js';
 import { toSquare } from '../analysis/geometry.js';
 import { say, hush, primeVoice } from '../voice.js';
-import { heart, heartText, RECOVERY_S, withHeart } from '../watch/heart.js';
+import { AFTER_LAST_MS, heart, withHeart } from '../watch/heart.js';
 import { icon } from '../icons.js';
 import { getBody, leanAllowance } from '../analysis/body_measurements.js';
 import { canRecord, draftFrom, getReference, recordingOf, referenceFor } from '../reference/reference.js';
@@ -39,8 +39,7 @@ const LEVEL = {
   counted: 'Counts for you',
   guided:  'Demo and timer, no camera',
 };
-/** Heart rate in each set, when a watch was sending it. */
-const heartHtml = sets => (sets.some(s => s.heart) ? `<div class="link-card"><h3>Heart rate</h3>${sets.map(s => `<p>Set ${s.set}${s.side ? `, ${s.side} side` : ''}: ${escape(heartText(s.heart)?.replace('Heart rate: ', '') ?? 'no reading')}</p>`).join('')}</div>` : '');
+const heartHtml = lines => (lines.length ? `<div class="link-card"><h3>Heart rate</h3>${lines.map(l => `<p>${escape(l.replace('Heart rate: ', ''))}</p>`).join('')}</div>` : '');
 const VIEW_NAME = { anterior: 'Front', lateral: 'Side' };
 const LOOK = { good: 'rgba(16,185,129,.9)', wait: 'rgba(122,79,201,.85)', fix: 'rgba(250,204,21,.95)' };
 const RETRACK_EVERY_MS = 5000, SEE_LAST_REP_MS = 1300, STOP_CUE_MS = 5000, BAR_UP_MS = 900, LOW = -95;
@@ -491,7 +490,7 @@ export function createExerciseView(root, app) {
       if (!note.isConnected) return;
       note.textContent = 'Saved. See it under Progress, Workouts.';
       let saved = { ...record, id };
-      const showHearts = () => root.querySelectorAll('[data-heart]').forEach(el => { el.innerHTML = heartHtml(saved.sets.filter(s => s.exercise === el.dataset.heart)); });
+      const showHearts = () => root.querySelectorAll('[data-heart]').forEach(el => { el.innerHTML = heartHtml(heartLines(saved, el.dataset.heart)); });
       showHearts();
       // How it falls after the last set is still to come
       if (heart.connected) {
@@ -500,7 +499,7 @@ export function createExerciseView(root, app) {
           if (!(await getWorkouts()).some(w => w.id === id)) return; // deleted meanwhile
           await changeWorkout(saved).catch(err => console.error('Heart rate not saved', err));
           if (note.isConnected) showHearts();
-        }, (RECOVERY_S + 7) * 1000);
+        }, AFTER_LAST_MS + 2000);
       }
       const compare = () => root.querySelectorAll('[data-last]').forEach(el => { el.textContent = comparison(saved, earlier, el.dataset.last) ?? ''; });
       compare();

@@ -9,8 +9,14 @@
  * well a watch copes with gripping a weight, but never shown or counted.
  */
 const LIVE_MS = 5000, KEEP_MS = 4 * 60 * 60 * 1000;
-export const RECOVERY_S = 60;
-const LEAST_REST_S = 30, NEAR_MS = 1500;
+const NEAR_MS = 1500, SMOOTH_MS = 2500;
+/**
+ * The watch shows an effort late: in real sets the highest came 5 to 40 seconds after
+ * the end. So the peak is looked for after the set, and the fall is counted from the peak.
+ */
+const PEAK_MS = 45000, FALL_MS = 30000;
+/** How long after the last set readings are still needed. */
+export const AFTER_LAST_MS = PEAK_MS + FALL_MS + SMOOTH_MS;
 const isGood = ([, bpm, accuracy]) => accuracy > 0 && bpm >= 30 && bpm <= 240;
 
 /** @param {{addListener: Function}|null} plugin */
@@ -41,27 +47,31 @@ export function createHeart(plugin, clock = Date.now) {
 }
 export const heart = createHeart(globalThis.Capacitor?.isNativePlatform?.() ? globalThis.Capacitor.Plugins.Watch : null);
 
-const middle = values => { const s = [...values].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : null; };
-
 /**
  * One set and the rest after it. Times in ms.
  * @param {number} [next] - when the next set started
- * @returns {{read: number, average?: number, peak?: number, drop?: number, after?: number}|null} read is the
- *   share of the set with a trusted reading, in percent. drop is how far it fell in `after` seconds of rest
+ * @returns {{read: number, peak?: number, late?: number, drop?: number}|null} read is the share of the set
+ *   with a trusted reading, in percent. late is how many seconds after the set the peak came, and drop
+ *   how far it fell in the 30 seconds after that, if they were still resting
  */
 export function heartOf(readings, start, end, next = Infinity) {
   if (!(end > start) || !readings.some(r => r[0] >= start - NEAR_MS && r[0] <= end + NEAR_MS)) return null;
-  const good = readings.filter(isGood), within = (a, b) => good.filter(r => r[0] >= a && r[0] <= b).map(r => r[1]);
+  const good = readings.filter(isGood);
   let read = 0, of = 0;
   for (let t = start; t < end; t += 1000, of++) if (good.some(r => Math.abs(r[0] - t) <= NEAR_MS)) read++;
-  const during = within(start, end), result = { read: Math.round(read / of * 100) };
-  if (!during.length) return result;
-  // The wrist is some seconds behind, so the highest often comes just after the set
-  const peak = Math.max(...during, ...within(end, Math.min(end + 15000, next)));
-  Object.assign(result, { average: Math.round(during.reduce((a, b) => a + b, 0) / during.length), peak: Math.round(peak) });
-  const after = Math.min(RECOVERY_S, Math.floor((next - end) / 1000));
-  const top = Math.max(-Infinity, ...within(end - 5000, Math.min(end + 15000, next))), later = middle(within(end + after * 1000 - 5000, Math.min(end + after * 1000 + 5000, next)));
-  if (after >= LEAST_REST_S && top > 0 && later !== null) Object.assign(result, { drop: Math.round(top - later), after });
+  const result = { read: Math.round(read / of * 100) };
+  /** Averaged over a few seconds, so one odd reading doesn't decide. */
+  const around = t => { const near = good.filter(r => Math.abs(r[0] - t) <= SMOOTH_MS && r[0] < next); return near.length > 1 ? near.reduce((n, r) => n + r[1], 0) / near.length : null; };
+  let peak = null;
+  for (const [t] of good) {
+    if (t < Math.max(start, end - 10000) || t > Math.min(end + PEAK_MS, next)) continue;
+    const bpm = around(t);
+    if (bpm !== null && !(peak?.bpm >= bpm)) peak = { t, bpm };
+  }
+  if (!peak) return result;
+  Object.assign(result, { peak: Math.round(peak.bpm), late: Math.max(0, Math.round((peak.t - end) / 1000)) });
+  const later = peak.t + FALL_MS <= next ? around(peak.t + FALL_MS) : null;
+  if (later !== null) result.drop = Math.round(peak.bpm - later);
   return result;
 }
 
@@ -72,24 +82,26 @@ export function heartOf(readings, start, end, next = Infinity) {
 export function withHeart(record, times, readings) {
   if (!readings.length || !times.length) return record;
   const from = times[0].start, second = t => Math.round((t - from) / 100) / 10;
-  const sets = record.sets.map((s, i) => {
-    const { heart: _, ...rest } = s, t = times[i], found = t && heartOf(readings, t.start, t.end, times[i + 1]?.start);
-    return found ? { ...rest, heart: { start: second(t.start), end: second(t.end), ...found } } : rest;
-  });
-  return sets.some(s => s.heart) ? { ...record, sets, heart: readings.map(r => [second(r[0]), Math.round(r[1]), r[2]]) } : record;
+  return {
+    ...record, heart: readings.map(r => [second(r[0]), Math.round(r[1]), r[2]]),
+    sets: record.sets.map((s, i) => (times[i] ? { ...s, heart: { start: second(times[i].start), end: second(times[i].end) } } : s)),
+  };
 }
 
-/** "Heart rate: average 128, peak 151. It fell 27 in the first 60 seconds of rest." */
+/** What the readings say about each set of a saved workout, worked out when shown. */
+export function heartsOf({ heart, sets }) {
+  const readings = (heart ?? []).map(([s, ...rest]) => [s * 1000, ...rest]);
+  return sets.map((s, i) => (s.heart ? heartOf(readings, s.heart.start * 1000, s.heart.end * 1000, sets[i + 1]?.heart ? sets[i + 1].heart.start * 1000 : Infinity) : null));
+}
+
+/** "Heart rate: peak 126, 17 seconds after the set. It fell 12 in the next 30 seconds." */
 export function heartText(h) {
   if (!h) return null;
-  if (!h.average) return 'Heart rate: the watch got no clear reading in this set.';
-  const rest = h.drop === undefined ? '' : h.drop > 0 ? ` It fell ${h.drop} in ${h.after} seconds of rest.` : ` It hadn't fallen after ${h.after} seconds of rest.`;
-  return `Heart rate: average ${h.average}, peak ${h.peak}.${rest}${h.read < 80 ? ` Clear for only ${h.read}% of the set.` : ''}`;
+  if (!h.peak) return 'Heart rate: the watch got no clear reading for this set.';
+  const rest = h.drop === undefined ? '' : h.drop > 0 ? ` It fell ${h.drop} in the next 30 seconds.` : " It hadn't fallen 30 seconds later.";
+  return `Heart rate: peak ${h.peak}, ${h.late ? `${h.late} second${h.late === 1 ? '' : 's'} after the set` : 'during the set'}.${rest}${h.read < 80 ? ` Clear for only ${h.read}% of the set.` : ''}`;
 }
 
 // ── Reading a backup ──────────────────────────────────────
-export function readSetHeart(h) {
-  if (!Number.isFinite(h?.read)) return null;
-  return Object.fromEntries(['start', 'end', 'read', 'average', 'peak', 'drop', 'after'].filter(k => Number.isFinite(h[k])).map(k => [k, h[k]]));
-}
+export const readSetHeart = h => (Number.isFinite(h?.start) && h.end > h.start ? { start: h.start, end: h.end } : null);
 export const readReadings = list => (Array.isArray(list) ? list.filter(r => Array.isArray(r) && r.length === 3 && r.every(Number.isFinite)) : []);
