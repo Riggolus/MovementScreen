@@ -241,7 +241,7 @@
     <div id="view-settings" class="view"></div>
 
     <!-- ── VIEW: ME ─────────────────────────────────────── -->
-    <div id="view-me" class="view"><div id="me-slot"></div><p class="version">Version <span>v93</span></p></div>
+    <div id="view-me" class="view"><div id="me-slot"></div><p class="version">Version <span>v94</span></p></div>
 
     <!-- ── VIEW: BODY ───────────────────────────────────── -->
     <div id="view-body" class="view"></div>
@@ -261,7 +261,8 @@
 
   <script type="module" src="/static/app.js"></script>
   <script>
-    if ('serviceWorker' in navigator) {
+    // The installed app already has its files
+    if ('serviceWorker' in navigator && !window.Capacitor?.isNativePlatform?.()) {
       window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
     }
   </script>

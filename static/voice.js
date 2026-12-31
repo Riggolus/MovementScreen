@@ -1,12 +1,14 @@
 /**
  * voice.js
  * Spoken guidance, for when the phone is across the room. Uses the device's own
- * voice. Does nothing where speech isn't supported.
+ * voice: the browser's, or Android's in the installed app, where the browser part has
+ * none. Does nothing where speech isn't supported.
  */
 const VOICE_KEY = 'ms_voice';
 const synth = globalThis.speechSynthesis;
+const android = globalThis.Capacitor?.Plugins?.Voice; // VoicePlugin.java
 
-export const voiceSupported = !!synth;
+export const voiceSupported = !!(android || synth);
 export function getVoiceOn() {
   try { return localStorage.getItem(VOICE_KEY) !== 'off'; } catch { return true; }
 }
@@ -15,11 +17,14 @@ export function setVoiceOn(on) {
   if (!on) hush();
 }
 
-export function hush() { synth?.cancel(); }
+export function hush() {
+  if (android) android.stop().catch(() => {}); else synth?.cancel();
+}
 
 /** Say something now, replacing anything still being said. */
 export function say(text, volume = 1) {
-  if (!synth || !getVoiceOn()) return;
+  if (!voiceSupported || !getVoiceOn()) return;
+  if (android) { android.speak({ text, volume }).catch(() => {}); return; }
   synth.cancel();
   const words = new SpeechSynthesisUtterance(text);
   words.lang = 'en';

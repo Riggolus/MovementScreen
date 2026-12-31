@@ -4,6 +4,7 @@
  * The address holds the version, so sw.js can keep a download for offline use and a
  * new version replaces it.
  */
+import { readApi } from '../server.js';
 import { FORMAT, isId, problemsIn } from './schema.js';
 
 const API = '/api/exercises', ROOT = '/static/exercises/library';
@@ -11,7 +12,7 @@ const WAIT_MS = 6000;
 const loaded = new Map();
 
 async function getJson(url, options) {
-  const response = await fetch(url, options);
+  const response = await (url.startsWith(API) ? readApi : fetch)(url, options);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return response.json();
 }

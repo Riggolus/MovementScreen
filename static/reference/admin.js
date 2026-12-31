@@ -3,6 +3,8 @@
  * Signing in as the admin, and the parts of the API only they can use. The server
  * checks the passphrase every time: hiding buttons here only keeps the app tidy.
  */
+import { askAdmin } from '../server.js';
+
 // Not "ms_", as those are saved in backups
 const KEY = 'movementscreen_admin';
 
@@ -13,12 +15,12 @@ export const signOut = () => localStorage.removeItem(KEY);
 async function call(path, { method = 'GET', body, secret = passphrase() } = {}) {
   let response;
   try {
-    response = await fetch(`/api/admin/${path}`, {
+    response = await askAdmin(`/api/admin/${path}`, {
       method, headers: { Authorization: `Bearer ${secret}`, ...(body && { 'Content-Type': 'application/json' }) },
-      cache: 'no-store', signal: AbortSignal.timeout(75000), ...(body && { body: JSON.stringify(body) }), // the free server can take a minute to wake
+      body, wait: 75000, // the free server can take a minute to wake
     });
   } catch { throw new Error('The server could not be reached. Try again in a minute.'); }
-  const answer = response.status === 204 ? null : await response.json().catch(() => null);
+  const { answer } = response;
   if (response.ok) return answer;
   throw new Error(typeof answer?.detail === 'string' ? answer.detail : `The server answered with an error (${response.status}).`);
 }
