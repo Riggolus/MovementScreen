@@ -142,3 +142,14 @@ From the coach's notes on 29 drafts.
 6. Rest by goal, then by heart rate
 
 Saved workouts, published techniques and exercise ids have to keep working throughout.
+
+## The coach's own movement as the demo (trial, v108)
+
+Trial exercises: reverse lunge, push-up and bent-over row.
+
+- **Recording:** five reps from each view the camera checks, then the other view for the demo only, by time. Exercises on the floor are only filmed from the side. A draft can be recorded before it's approved, and both go live in one step.
+- **The demo:** `static/reference/demo_from.js` takes the best rep that starts and ends in the same place. Bone directions come from the recording, and limb lengths from the athlete. Planted hands and feet stay put, and the speed is the coach's.
+- **Front view:** matched to the side view by how high each joint is. If they don't match, the drawn demo's widths are used.
+- **Choosing:** the coach sees both demos and picks one. The choice is saved with the technique, in the `baselines` table.
+- **Not yet:** holds and timed exercises, and demos with a chair, bench, bar or wall.
+- **Not tested on a real person yet.** The checks use a simulated one who moves like the drawn demo.

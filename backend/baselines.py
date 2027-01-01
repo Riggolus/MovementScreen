@@ -84,6 +84,42 @@ def _view(v) -> dict:
             "reps": [_rep(r) for r in v["reps"]], "side": v.get("side"), **({"replay": _replay(v["replay"])} if v.get("replay") else {})}
 
 
+def _numbers(v, least: int, most: int, what: str = "the demo") -> list:
+    _need(isinstance(v, list) and least <= len(v) <= most, f"{what} is damaged")
+    return [_number(x, what, -1000, 1000) for x in v]
+
+
+_LINES = {"trunk": 2, "nearArm": 3, "farArm": 3, "nearLeg": 4, "farLeg": 4}
+
+
+def _demo(d) -> dict:
+    """Their own movement, as poses of the drawn athlete."""
+    d = _dict(d, "the demo")
+    poses, wide, hold = d.get("poses"), d.get("wide"), d.get("hold")
+    _need(isinstance(poses, list) and 2 < len(poses) <= 40 and isinstance(wide, list) and len(wide) == len(poses), "the demo is damaged")
+    out = {"seconds": _number(d.get("seconds"), "the length of the demo", 0.5, 60), "poses": [], "wide": []}
+    for pose, across in zip(poses, wide):
+        pose, across = _dict(pose, "the demo"), _dict(across, "the demo")
+        for name, most in _LINES.items():
+            _need(isinstance(pose.get(name), list) and min(3, most) <= len(pose[name]) <= most, "the demo is damaged")
+        out["poses"].append({"head": _numbers(pose.get("head"), 2, 2), **{name: [_numbers(p, 2, 2) for p in pose[name]] for name in _LINES}})
+        out["wide"].append({name: _numbers(across.get(name), len(pose[name]), len(pose[name])) for name in _LINES if name != "trunk"})
+    if hold is not None:
+        _need(isinstance(hold, list) and len(hold) <= 4, "the demo is damaged")
+        out["hold"] = []
+        for h in hold:
+            words = {k: v for k, v in _dict(h, "the demo").items() if k in ("kind", "at", "turn")}
+            _need({"kind", "at"} <= set(words) and all(isinstance(v, str) and re.fullmatch(r"[a-z]+( [a-z]+)?", v) and len(v) < 20 for v in words.values()), "the demo is damaged")
+            out["hold"].append({**words, **({"to": _numbers(h["to"], 3, 3)} if "to" in h else {})})
+    return out
+
+
+def _extra(v) -> dict:
+    v = _dict(v, "the other view")
+    _need(v.get("view") in ("anterior", "lateral"), "the other view is not valid")
+    return {"view": v["view"], "replay": _replay(v.get("replay"))}
+
+
 def read_recording(raw) -> dict:
     """The parts of a recording that are understood, or BadRecording. Anything else in it is dropped."""
     raw = _dict(raw, "the recording")
@@ -100,6 +136,8 @@ def read_recording(raw) -> dict:
         "lean_allowance": _number(raw.get("lean_allowance"), "the lean allowance", 0, 45),
         "margins": {k: _number(margins[k], f"the allowed {k}", 0, 1000) for k in FAMILIES if k in margins},
         "views": {k: _view(v) for k, v in views.items()},
+        **({"extra": _extra(raw["extra"])} if raw.get("extra") else {}),
+        **({"demo": _demo(raw["demo"]) if raw["demo"] is not None else None} if "demo" in raw else {}),
     }
 
 
@@ -110,4 +148,4 @@ def is_usable(record: dict) -> bool:
 
 def for_everyone(record: dict) -> dict:
     """What users download: the numbers, without the coach's replay."""
-    return {**record, "active": True, "views": {k: {x: y for x, y in v.items() if x != "replay"} for k, v in record["views"].items()}}
+    return {**{k: v for k, v in record.items() if k != "extra"}, "active": True, "views": {k: {x: y for x, y in v.items() if x != "replay"} for k, v in record["views"].items()}}

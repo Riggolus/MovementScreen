@@ -46,7 +46,8 @@ export const listDrafts = async () => (await call('drafts')).drafts;
 export const getDraft = id => call(`drafts/${id}`);
 /** @returns {Promise<Object>} the exercise as it was saved */
 export const changeDraft = async exercise => (await call(`drafts/${exercise.id}`, { method: 'PUT', body: exercise })).exercise;
-export const approveDraft = id => call(`drafts/${id}/approve`, { method: 'POST' });
+/** technique: the version of their recording to publish with it */
+export const approveDraft = (id, technique = null) => call(`drafts/${id}/approve`, { method: 'POST', body: { technique } });
 export const rejectDraft = (id, note) => call(`drafts/${id}/reject`, { method: 'POST', body: { note } });
 /** What the coach wants changed. @returns {Promise<Object[]>} every note on that exercise */
 export const addNote = async (id, body) => (await call(`drafts/${id}/notes`, { method: 'POST', body: { body } })).notes;

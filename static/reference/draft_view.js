@@ -8,6 +8,7 @@ import { PAIN_AREAS, PATTERNS } from '../exercises/schema.js';
 import { doseText, needsText, viewSwitch, weightCard } from '../exercises/exercise_view.js';
 import { forSide } from '../exercises/coach.js';
 import { canRecord } from './reference.js';
+import { mountReferenceCard } from './reference_view.js';
 import { addNote, approveDraft, changeDraft, getDraft, listDrafts, rejectDraft, removeNote, reopenDraft } from './admin.js';
 import { fieldsOf, limitOf, withFields } from './draft_edit.js';
 import { icon } from '../icons.js';
@@ -21,7 +22,7 @@ const tabOf = d => (d.status === 'draft' && d.notes ? 'noted' : d.status);
 const LEVELS = ['', 'Easy', 'Medium', 'Hard'];
 const words = list => list.map(w => `<strong>${escape(w)}</strong>`).join(', ');
 
-/** @param {{home, tryIt: (exercise, back) => void, open: (plan) => void}} app */
+/** @param {{home, tryIt: (exercise, back) => void, record: (exercise, side, back) => void, review: (exercise, saved, back) => void, open: (plan) => void}} app */
 export function createDraftView(root, app) {
   let drafts = [], tab = 'draft', visit = 0;
   const $ = s => root.querySelector(s);
@@ -94,6 +95,7 @@ export function createDraftView(root, app) {
         <p class="guided-note">${e.parent ? `A variation of the ${escape(e.parent.replaceAll('-', ' '))}, so it has the same checks, unless one doesn't apply. It uses your technique for that one until you record one for this.`
     : draft.based_on === e.id ? 'Written for this movement, and not tested on real people yet.' : `Copied from ${escape((draft.based_on ?? '').replaceAll('-', ' '))}, and not tested for this exercise yet.`}</p>
         ${spoken.tracking.faults.map(f => { const l = limitOf(f); return `<div class="link-card"><h3>${escape(f.name)}</h3><p>“${escape(f.cue)}”</p><p>${escape(l.text)}${l.value === null ? '' : ` ${l.value}${l.unit}`}</p></div>`; }).join('')}` : ''}
+      ${waiting && canRecord(e) ? '<div data-technique></div>' : ''}
       <h2 class="section-title">Your notes</h2>
       <div data-notes></div>
       <form class="draft-form" data-note-form><label>What should change?<small>Users never see this. For example: same as the squat, so make it a tempo</small><textarea name="body" rows="3" maxlength="2000"></textarea></label>
@@ -101,7 +103,7 @@ export function createDraftView(root, app) {
       <p class="guided-note" role="status" data-status>${escape(note)}</p>
       ${waiting ? `
         <div class="draft-actions">
-          <button class="btn-primary" data-go="approve">Approve</button>
+          ${draft.technique ? '<button class="btn-primary" data-go="approve-technique">Approve with my technique</button><button class="btn-ghost" data-go="approve">Approve without it</button>' : '<button class="btn-primary" data-go="approve">Approve</button>'}
           <button class="btn-ghost" data-go="edit">Edit</button>
           <button class="btn-ghost" data-go="try">Try it</button>
           <button class="btn-ghost" data-go="reject">Reject</button>
@@ -116,6 +118,9 @@ export function createDraftView(root, app) {
     const play = view => playDemo($('.movement-demo'), exerciseScene(guide.demo, { view, side: dose.each_side ? 'left' : null }), `Animated demo of ${escape(e.name)}`);
     play(firstView(guide));
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { root.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', x === b)); play(b.dataset.view); }));
+
+    const again = (note = '') => show(e.id, note), card = $('[data-technique]');
+    if (card) mountReferenceCard(card, e, { record: side => { close(); app.record(e, side, again); }, review: saved => { close(); app.review(e, saved, again); } }, { waiting: true });
 
     const here = visit;
     /** A note that was typed but not saved would be lost by moving on. */
@@ -168,6 +173,7 @@ export function createDraftView(root, app) {
       if (next) show(next, `${e.name} ${what}. This is the next one.`); else showList(`${e.name} ${what}. That was the last one.`);
     };
     on('approve', () => decide('Approving…', () => approveDraft(e.id), () => mark('approved', 'is approved')));
+    on('approve-technique', () => decide('Approving…', () => approveDraft(e.id, draft.technique), () => mark('approved', 'is approved, with your technique')));
     on('reject', () => { $('[data-reject]').hidden = false; $('[name=note]').focus(); });
     on('keep', () => { $('[data-reject]').hidden = true; });
     $('[data-reject]')?.addEventListener('submit', event => { event.preventDefault(); if ($('[name=body]').value.trim()) { $('[data-status]').textContent = 'Save your note first, or clear it.'; return; } decide('Rejecting…', () => rejectDraft(e.id, $('[name=note]').value), () => mark('rejected', 'is rejected')); });

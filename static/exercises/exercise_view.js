@@ -28,7 +28,7 @@ import { say, hush, primeVoice } from '../voice.js';
 import { AFTER_LAST_MS, heart, withHeart } from '../watch/heart.js';
 import { icon } from '../icons.js';
 import { getBody, leanAllowance, defaultLengths } from '../analysis/body_measurements.js';
-import { canRecord, draftFrom, getReference, recordingOf, referenceFor, techniqueOf } from '../reference/reference.js';
+import { canRecord, draftFrom, getReference, recordingOf, recordingViews, referenceFor, techniqueOf, withDemo } from '../reference/reference.js';
 import { isAdmin } from '../reference/admin.js';
 import { loadPublished, publishedFor } from '../reference/published.js';
 import { createSpeedLog } from '../speed/rep_speed.js';
@@ -58,9 +58,11 @@ const GROUPS = [
 /** More lean to allow for long thighs or a short back, when their lengths are known. */
 const ownLean = () => { const lengths = getBody()?.lengths; return lengths ? leanAllowance(lengths) : 0; };
 /** What reps are compared with: the published baseline, or one the admin is trying out on this phone. */
+const techniqueFor = id => { const trying = isAdmin() ? getReference(id) : null; return trying?.active ? trying : publishedFor(id); };
+/** With the coach's own movement as the demo, if there is one. */
+const shown = exercise => withDemo(exercise, techniqueFor(exercise.id));
 function referenceOf(exercise, view) {
-  const find = id => { const trying = isAdmin() ? getReference(id) : null; return trying?.active ? trying : publishedFor(id); };
-  return referenceFor(techniqueOf(exercise, find), view, ownLean());
+  return referenceFor(techniqueOf(exercise, techniqueFor), view, ownLean());
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -88,7 +90,7 @@ export function needsText(items) {
   return needs.length ? `You need: ${[...new Set(needs)].map(n => (n === 'mat' ? 'a mat or soft floor' : `a ${n}`)).join(', ')}.` : '';
 }
 
-const thumbSvg = ({ guide }) => thumbOf(exerciseScene(guide.demo, { view: firstView(guide), side: 'right' }));
+const thumbSvg = exercise => { const { guide } = shown(exercise); return thumbOf(exerciseScene(guide.demo, { view: firstView(guide), side: 'right' })); };
 
 /** The Exercises tab. Can be called again when the list has changed. */
 export async function mountExerciseList(root, open, openDrafts) {
@@ -118,7 +120,7 @@ export async function mountExerciseList(root, open, openDrafts) {
   });
   // Each picture needs the exercise's file, so only get the ones they scroll to. Drawn again when their athlete changes
   const near = new IntersectionObserver(entries => entries.forEach(({ isIntersecting, target }) => {
-    if (isIntersecting) getExercise(of(target)).then(full => { target.querySelector('.thumb').innerHTML = thumbSvg(full); }).catch(() => { /* the row works without it */ });
+    if (isIntersecting) getExercise(of(target)).then(async full => { await loadPublished(); target.querySelector('.thumb').innerHTML = thumbSvg(full); }).catch(() => { /* the row works without it */ });
   }), { rootMargin: '300px' });
   rows.forEach(b => near.observe(b));
 }
@@ -213,12 +215,12 @@ export function createExerciseView(root, app) {
   }
   function demo(el, exercise, view, side = null) {
     // The front camera's picture is mirrored, so the demo has to be too, or copying it means facing the wrong way
-    playDemo(el, exerciseScene(exercise.guide.demo, { view, side, mirror: facing === 'user' }), `Animated demo of ${escape(exercise.name)}`);
+    playDemo(el, exerciseScene(shown(exercise).guide.demo, { view, side, mirror: facing === 'user' }), `Animated demo of ${escape(exercise.name)}`);
   }
 
   /** look: the side the demo is seen from. It's also where the camera goes, if the camera can check from there. */
-  function showIntro(exercise, look = firstView(exercise.guide), note = '', view = exercise.guide.views?.includes(look) ? look : exercise.guide.views?.[0] ?? null) {
-    const { dose, coaching } = exercise, { guide } = forSide(exercise, dose.each_side ? 'left' : null);
+  function showIntro(given, look = firstView(given.guide), note = '', view = given.guide.views?.includes(look) ? look : given.guide.views?.[0] ?? null) {
+    const exercise = shown(given), { dose, coaching } = exercise, { guide } = forSide(exercise, dose.each_side ? 'left' : null);
     root.innerHTML = `
       <div class="guided">
         ${backLink()}
@@ -273,19 +275,19 @@ export function createExerciseView(root, app) {
   }
 
   /** A coach's own reps, from each view in turn. With one side at a time, one side is enough for both. */
-  function record(exercise, side = null) {
+  function record(exercise, side = null, home = message => showIntro(exercise, undefined, message), options = {}) {
     run({
-      name: exercise.name, items: [{ exercise: recordingOf(exercise), views: exercise.guide.views, record: true, side }],
-      back: message => showIntro(exercise, undefined, message),
+      name: exercise.name, items: [{ exercise: recordingOf(exercise), views: recordingViews(exercise), record: true, side }],
+      back: message => home(message),
       onDone: (done, segments) => {
         const draft = draftFrom(exercise, done, { segments, leanAllowance: ownLean() });
-        if (draft) review(exercise, draft); else showIntro(exercise, undefined, 'No reps were recorded. Try again, with your whole body in view.');
+        if (draft) review(exercise, draft, home, options); else home('No reps were recorded. Try again, with your whole body in view.');
       },
     });
   }
-  function review(exercise, draft) {
+  function review(exercise, draft, home = message => showIntro(exercise, undefined, message), options = {}) {
     close();
-    showReview(root, exercise, draft, { done: () => showIntro(exercise), record: () => record(exercise, exercise.dose.each_side ? draft.views[exercise.guide.views[0]]?.side ?? 'left' : null) });
+    showReview(root, exercise, draft, { ...options, done: home, record: () => record(exercise, exercise.dose.each_side ? draft.views[exercise.guide.views[0]]?.side ?? 'left' : null, home, options) });
   }
 
   /** The admin's trial of speed and power. Form is checked as usual. */
@@ -635,5 +637,5 @@ export function createExerciseView(root, app) {
     showIntro(exercise);
   }
 
-  return { open, openStarter, close, tryDraft, get running() { return !!stopRunning; }, stopNow: () => stopNow(), run: plan => { leave = toHome; run(plan); } };
+  return { open, openStarter, close, tryDraft, recordDraft: (exercise, side, back) => record(exercise, side, back, { waiting: true }), reviewDraft: (exercise, saved, back) => review(exercise, saved, back, { waiting: true }), get running() { return !!stopRunning; }, stopNow: () => stopNow(), run: plan => { leave = toHome; run(plan); } };
 }

@@ -133,7 +133,7 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
         exercise = record["exercise"]
         async with (await pool()).acquire() as conn, conn.transaction():
             await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", exercise)
-            if not await conn.fetchval("SELECT EXISTS (SELECT 1 FROM exercises WHERE id = $1)", exercise):
+            if not await conn.fetchval("SELECT EXISTS (SELECT 1 FROM exercises WHERE id = $1) OR EXISTS (SELECT 1 FROM exercise_drafts WHERE id = $1)", exercise):
                 raise HTTPException(422, "This recording is for an unknown exercise.")
             last = await conn.fetchrow("SELECT version, record = $2::jsonb AS same FROM baselines WHERE exercise = $1 ORDER BY version DESC LIMIT 1", exercise, record)
             if last and last["same"]:
@@ -145,18 +145,23 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
     async def retire(conn, exercise: str) -> bool:
         return (await conn.execute("UPDATE baselines SET status = 'retired' WHERE exercise = $1 AND status = 'published'", exercise)) != "UPDATE 0"
 
+    async def make_public(conn, exercise: str, version: int) -> None:
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", exercise)
+        record = await conn.fetchval("SELECT record FROM baselines WHERE exercise = $1 AND version = $2", exercise, version)
+        if record is None:
+            raise HTTPException(404, "No such version.")
+        if not is_usable(record):
+            raise HTTPException(422, "This recording needs at least 3 good reps from one view.")
+        await retire(conn, exercise)
+        await conn.execute("UPDATE baselines SET status = 'published', published_at = now() WHERE exercise = $1 AND version = $2", exercise, version)
+
     @admin.post("/baselines/{exercise}/{version}/publish")
     async def publish(exercise: str, version: int):
         """Everyone gets this version. Also how to go back to an older one."""
         async with (await pool()).acquire() as conn, conn.transaction():
-            await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", exercise)
-            record = await conn.fetchval("SELECT record FROM baselines WHERE exercise = $1 AND version = $2", exercise, version)
-            if record is None:
-                raise HTTPException(404, "No such version.")
-            if not is_usable(record):
-                raise HTTPException(422, "This recording needs at least 3 good reps from one view.")
-            await retire(conn, exercise)
-            await conn.execute("UPDATE baselines SET status = 'published', published_at = now() WHERE exercise = $1 AND version = $2", exercise, version)
+            if not await conn.fetchval("SELECT EXISTS (SELECT 1 FROM exercises WHERE id = $1 AND position IS NOT NULL)", exercise):
+                raise HTTPException(409, "Approve the exercise first.")
+            await make_public(conn, exercise, version)
         kept.pop("baselines", None)
         return {"version": version}
 
@@ -185,7 +190,8 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
         if row is None:
             raise HTTPException(404, "No such draft.")
         version = await p.fetchval("SELECT max(version) FROM exercises WHERE id = $1 AND position IS NOT NULL", exercise)
-        return {**dict(row), "offered_version": version, "notes": await notes_on(p, exercise)}
+        technique = await p.fetchval("SELECT max(version) FROM baselines WHERE exercise = $1", exercise)
+        return {**dict(row), "offered_version": version, "technique": technique, "notes": await notes_on(p, exercise)}
 
     async def notes_on(conn, exercise: str) -> list[dict]:
         return [dict(r) for r in await conn.fetch("SELECT id, body, answer, created_at FROM exercise_notes WHERE exercise = $1 ORDER BY id", exercise)]
@@ -234,8 +240,12 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
         return {"exercise": content}
 
     @admin.post("/drafts/{exercise}/approve")
-    async def approve(exercise: str):
-        """Everyone can open it from now on."""
+    async def approve(exercise: str, request: Request):
+        """Everyone can open it from now on. With a technique, that version is published in the same step."""
+        sent = await read_body(request) if await request.body() else {}
+        technique = sent.get("technique") if isinstance(sent, dict) else None
+        if technique is not None and (isinstance(technique, bool) or not isinstance(technique, int) or not 0 < technique < 2**31):
+            raise HTTPException(422, "That isn't a version.")
         async with (await pool()).acquire() as conn, conn.transaction():
             row = await draft_in(conn, exercise, True, DECIDED)
             if await conn.fetchval("SELECT EXISTS (SELECT 1 FROM exercises WHERE id = $1 AND source = 'file' AND position IS NOT NULL)", exercise):
@@ -244,6 +254,9 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
             content = {**row["content"], "version": version, "review": {"status": "reviewed", "by": REVIEWER}}
             await conn.execute("INSERT INTO exercises (id, version, position, content, source) VALUES ($1, $2, $3, $4, 'admin')", exercise, version, row["position"], content)
             await conn.execute("UPDATE exercise_drafts SET status = 'approved', note = '', updated_at = now() WHERE id = $1", exercise)
+            if technique is not None:
+                await make_public(conn, exercise, technique)
+        kept.pop("baselines", None)
         kept.pop("exercises", None)
         return {"version": version}
 

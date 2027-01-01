@@ -9,11 +9,14 @@
  * Record: { version, exercise, recorded_at, active, lean_allowance, margins: { family: number },
  *           views: { anterior | lateral: { measure, from, step, reps: [Rep], side?, replay? } } }
  *         replay holds joint positions as text, about 50 KB a view. Never video
+ *         extra: { view, replay }  a view the camera can't judge form from, filmed only for the demo
+ *         demo: a guide.demo made from the recording by demo_from.js, or null to keep the drawn one
  * Rep:    { depth, seconds, start, bottom, end, use, faults: [id], down: { measure: [value | null] }, up: { ... } }
  *         a value for each level: from, from + step, ...
  */
 
 import { toBase64, fromBase64 } from '../data/binary.js';
+import { isDemo } from '../exercises/schema.js';
 
 const VERSION = 1;
 export const MIN_REPS = 3;             // usable reps needed before a view is compared
@@ -106,9 +109,12 @@ export function summariseRep(path, rule, faults = []) {
   return { depth: round(depth), start: at(path[0]), bottom: at(path.find(f => f.depth === depth)), end: at(path.at(-1)), seconds: Math.round((path.at(-1).t - path[0].t) / 100) / 10, use: true, faults, down: along('down'), up: along('up') };
 }
 
+const BOTH = ['anterior', 'lateral'];
+/** The views to record: those the camera checks, then the other one for the demo. On the floor, the front shows little but a head. */
+export const recordingViews = ({ guide, tracking }) => [...guide.views, ...(tracking.on_floor ? [] : BOTH.filter(v => !guide.views.includes(v)))];
 /** The same exercise, set up to record it: a few reps from each view, without corrections. */
 export function recordingOf(exercise, reps = 5) {
-  return { ...exercise, dose: { sets: exercise.guide.views.length, reps, rest_s: 20 },
+  return { ...exercise, dose: { sets: recordingViews(exercise).length, reps, rest_s: 20 },
     tracking: { ...exercise.tracking, start_say: 'Recording. Use your best technique, at a steady pace.', back: 'none' } };
 }
 /** Holds need another kind of recording. */
@@ -116,7 +122,7 @@ export const canRecord = exercise => !!exercise.tracking?.reps;
 
 const REPLAY = { t: Uint32Array, xy: Int16Array, vis: Uint8Array }, JOINTS = 33, AROUND_MS = 600;
 /** Only the reps, without the walk into place before them. */
-function packReplay({ aspect, mirrored, t, xy, vis }, reps) {
+export function packReplay({ aspect, mirrored, t, xy, vis }, reps) {
   const from = t.findIndex(x => x >= reps[0].start - AROUND_MS), to = t.findLastIndex(x => x <= reps.at(-1).end + AROUND_MS) + 1;
   if (from < 0 || to - from < 2) return null;
   return { aspect, mirrored, t: toBase64(t.slice(from, to)), xy: toBase64(xy.slice(from * JOINTS * 2, to * JOINTS * 2)), vis: toBase64(vis.slice(from * JOINTS, to * JOINTS)) };
@@ -136,14 +142,20 @@ export function openReplay(view) {
  */
 export function draftFrom(exercise, done, { segments = [], leanAllowance = 0, now = new Date() } = {}) {
   const views = {};
+  let extra = null;
   for (const [i, { step, result }] of done.entries()) {
+    if (result.filmed) {
+      const segment = segments.find(s => s.set === i), replay = segment && packReplay(segment, [result.filmed]);
+      if (replay) extra = { view: step.view, replay };
+      continue;
+    }
     const reps = (result.reps ?? []).map(r => r.path).filter(Boolean), { tried_at, ...rule } = exercise.tracking.reps[step.view], measure = depthMeasure(rule.measure);
     if (!reps.length) continue;
     const segment = segments.find(s => s.set === i), replay = segment && packReplay(segment, reps);
     views[step.view] = { measure, from: tried_at, step: STEP[measure], reps, side: result.side ?? null, ...(replay && { replay }) };
   }
   if (!Object.keys(views).length) return null;
-  return { version: VERSION, exercise: exercise.id, recorded_at: now.toISOString(), active: false, lean_allowance: leanAllowance, margins: { ...DEFAULT_MARGINS, ...START_WITH[exercise.id] }, views };
+  return { version: VERSION, exercise: exercise.id, recorded_at: now.toISOString(), active: false, lean_allowance: leanAllowance, margins: { ...DEFAULT_MARGINS, ...START_WITH[exercise.id] }, views, ...(extra && { extra }) };
 }
 
 // ── Reading ───────────────────────────────────────────────
@@ -275,6 +287,13 @@ export function amount(measure, value) {
   return `${Math.round(value * scale)}${unit}`;
 }
 
+/** The exercise with the coach's own demo in place of the drawn one, which is kept as `drawn`. */
+export function withDemo(exercise, record) {
+  const { drawn, ...guide } = exercise.guide, first = drawn ?? guide.demo; // the one shown until now may be from an older recording
+  if (!record?.demo) return drawn ? { ...exercise, guide: { ...guide, demo: first } } : exercise;
+  return { ...exercise, guide: { ...guide, demo: record.demo, drawn: first } };
+}
+
 // ── Keeping it ────────────────────────────────────────────
 const KEY = 'ms_references'; // part of a backup, like other settings
 
@@ -286,8 +305,10 @@ export function readReference(raw) {
   const ok = isObject(raw) && raw.version === VERSION && typeof raw.exercise === 'string' && !Number.isNaN(Date.parse(raw.recorded_at)) && isNumber(raw.lean_allowance)
     && isObject(raw.margins) && Object.keys(FAMILIES).every(k => raw.margins[k] === undefined || (isNumber(raw.margins[k]) && raw.margins[k] >= 0))
     && isObject(raw.views) && Object.entries(raw.views).every(([name, v]) => ['anterior', 'lateral'].includes(name) && isObject(v) && Object.hasOwn(STEP, v.measure) && isNumber(v.from) && v.step === STEP[v.measure] && Array.isArray(v.reps) && v.reps.every(isRep));
+  if (!ok) return null;
+  const { demo, extra, ...rest } = raw, known = isDemo(demo) ? { demo } : demo === null ? { demo } : {};
   // Recordings from before something could be compared have no margin for it
-  return ok ? { ...raw, active: raw.active === true, margins: { ...DEFAULT_MARGINS, ...raw.margins } } : null;
+  return { ...rest, ...known, ...(isObject(extra) && BOTH.includes(extra.view) && isObject(extra.replay) && { extra }), active: raw.active === true, margins: { ...DEFAULT_MARGINS, ...raw.margins } };
 }
 
 function readAll() {

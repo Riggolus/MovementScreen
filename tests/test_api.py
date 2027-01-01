@@ -33,10 +33,15 @@ def recording(lean=40, use=True):
                                   "replay": {"aspect": 0.75, "mirrored": True, "t": "AAAA", "xy": "AAAA", "vis": "AA=="}}}}
 
 
+def demo():
+    pose = {"head": [0, -160], "trunk": [[0, -90], [0, -140]], **{k: [[0, -140]] * 3 for k in ("nearArm", "farArm")}, **{k: [[0, -90]] * 4 for k in ("nearLeg", "farLeg")}}
+    return {"seconds": 3.5, "poses": [pose] * 4, "wide": [{"nearArm": [16, 20, 19], "farArm": [-16, -20, -19], "nearLeg": [9, 12, 13, 17], "farLeg": [-9, -12, -13, -17]}] * 4, "hold": [{"kind": "trap bar", "at": "hands"}]}
+
+
 # ── Checking a recording ──────────────────────────────────
 def test_a_good_recording_is_kept_and_the_replay_is_not_shared():
-    record = read_recording({**recording(), "extra": "<script>"})
-    assert "extra" not in record and "active" not in record
+    record = read_recording({**recording(), "more": "<script>"})
+    assert "more" not in record and "active" not in record
     shared = for_everyone(record)
     assert "replay" not in shared["views"]["lateral"] and "replay" in record["views"]["lateral"]
     assert is_usable(record) and not is_usable(read_recording(recording(use=False)))
@@ -48,13 +53,19 @@ def test_a_good_recording_is_kept_and_the_replay_is_not_shared():
     lambda r: r.update(views={}), lambda r: r["views"].update(back={}), lambda r: r["views"]["lateral"].update(step=1), lambda r: r["views"]["lateral"].update(measure=["x"]),
     lambda r: r["views"]["lateral"].update(reps=[]), lambda r: r["views"]["lateral"]["reps"][0]["down"].update(x=[1]),
     lambda r: r["views"]["lateral"]["reps"][0]["down"].update(trunk_lean=["<b>"]), lambda r: r["views"]["lateral"]["reps"][0].update(faults=["<b>"]),
-    lambda r: r["views"]["lateral"]["replay"].update(t="<b>"),
+    lambda r: r["views"]["lateral"]["replay"].update(t="<b>"), lambda r: r.update(extra={"view": "back"}), lambda r: r.update(demo={}), lambda r: r.update(demo={**demo(), "wide": []}),
+    lambda r: r.update(demo={**demo(), "poses": [{"head": [0, "<b>"]}] * 4}), lambda r: r.update(demo={**demo(), "hold": [{"kind": "<b>", "at": "hands"}]}),
 ])
 def test_a_damaged_recording_is_refused(change):
     bad = recording()
     change(bad)
     with pytest.raises(BadRecording):
         read_recording(bad)
+
+
+def test_a_demo_is_kept_and_only_its_known_parts():
+    kept = read_recording({**recording(), "demo": {**demo(), "x": 1}})
+    assert kept["demo"] == demo() and read_recording({**recording(), "demo": None})["demo"] is None and "demo" not in read_recording(recording())
 
 
 def test_a_row_is_accepted_and_older_recordings_still_are():
@@ -287,11 +298,25 @@ def test_a_draft_dropped_from_the_files_goes_unless_the_coach_used_it(client):
 
 def test_an_approved_exercise_can_have_a_baseline(client):
     row = {**recording(), "exercise": "box-squat"}
-    assert client.post("/api/admin/baselines", json=row, headers=AUTH).status_code == 422, "not while it's a draft"
+    assert client.post("/api/admin/baselines", json={**row, "exercise": "no-such"}, headers=AUTH).status_code == 422
+    assert client.post("/api/admin/baselines", json=row, headers=AUTH).json() == {"version": 1}, "it can be recorded while it's a draft"
+    assert admin(client, "POST", "baselines/box-squat/1/publish").status_code == 409, "but only published once approved"
+    assert client.get("/api/baselines").json()["baselines"] == []
     admin(client, "POST", "drafts/box-squat/approve")
-    assert client.post("/api/admin/baselines", json=row, headers=AUTH).json() == {"version": 1}
     assert admin(client, "POST", "baselines/box-squat/1/publish").status_code == 200
     assert {d["id"] for d in admin(client, "GET", "drafts").json()["drafts"] if d["recorded"]} == {"box-squat"}
+
+
+def test_a_draft_and_its_technique_are_approved_together(client):
+    row = {**recording(), "exercise": "box-squat", "demo": demo(), "extra": {"view": "anterior", "replay": recording()["views"]["lateral"]["replay"]}}
+    admin(client, "POST", "baselines", json=row)
+    assert admin(client, "GET", "drafts/box-squat").json()["technique"] == 1
+    for wrong, code in ((9, 404), ("1", 422), (True, 422)):
+        assert admin(client, "POST", "drafts/box-squat/approve", json={"technique": wrong}).status_code == code
+        assert "box-squat" not in listed(client), "neither happens without the other"
+    assert admin(client, "POST", "drafts/box-squat/approve", json={"technique": 1}).status_code == 200 and "box-squat" in listed(client)
+    shared = client.get("/api/baselines").json()["baselines"][0]["record"]
+    assert shared["demo"] == demo() and "extra" not in shared
 
 
 def test_edits_and_decisions_survive_a_restart(client):

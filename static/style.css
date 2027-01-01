@@ -2142,3 +2142,10 @@ athlete-loader svg { display: block; width: 100%; }
 @media print { #view-report .report-actions, #view-report .back-link { display: none; } }
 /* Clear of the buttons while filming */
 body:has(#view-recording.active) .toast, body:has(.view.active .workout) .toast { bottom: 150px; }
+
+/* A coach's own demo next to the drawn one */
+.demo-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.demo-choice label { padding: 10px; text-align: center; cursor: pointer; border: 3px solid transparent; }
+.demo-choice label:has(input:checked) { border-color: var(--primary); }
+.demo-choice .movement-demo { display: block; min-height: 120px; }
+.demo-choice input { width: 20px; height: 20px; vertical-align: middle; accent-color: var(--primary); }

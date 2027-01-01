@@ -4154,7 +4154,7 @@ const planView = createPlanView(views.exercise, {
 });
 const draftView = createDraftView(views.exercise, {
   home: () => { leaveExercise(); showExerciseList(); }, // approved ones are in the list now
-  tryIt: exerciseView.tryDraft, open: item => exerciseView.open({ name: item.name, items: [item] }),
+  tryIt: exerciseView.tryDraft, record: exerciseView.recordDraft, review: exerciseView.reviewDraft, open: item => exerciseView.open({ name: item.name, items: [item] }),
 });
 /** Only one of them may write to the page. */
 const openExercisePage = then => { listScroll = window.scrollY; exerciseView.close(); draftView.close(); showView('exercise'); then(); };

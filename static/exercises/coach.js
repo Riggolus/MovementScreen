@@ -61,6 +61,7 @@ export function forSide(exercise, side) {
 export function createCoach(file, { view = null, side = null, limits = {}, baseline = null, reference = null, record = false } = {}) {
   const exercise = forSide(file, side);
   if (exercise.coaching === 'guided') return exercise.dose.reps ? createSelfCount(exercise, side) : createTimer(exercise, side);
+  if (record && !exercise.tracking.reps[view]) return createFilming(exercise, view, side);
   return exercise.tracking.reps ? createRepCoach(exercise, view, limits, side, baseline, reference, record) : createHoldCoach(exercise, view, limits, side);
 }
 
@@ -204,6 +205,31 @@ function createTracking(exercise, view, limits, wantSide = null) {
 const waiting = ({ message, progress, ok, retrack }) => ({ phase: 'ready', message, progress, ok, ...(retrack && { retrack }) });
 /** Leaves out a fault that only repeats another one, such as one knee when it's both. */
 const withoutRepeats = found => found.filter(f => !found.some(o => o.id === f.unless));
+
+// ── Filming a view for a demo ─────────────────────────────
+const FILM_S_PER_REP = 5, FILM_VIEW = { anterior: 'facing the phone', lateral: 'side-on' };
+/** There's no way to count reps from this side, so it goes by time. */
+function createFilming(exercise, view, side) {
+  const { reps } = exercise.dose, seconds = reps * Math.max(FILM_S_PER_REP, Math.ceil(exercise.guide.demo.seconds ?? 0));
+  const allow = { onFloor: true, loose: true, feetOptional: false, oneLeg: null }; // someone bent over is as small as on the floor
+  let since = null, start = null, last = null;
+  return {
+    get side() { return side; },
+    update(landmarks, t, aspect) {
+      last = t;
+      if (start === null) {
+        const message = landmarks ? framing(landmarks, view, aspect, allow).message : 'Step fully into frame';
+        since = message ? null : since ?? t;
+        if (message || t - since < READY_MS) return waiting({ message: message ?? 'Good. Hold still', progress: message ? 0 : (t - since) / READY_MS, ok: !message });
+        start = t;
+        return { phase: 'work', message: `${reps} reps, ${FILM_VIEW[view]}`, progress: 0, ok: true, say: `Recording for your demo. Do ${reps} reps ${FILM_VIEW[view]}, the same as before.` };
+      }
+      const held = (t - start) / 1000;
+      return { phase: held >= seconds ? 'done' : 'work', message: `${reps} reps, ${FILM_VIEW[view]} · ${clock(Math.max(0, Math.ceil(seconds - held)))}`, progress: Math.min(1, held / seconds), ok: true };
+    },
+    finish: () => resultOf(exercise, { side, faults: {}, reps: [], ...(start !== null && { filmed: { start, end: last } }) }),
+  };
+}
 
 // ── Reps ──────────────────────────────────────────────────
 function createRepCoach(exercise, view, limits, wantSide, baseline, given, record) {

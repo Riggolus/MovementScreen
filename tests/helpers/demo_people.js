@@ -28,6 +28,8 @@ export function landmarksAt(demo, view, side, place, change = null) {
       // The heel is behind the ankle and as low as the toes, unless the foot is tipped
       [`${s}_HEEL`]: [ankle[0] - u[0] / d * 4 - u[1] / d * 4 * Math.sign(u[0] || 1) * 0.3, ankle[1] + (u[1] / d > 0.5 ? 2 : 5), ankle[2]], [`${s}_EAR`]: [b.head[0], b.head[1], b.head[2] + (limb === 'near' ? 7 : -7)] });
   }
+  const neck = b.trunk?.at(-1) ?? [b.head[0], b.head[1] + 20], tall = Math.hypot(b.head[0] - neck[0], b.head[1] - neck[1]) || 1;
+  joints.NOSE = [b.head[0] - (b.head[1] - neck[1]) / tall * 9, b.head[1] + (b.head[0] - neck[0]) / tall * 9, 0];
   change?.(joints, { S, O });
   const l = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 })), turn = side === 'left' ? -1 : 1;
   for (const [name, [x, y, z]] of Object.entries(joints)) l[LM[name]] = view === 'lateral'

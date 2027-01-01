@@ -74,6 +74,16 @@ const isPoint = p => Array.isArray(p) && p.length === 2 && p.every(isNumber);
 export const isId = v => typeof v === 'string' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(v);
 
 /** @returns {string[]} what is wrong with it; empty when it's fine */
+const POSE = { trunk: [2, 2], nearArm: [3, 3], farArm: [3, 3], nearLeg: [3, 4], farLeg: [3, 4] }, MOST_RECORDED = 40;
+/** A demo made from a recording. It has more poses than a drawn one, and a width for every joint. */
+export function isDemo(d) {
+  const lines = v => isObject(v) && Object.entries(POSE).every(([l, [a, b]]) => Array.isArray(v[l]) && v[l].length >= a && v[l].length <= b && v[l].every(isPoint));
+  return isObject(d) && isNumber(d.seconds) && d.seconds >= 0.5 && d.seconds <= 60 && Array.isArray(d.poses) && d.poses.length > 2 && d.poses.length <= MOST_RECORDED && d.poses.every(p => lines(p) && isPoint(p.head))
+    && Array.isArray(d.wide) && d.wide.length === d.poses.length && d.wide.every((w, i) => isObject(w) && Object.keys(POSE).slice(1).every(l => Array.isArray(w[l]) && w[l].length === d.poses[i][l].length && w[l].every(isNumber)))
+    && (d.hold === undefined || isHold(d.hold));
+}
+const isHold = hold => Array.isArray(hold) && hold.length <= 4 && hold.every(h => isObject(h) && KINDS.includes(h.kind) && PLACES.includes(h.at) && (h.turn === undefined || ['fore', 'across', 'up'].includes(h.turn)) && (h.to === undefined || (Array.isArray(h.to) && h.to.length === 3 && h.to.every(isNumber))));
+
 export function problemsIn(file) {
   if (!isObject(file)) return ['not an exercise'];
   const ex = file.dose?.each_side ? forSide(file, 'left') : file;
@@ -113,7 +123,7 @@ export function problemsIn(file) {
     && LIMBS.every(l => demo.poses.every(p => p[l].length === demo.poses[0][l].length)))), 'guide.demo needs a known scene, or matching poses');
   const isWide = w => isObject(w) && Object.entries(w).every(([l, v]) => LIMBS.includes(l) && Array.isArray(v) && v.length === demo.poses[0][l]?.length && v.every(isNumber));
   need(!isObject(demo) || (demo.wide === undefined && demo.hold === undefined) || (Array.isArray(demo.poses) && (demo.wide === undefined || (Array.isArray(demo.wide) ? demo.wide.length === demo.poses.length && demo.wide.every(isWide) : isWide(demo.wide)))
-    && (demo.hold === undefined || (Array.isArray(demo.hold) && demo.hold.length <= 4 && demo.hold.every(h => isObject(h) && KINDS.includes(h.kind) && PLACES.includes(h.at) && (h.turn === undefined || ['fore', 'across', 'up'].includes(h.turn)) && (h.to === undefined || (Array.isArray(h.to) && h.to.length === 3 && h.to.every(isNumber))))))), 'guide.demo.wide or guide.demo.hold is not known');
+    && (demo.hold === undefined || isHold(demo.hold))), 'guide.demo.wide or guide.demo.hold is not known');
   need(guide.weight === undefined || isText(guide.weight), 'guide.weight must be words');
   need(!isObject(demo) || demo.above === undefined || (demo.above === true && !demo.wide && !demo.hold), 'guide.demo.above must be true, for a demo without widths or weights');
   need(!isObject(demo) || demo.props === undefined || (Array.isArray(demo.props) && demo.props.length <= 6 && demo.props.every(l => Array.isArray(l) && l.length >= 2 && l.length <= 12 && l.every(isPoint))), 'guide.demo.props must be lines');
