@@ -13,6 +13,7 @@ import { DEFAULT_THRESHOLDS as limits } from '../../static/analysis/thresholds.j
 
 const read = f => JSON.parse(fs.readFileSync(new URL(`../../static/exercises/library/${f}.json`, import.meta.url), 'utf8'));
 const library = read('index').exercises.map(e => read(e.id)), get = id => library.find(e => e.id === id);
+const DRAFTS = JSON.parse(fs.readFileSync(new URL('../../backend/drafts/batch-01.json', import.meta.url), 'utf8')).drafts.map(d => d.exercise), everything = [...library, ...DRAFTS], anyOf = id => everything.find(e => e.id === id);
 const GYM = EQUIPMENT;
 const base = { format: 1, findings: [], pain: [], health_ok: true, goals: ['strength'], minutes: 25, days_per_week: 3, session: 1, equipment: ['mat'], level: 1, core_first: false, core_first_sets: 2, history: [] };
 const finding = (code, severity = 'moderate', more = {}) => ({ code, side: null, severity, confidence: 'high', seen_in: ['squat'], age_days: 1, ...more });
@@ -23,7 +24,7 @@ const ids = p => p.items.map(i => i.exercise), dose = (p, id) => p.items.find(i 
 
 test('the rules only name exercises, faults and findings that exist', () => {
   const named = [...Object.values(R.CORRECTIVES).flat().map(([id]) => id), ...R.MOBILITY_DRILLS.map(([id]) => id), ...R.FINDINGS.flatMap(f => [...f.train.map(([id]) => id), ...(f.blocks ?? [])]), ...Object.entries(R.UNLOCK).flatMap(([id, u]) => [id, ...u.after]), ...R.JUMPS, ...R.CONDITIONING, ...Object.keys(R.DOSE_BY_USE)];
-  for (const id of named) assert.ok(get(id), id);
+  for (const id of named) assert.ok(anyOf(id), id);
   const faults = new Set(library.flatMap(e => e.tracking?.faults.map(f => f.id) ?? []));
   for (const code of [...Object.keys(R.CORRECTIVES), ...Object.values(R.FAULT_FINDING)]) assert.ok(R.FINDINGS.some(f => f.code === code) && R.CORRECTIVES[code], code);
   for (const d of [...Object.values(R.CORRECTIVES).flat(), ...R.MOBILITY_DRILLS]) assert.notEqual(get(d[0]).planning.pattern, 'stretch', 'active drills only');
@@ -138,11 +139,13 @@ test('empty slots say why', () => {
   assert.ok(main(a).includes('squat') && main(b).includes('push') && main(b).includes('pull'), 'two sessions cover the whole body');
 });
 
-test('thousands of different people all get a safe plan they can play', () => {
-  let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
-  const some = (list, most) => list.filter(() => rnd(list.length) < most), codes = [...R.FINDINGS.map(f => f.code), ...R.NOT_TARGETED.map(([c]) => c)], tally = {};
+/** n different people choosing from a library. */
+function crowd(library, count, start) {
+  const get = id => library.find(e => e.id === id), tally = {};
+  let seed = start; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };
+  const some = (list, most) => list.filter(() => rnd(list.length) < most), codes = [...R.FINDINGS.map(f => f.code), ...R.NOT_TARGETED.map(([c]) => c)];
   const coached = library.filter(e => e.tracking).map(e => e.id);
-  for (let n = 0; n < 4000; n++) {
+  for (let n = 0; n < count; n++) {
     const r = {
       ...base, level: 1 + rnd(3), minutes: 10 + rnd(81), pairs: [undefined, 'auto', 'correctives', 'none'][rnd(4)], session: 1 + rnd(2), days_per_week: 1 + rnd(7), core_first: !!rnd(2), core_first_sets: 1 + rnd(3),
       equipment: some(EQUIPMENT, 4), pain: rnd(2) ? [PAIN_AREAS[rnd(6)]] : [], goals: [PLAN_GOALS[rnd(7)], ...some(PLAN_GOALS, 1)],
@@ -156,6 +159,8 @@ test('thousands of different people all get a safe plan they can play', () => {
     assert.deepEqual(makePlan(structuredClone(r), library), p, 'same answers, same plan');
     const work = p.items.filter(i => i.role !== 'warm-up').map(i => i.exercise);
     assert.equal(new Set(work).size, work.length, `only a warm-up can come back as a drill ${at}`);
+    const main = p.items.filter(i => i.role === 'main' && !i.drill).map(i => get(i.exercise)), kinds = main.map(e => (e.planning.family ? `${e.planning.family} ${e.planning.stance}` : e.parent ?? e.id));
+    assert.equal(new Set(kinds).size, kinds.length, `no movement twice ${kinds} ${at}`);
     const groups = byKey(p.items.filter(i => i.group), i => i.group);
     for (const g of Object.values(groups)) {
       const first = p.items.indexOf(g[0]), main = g.filter(i => !i.drill);
@@ -180,8 +185,9 @@ test('thousands of different people all get a safe plan they can play', () => {
     for (const { exercise } of items) assert.deepEqual(problemsIn(exercise), [], exercise.id);
     assert.ok(stepsOf(items).length && minutesOf(items) === p.minutes, at);
   }
-  assert.ok(tally.ok > 3600, JSON.stringify(tally));
-});
+  assert.ok(tally.ok > count * 0.9, JSON.stringify(tally));
+}
+test('thousands of different people all get a safe plan they can play', () => crowd(library, 3000, 7));
 
 test('a request is made from what the app has saved, and holds nothing personal', () => {
   const now = new Date('2026-06-20T10:00:00Z'), on = d => `2026-06-${d}T10:00:00Z`, level = l => ({ level: l, reasons: ['x'] });
@@ -337,4 +343,29 @@ test('people who answered before get the new question answered for them', () => 
   assert.equal(withStarts({ minutes: 25 }).pairs, 'auto');
   assert.equal(withStarts({ pairs: 'none' }).pairs, 'none');
   assert.equal(readAnswers(JSON.stringify({ minutes: 90, pairs: 'sometimes' })).pairs, undefined);
+});
+
+// ── Exercises the coach approves later ────────────────────
+test('with every new exercise approved, plans are still safe', () => crowd(everything, 1000, 11));
+
+test('new exercises are held back by the same posture rules', () => {
+  const blocks = code => R.FINDINGS.find(f => f.code === code).blocks, loaded = e => e.planning.equipment.flat().some(x => ['dumbbell', 'kettlebell', 'barbell', 'trap bar'].includes(x));
+  const lying = ['glute-bridge', 'weighted-glute-bridge', 'barbell-glute-bridge', 'hip-thrust', 'barbell-hip-thrust'];
+  const hinge = everything.filter(e => e.planning.family === 'hinge' || (e.planning.pattern === 'hinge' && loaded(e) && !lying.includes(e.id)) || (e.planning.pattern === 'pull' && loaded(e) && /bent-over|^single-arm-row/.test(e.id)));
+  for (const e of hinge) assert.ok(blocks('back_rounding_hinge').includes(e.id), `${e.id} needs a flat back`);
+  const press = everything.filter(e => e.planning.pattern === 'push' && e.planning.muscles[0] === 'shoulders');
+  assert.ok(press.length > 4);
+  for (const e of press) for (const code of ['shoulder_reach', 'back_arch_overhead']) assert.ok(blocks(code).includes(e.id), `${e.id} goes overhead`);
+  for (const e of everything.filter(x => /push-up/.test(x.id) && x.planning.phase === 'main' && !/knee|incline|wall/.test(x.id))) assert.ok(blocks('hips_low_plank').includes(e.id), e.id);
+  for (const e of everything.filter(x => x.planning.pattern === 'power' && x.planning.level === 3)) assert.ok(R.UNLOCK[e.id], `${e.id} has to be earned`);
+  for (const e of everything.filter(x => x.planning.pattern === 'power' && /jump|hop/.test(x.id))) assert.ok(R.JUMPS.includes(e.id), e.id);
+});
+
+test('new exercises are used where they fit, and people stay with what they know', () => {
+  const make = change => makePlan({ ...base, equipment: GYM, minutes: 60, ...change }, everything), main = p => p.items.filter(i => i.role === 'main').map(i => i.exercise);
+  assert.ok(main(make({ level: 3 })).some(id => DRAFTS.some(e => e.id === id)));
+  const thin = [library, everything].map(lib => makePlan({ ...base, minutes: 60 }, lib).minutes);
+  assert.ok(thin[1] > thin[0] + 10, `a beginner's hour gets fuller: ${thin}`);
+  assert.ok(main(make({ level: 2, history: [did('goblet-squat', { done: 8, good_share: 0.85 })] })).includes('goblet-squat'));
+  assert.equal(make({ level: 2, minutes: 15 }).items[0].exercise, 'march', 'an easy start');
 });

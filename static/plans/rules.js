@@ -3,12 +3,19 @@
  * What docs/plan-rules.md says, as data. Only plan.js reads it, so these tables
  * can move into a database without touching how a plan is chosen.
  */
-export const RULES_VERSION = 'draft-5';
+export const RULES_VERSION = 'draft-6';
 
 export const SEVERITY_POINTS = { mild: 1, moderate: 2, severe: 3 };
 export const FOCUS = { most: 2, low_confidence: 0.5, seen_twice: 1, max_age_days: 56 };
 
-const HINGES = ['single-arm-row', 'romanian-deadlift', 'single-leg-deadlift', 'kettlebell-swing'];
+// These name every exercise they hold back, new ones included, and a test checks that none is missed
+/** Loaded, staggered and one-leg hinges, and rows that hold one. */
+const HINGES = ['single-arm-row', 'romanian-deadlift', 'single-leg-deadlift', 'kettlebell-swing',
+  'bent-over-row', 'barbell-good-morning', 'stiff-leg-deadlift', 'barbell-deadlift', 'kettlebell-deadlift', 'trap-bar-deadlift', 'kettlebell-sumo-deadlift', 'sumo-deadlift',
+  'staggered-deadlift', 'opposite-side-staggered-deadlift', 'same-side-staggered-deadlift', 'dumbbell-single-leg-deadlift', 'opposite-side-single-leg-deadlift', 'same-side-single-leg-deadlift'];
+/** A full plank that moves or carries more. */
+const FULL_PLANKS = ['push-up', 'close-push-up', 'decline-push-up', 'pike-push-up', 'renegade-row', 'shoulder-tap', 'slow-mountain-climber'];
+const OVERHEAD = ['overhead-press', 'neutral-press', 'arnold-press', 'push-press', 'single-arm-press', 'pike-push-up'];
 /**
  * code:   what the finding is called in a request
  * name:   matches the name the app gives it
@@ -19,10 +26,12 @@ const HINGES = ['single-arm-row', 'romanian-deadlift', 'single-leg-deadlift', 'k
 export const FINDINGS = [
   { code: 'knee_valgus', name: /Knee Valgus/, seen: 'Your {side}knee moved inward', train: [
     ['glute-bridge', 'this strengthens the glutes that help control it'], ['band-walk', 'this works the hip muscles that keep it in line'],
-    ['split-squat', 'this trains each leg on its own'], ['single-leg-deadlift', 'this builds control on one leg'], ['squat', 'this practises keeping your knees over your toes']] },
+    ['split-squat', 'this trains each leg on its own'], ['single-leg-deadlift', 'this builds control on one leg'], ['squat', 'this practises keeping your knees over your toes'],
+    ['clamshell', 'this works the hip muscles that keep it in line'], ['reverse-lunge', 'this trains each leg on its own'], ['step-up', 'this trains each leg on its own']] },
   { code: 'reduced_squat_depth', name: /Reduced Squat Depth/, seen: 'Your squat stopped high', train: [
     ['ankle-rock', 'this helps your ankles bend'], ['goblet-squat', 'the weight in front helps you sit lower'], ['squat', 'this practises going as low as is comfortable'],
-    ['side-lunge', 'this opens your hips under control'], ['figure-four-stretch', 'this loosens your hips']] },
+    ['side-lunge', 'this opens your hips under control'], ['figure-four-stretch', 'this loosens your hips'],
+    ['box-squat', 'the chair gives you a depth to aim for'], ['deep-squat-hold', 'this gets you used to sitting low']] },
   { code: 'forward_trunk_lean', name: /Excessive Forward Trunk Lean$/, seen: 'You leaned far forward', train: [
     ['goblet-squat', 'the weight in front helps you stay upright'], ['plank', 'this strengthens your trunk'], ['dead-bug', 'this strengthens your trunk'],
     ['romanian-deadlift', 'this strengthens your back and hips'], ['ankle-rock', 'this helps your ankles bend']] },
@@ -32,12 +41,12 @@ export const FINDINGS = [
     ['ankle-rock', 'this helps it bend'], ['calf-stretch', 'this loosens your calves'], ['calf-raise', 'this strengthens your calves']] },
   { code: 'hip_shift', name: /Hip Lateral Shift/, seen: 'Your hips shifted to one side', train: [
     ['side-plank', 'this strengthens the sides of your hips and trunk'], ['band-walk', 'this strengthens the sides of your hips'],
-    ['single-leg-deadlift', 'this trains each hip on its own'], ['split-squat', 'this trains each leg on its own']] },
+    ['single-leg-deadlift', 'this trains each hip on its own'], ['split-squat', 'this trains each leg on its own'], ['side-leg-raise', 'this strengthens the sides of your hips']] },
   { code: 'pelvic_drop', name: /Pelvic Tilt/, seen: 'Your hips dropped on one side', train: [
     ['side-plank', 'this strengthens the sides of your hips and trunk'], ['band-walk', 'this strengthens the sides of your hips'],
-    ['single-leg-deadlift', 'this trains each hip on its own'], ['split-squat', 'this trains each leg on its own']] },
+    ['single-leg-deadlift', 'this trains each hip on its own'], ['split-squat', 'this trains each leg on its own'], ['side-leg-raise', 'this strengthens the sides of your hips']] },
   { code: 'side_bend', name: /Lateral Trunk Flexion/, seen: 'Your body bent to one side', train: [
-    ['side-plank', 'this strengthens the sides of your trunk'], ['split-squat', 'this practises staying upright on each leg']] },
+    ['side-plank', 'this strengthens the sides of your trunk'], ['split-squat', 'this practises staying upright on each leg'], ['pallof-press', 'this teaches your trunk to resist turning']] },
   { code: 'asymmetry', name: /^Bilateral .*Asymmetry/, seen: 'Your two sides moved differently', train: [
     ['split-squat', 'this trains each leg on its own'], ['single-leg-deadlift', 'this trains each leg on its own']] },
   { code: 'back_rounding_hinge', name: /Back Rounding in Hinge/, seen: 'Your back rounded as you bent', blocks: HINGES, until: 'you can bend forward with a flat back', train: [
@@ -45,15 +54,15 @@ export const FINDINGS = [
   { code: 'shallow_hinge', name: /Shallow Hip Hinge/, seen: 'You bent forward less than usual', train: [
     ['hip-hinge', 'this practises bending from your hips'], ['hamstring-stretch', 'this loosens the backs of your legs'], ['romanian-deadlift', 'this strengthens the full movement']] },
   { code: 'short_plank_hold', name: /Short Plank Hold/, seen: 'Your plank was shorter than most', train: [
-    ['dead-bug', 'this builds the strength for it'], ['plank', 'this builds it up in short sets']] },
-  { code: 'hips_low_plank', name: /Hips Low in Plank/, seen: 'Your hips dropped in the plank', blocks: ['push-up'], until: 'you can hold a plank without your hips dropping', train: [
+    ['dead-bug', 'this builds the strength for it'], ['plank', 'this builds it up in short sets'], ['knee-plank', 'this is an easier plank to build from']] },
+  { code: 'hips_low_plank', name: /Hips Low in Plank/, seen: 'Your hips dropped in the plank', blocks: FULL_PLANKS, until: 'you can hold a plank without your hips dropping', train: [
     ['dead-bug', 'this teaches your trunk to stay still'], ['bird-dog', 'this teaches your trunk to stay still'], ['plank', 'this practises it in short holds']] },
   { code: 'hips_high_plank', name: /Hips High in Plank/, seen: 'Your hips were high in the plank', train: [['plank', 'this practises a straight line']] },
   { code: 'limited_back_movement', name: /Limited Back Movement/, seen: 'Your back moved less than usual', train: [
     ['cat-cow', 'this moves it gently both ways'], ['childs-pose', 'this loosens it']] },
-  { code: 'shoulder_reach', name: /Shoulder Reach (Limited|Uneven)/, seen: 'Your {side}arm stopped short overhead', blocks: ['overhead-press'], until: 'you can reach overhead more easily', train: [
-    ['wall-slide', 'this practises reaching up'], ['thread-rotation', 'this helps your upper back turn and extend'], ['childs-pose', 'this stretches the sides of your chest'], ['lunge-rotation', 'this opens your upper back']] },
-  { code: 'back_arch_overhead', name: /Back Arching Overhead/, seen: 'You leaned back to reach up', blocks: ['overhead-press'], until: 'you can reach overhead without leaning back', train: [
+  { code: 'shoulder_reach', name: /Shoulder Reach (Limited|Uneven)/, seen: 'Your {side}arm stopped short overhead', blocks: OVERHEAD, until: 'you can reach overhead more easily', train: [
+    ['wall-slide', 'this practises reaching up'], ['thread-rotation', 'this helps your upper back turn and extend'], ['childs-pose', 'this stretches the sides of your chest'], ['lunge-rotation', 'this opens your upper back'], ['open-book', 'this helps your upper back turn']] },
+  { code: 'back_arch_overhead', name: /Back Arching Overhead/, seen: 'You leaned back to reach up', blocks: OVERHEAD, until: 'you can reach overhead without leaning back', train: [
     ['dead-bug', 'this teaches your back to stay still'], ['wall-slide', 'this practises reaching up without arching'], ['plank', 'this strengthens your trunk']] },
 ];
 /** Shown to the person, but no exercise is chosen for them. */
@@ -73,10 +82,13 @@ export const PROGRESS = { sessions: 2, good: 0.8, poor: 0.5, posture_faults: 1, 
 export const UNLOCK = {
   'squat-jump':       { after: ['squat', 'goblet-squat'], without: ['knee_valgus'], say: 'Jumps open after a camera-checked squat with good form, and knees that stay in line.' },
   'skater-hop':       { after: ['squat', 'goblet-squat'], without: ['knee_valgus'], say: 'Jumps open after a camera-checked squat with good form, and knees that stay in line.' },
+  'broad-jump':       { after: ['squat', 'goblet-squat'], without: ['knee_valgus'], say: 'Jumps open after a camera-checked squat with good form, and knees that stay in line.' },
   'kettlebell-swing': { after: ['romanian-deadlift'], without: [], say: 'Swings open after a camera-checked Romanian deadlift with good form.' },
 };
 /** Never two of these in one session. */
-export const JUMPS = ['pogo-hop', 'squat-jump', 'skater-hop'];
+export const JUMPS = ['pogo-hop', 'squat-jump', 'skater-hop', 'broad-jump'];
+/** In choosing between exercises: staying with one they know, and not training the same muscle the same way twice. A level is worth 4. */
+export const CHOICE = { known: 3, same_work: -15 };
 /** Everything else works for power only, or not at all. */
 export const CONDITIONING = ['kettlebell-swing'];
 

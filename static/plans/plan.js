@@ -147,6 +147,7 @@ export function makePlan(request, library) {
   const doubtful = id => r.findings.find(f => f.severity !== 'mild' && f.confidence === 'low' && CODES.get(f.code)?.blocks?.includes(id));
   const score = ex => trainedBy(ex.id).reduce((n, { rank, at }) => n + (rank === 0 ? 100 : 50) - at * 8, 0)
     + 4 * ex.planning.level + 3 * r.goals.filter(g => ex.planning.goals.includes(g)).length
+    + (history.has(ex.id) ? R.CHOICE.known : 0)
     - (doubtful(ex.id) ? 500 : 0)
     - (struggling(history.get(ex.id) ?? []) && ex.planning.easier.some(e => usable.get(e)?.planning.pattern === ex.planning.pattern) ? 200 : 0);
   const best = (ok, extra = () => 0) => [...usable.values()].filter(ex => !used.has(ex.id) && ok(ex))
@@ -205,8 +206,9 @@ export function makePlan(request, library) {
       continue;
     }
     // A second leg exercise should differ from the first, unless a finding asks for more of it. Extra ones are never an easier or harder form of one already in
-    const related = e => R.EXTRA.includes(slot) && [...picked.values()].some(p => [p, e].some((a, i, two) => [...a.planning.easier, ...a.planning.harder].includes(two[1 - i].id) && a.planning.pattern === two[1 - i].planning.pattern));
-    const legs = picked.get('legs')?.planning.pattern, ex = best(e => fits(e) && !related(e), e => (['more', 'legs3'].includes(slot) && e.planning.pattern === legs ? -20 : 0) - (slot === 'hinge' && e.planning.pattern !== 'hinge' ? 10 : 0));
+    const same = e => [...picked.values()].some(p => kindOf(p) === kindOf(e)), repeats = e => [...picked.values()].some(p => p.planning.pattern === e.planning.pattern && p.planning.muscles[0] === e.planning.muscles[0]);
+    const related = e => same(e) || R.EXTRA.includes(slot) && [...picked.values()].some(p => [p, e].some((a, i, two) => [...a.planning.easier, ...a.planning.harder].includes(two[1 - i].id) && a.planning.pattern === two[1 - i].planning.pattern));
+    const legs = picked.get('legs')?.planning.pattern, ex = best(e => fits(e) && !related(e), e => (repeats(e) ? R.CHOICE.same_work : 0) + (['more', 'legs3'].includes(slot) && e.planning.pattern === legs ? -20 : 0) - (slot === 'hinge' && e.planning.pattern !== 'hinge' ? 10 : 0));
     if (ex) { picked.set(slot, ex); used.add(ex.id); } else if (name && slot !== 'more') empty(slot, name, fits);
   }
   for (const slot of R.DO) if (picked.has(slot)) add(picked.get(slot), 'main', mainUse, R.MAIN[slot].why);
@@ -225,7 +227,7 @@ export function makePlan(request, library) {
   // Warm-up: get warm, move the joints, then practise what's coming
   const isWarmUp = ex => ex.planning.phase === 'warm-up', isPractice = ex => ex.planning.pattern === 'hinge' || ex.id === 'wall-slide';
   const legsToday = ['legs', 'hinge'].some(s => picked.has(s)), warm = [];
-  const raise = best(ex => isWarmUp(ex) && ex.planning.goals.includes('endurance')) ?? best(isWarmUp);
+  const raise = best(ex => isWarmUp(ex) && ex.planning.goals.includes('endurance'), ex => -8 * ex.planning.level) ?? best(isWarmUp);
   if (raise) { warm.push([raise, R.WHY.raise]); used.add(raise.id); }
   const practice = best(ex => isWarmUp(ex) && isPractice(ex), ex => ((ex.planning.pattern === 'hinge') === legsToday ? 10 : 0));
   const moves = [];
@@ -315,6 +317,9 @@ export function makePlan(request, library) {
     not_targeted: [...new Set(r.findings.filter(f => !targeted.has(f.code)).map(f => f.code))],
   };
 }
+
+/** Variations of one movement, and lunges or step-ups of one kind, count as the same exercise in a session. */
+const kindOf = ({ id, parent, planning: { family, stance } }) => (family ? `${family} ${stance ?? ''}` : parent ?? id);
 
 // ── Taking turns ──────────────────────────────────────────
 const isLegs = ex => ['squat', 'single-leg', 'hinge'].includes(ex.planning.pattern);

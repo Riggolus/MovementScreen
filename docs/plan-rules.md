@@ -1,4 +1,4 @@
-# Plan rules and plan format (draft 5, now built)
+# Plan rules and plan format (draft 6, now built)
 
 How the app turns screening results, goals, time, equipment and skill level into a workout plan.
 The rules are built and tested in `static/plans/`, and the app shows them under **My plan**. See sample-plans.md for examples. Change anything you disagree with; the **Decide** notes are where your judgement matters most.
@@ -173,6 +173,16 @@ The groups above are only the usual home of each exercise. **What it trains depe
 | 3 Advanced | a year or more | Everything. Skater hops and kettlebell swings are the only level 3 exercises |
 
 The usual bands leave 6 to 12 months undefined. I treat it as intermediate (C).
+
+### New exercises in plans (built in v107)
+
+An exercise can be in a plan as soon as the coach has approved it under **New exercises**. The tables above list only the first 40.
+
+- **Safety follows:** S5 also holds back every loaded, staggered and one-leg hinge and the bent-over row. S6 holds back full planks that move, such as close and decline push-ups, renegade rows, shoulder taps and mountain climbers. S7, and a short overhead reach, hold back every overhead press. Broad jumps have to be earned like the other jumps. A test checks that no new exercise is missed (C for the longer lists).
+- **Never the same movement twice in a session:** variations of one squat or deadlift count as the same, and so do two lunges.
+- **People stay with what they know.** An exercise they did recently is preferred over a new one at the same level (C).
+- **Findings:** the new ones come after those already listed. Box squats and deep squat holds for depth, clamshells, reverse lunges and step-ups for knees moving in, side leg raises for hips, Pallof presses for side bending, knee planks for short planks, and open books for overhead reach (C).
+- **Drills between sets** still use only the ones in the approved list.
 
 ## 4. Findings to exercises
 
@@ -369,7 +379,7 @@ It gets back:
 ```json
 {
   "format": 1,
-  "rules_version": "draft-5",
+  "rules_version": "draft-6",
   "status": "ok",
   "session": 1,
   "focus": [

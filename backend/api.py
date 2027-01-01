@@ -59,7 +59,7 @@ def create_api(db: Database, passphrase: str | None) -> APIRouter:
     async def exercises(response: Response):
         async def query(p):
             rows = await p.fetch("SELECT content, source FROM exercises WHERE position IS NOT NULL ORDER BY position")
-            # The rules for "My plan" were made and tested with the exercises in the files only
+            # Before v107 the app's plan rules only knew the exercises in the files, so those versions leave these out
             return [{**{k: r["content"][k] for k in _LISTED}, **{k: r["content"]["planning"][k] for k in ("phase", "pattern")},
                      **({} if r["source"] == "file" else {"in_plans": False})} for r in rows]
         response.headers["Cache-Control"] = "no-cache"

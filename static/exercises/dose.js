@@ -50,6 +50,7 @@ export function prescribe(exercise, { sets, reps, seconds, rest_s, tempo }) {
   const { each_side } = exercise.dose, paced = tempo && takesTempo(exercise);
   return {
     ...exercise, dose: { sets, ...(reps ? { reps } : { seconds }), ...(each_side && { each_side: true }), rest_s, ...(paced && { tempo }) },
+    ...(seconds && exercise.prompts && { prompts: exercise.prompts.filter(p => p.at_s < seconds) }), // a shorter hold ends before some of them
     ...(paced && { tracking: { ...exercise.tracking, start_say: tempoSay(tempo) } }),
   };
 }

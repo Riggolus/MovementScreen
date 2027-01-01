@@ -17,7 +17,7 @@ async function getJson(url, options) {
   return response.json();
 }
 
-/** Every exercise on offer: [{ id, version, name, summary, coaching, in_plans? }], where in_plans is false for ones only to do by themselves */
+/** Every exercise on offer: [{ id, version, name, summary, coaching }]. The coach has approved them all */
 export async function listExercises() {
   const { exercises } = await getJson(API, { signal: AbortSignal.timeout(WAIT_MS) }).catch(() => getJson(`${ROOT}/index.json`));
   return exercises.filter(e => isId(e.id) && Number.isInteger(e.version));
