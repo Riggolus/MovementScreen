@@ -12,11 +12,14 @@ export const TODAY = [
 export const ALWAYS = [
   { key: 'goals', title: 'What do you want most?', note: 'Choose one or two. The first one you tap counts most.', many: true, most: 2, options: [['strength', 'Get stronger'], ['mobility', 'Move more freely'], ['core', 'Stronger core'], ['balance', 'Better balance'], ['endurance', 'Last longer'], ['conditioning', 'Get fitter'], ['power', 'Speed and power']] },
   { key: 'level', title: 'How long have you done strength training?', options: [[1, 'Under 2 months'], [2, '2 months to a year'], [3, 'Over a year']] },
-  { key: 'minutes', title: 'How long is a session?', options: [10, 15, 25, 40].map(m => [m, `${m} minutes`]) },
+  { key: 'minutes', title: 'How long is a session?', options: [10, 15, 25, 40, 60, 75, 90].map(m => [m, m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : `1 hour ${m - 60}`]) },
   { key: 'days_per_week', title: 'How many days a week?', options: [1, 2, 3, 4, 5].map(d => [d, `${d}`]) },
   { key: 'equipment', title: 'What do you have?', many: true, none: 'None of these', options: [['mat', 'Mat or soft floor'], ['chair', 'Chair'], ['band', 'Band'], ['dumbbell', 'Dumbbells'], ['kettlebell', 'Kettlebell'], ['barbell', 'Barbell']] },
   { key: 'core', title: 'When do you like to train your core?', options: [[0, 'At the end'], [1, 'After the warm-up, 1 set'], [2, 'After the warm-up, 2 sets'], [3, 'After the warm-up, 3 sets']] },
+  { key: 'pairs', title: 'Do two or three exercises in turn?', note: 'Supersets and trisets save time. Correctives are easy drills for what your screens found, done while you rest between sets.', start: 'auto', options: [['auto', 'When it helps'], ['correctives', 'Only correctives while I rest'], ['none', 'One exercise at a time']] },
 ];
+/** Questions added later have an answer to start with, so nobody has to go through them all again. */
+export const withStarts = answers => ({ ...Object.fromEntries(ALWAYS.filter(q => q.start).map(q => [q.key, q.start])), ...answers });
 
 /** Saved answers, leaving out anything this version doesn't offer. */
 export function readAnswers(text) {

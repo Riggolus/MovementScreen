@@ -43,7 +43,7 @@ export function recentPain(assessments, now = new Date()) {
 export function historyOf(workouts, library) {
   const byId = new Map(library.map(e => [e.id, e])), history = new Map();
   for (const w of newestFirst(workouts)) for (const id of new Set(w.sets.map(s => s.exercise))) {
-    const ex = byId.get(id), sets = w.sets.filter(s => s.exercise === id && !s.timed), // as many as they can has no target to judge by
+    const ex = byId.get(id), sets = w.sets.filter(s => s.exercise === id && !s.timed && !s.drill), // as many as they can has no target to judge by, and a drill between sets is meant to be easy
       recent = history.get(id) ?? [];
     if (!ex || !sets.some(s => s.checked) || recent.length === 3) continue; // a timer alone says nothing about form
     const counted = sets.filter(s => s.good !== undefined), reps = counted.reduce((n, s) => n + s.done, 0), faults = {};
@@ -69,6 +69,6 @@ export const nextSession = workouts => (newestFirst(workouts).find(w => /^My pla
 
 /** @param {{health_ok, goals, minutes, days_per_week, equipment, level, pain?, session?, core_first?, core_first_sets?}} answers */
 export function requestFrom({ assessments, workouts, library, answers, now = new Date() }) {
-  const { health_ok, goals, minutes, days_per_week, equipment, level, pain = recentPain(assessments, now), session = 1, core_first = false, core_first_sets = 2 } = answers;
-  return { format: FORMAT, findings: findingsOf(assessments, now), pain, health_ok, goals, minutes, days_per_week, session, equipment, level, core_first, core_first_sets, history: historyOf(workouts, library) };
+  const { health_ok, goals, minutes, days_per_week, equipment, level, pain = recentPain(assessments, now), session = 1, core_first = false, core_first_sets = 2, pairs = 'auto' } = answers;
+  return { format: FORMAT, findings: findingsOf(assessments, now), pain, health_ok, goals, minutes, days_per_week, session, equipment, level, core_first, core_first_sets, pairs, history: historyOf(workouts, library) };
 }

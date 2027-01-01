@@ -6,7 +6,7 @@
 import { loadingHtml } from '../demos/loader.js';
 import { makePlan, workoutItems, seenText } from './plan.js';
 import { requestFrom, recentPain, nextSession, planName } from './request.js';
-import { TODAY, ALWAYS, readAnswers, isAnswered } from './questions.js';
+import { TODAY, ALWAYS, readAnswers, isAnswered, withStarts } from './questions.js';
 import { minutesOf } from '../exercises/workout.js';
 import { listExercises, getExercise } from '../exercises/library.js';
 import { doseText, needsText, SET_UP_HTML } from '../exercises/exercise_view.js';
@@ -31,7 +31,7 @@ export function createPlanView(root, app) {
     root.innerHTML = loadingHtml('Getting ready…');
     screens = await app.getAssessments().catch(() => []);
     if (!isHere()) return;
-    answers = load();
+    answers = withStarts(load());
     const pain = recentPain(screens);
     if (pain.length) answers.pain = pain;
     ask();
@@ -122,14 +122,18 @@ export function createPlanView(root, app) {
   }
 
   function show(plan, items, note = '', skipped = new Set()) {
-    const name = planName(plan.session), chosen = () => items.filter((_, i) => !skipped.has(i));
+    const name = planName(plan.session), chosen = () => items.filter((x, i) => !skipped.has(i) && !(x.drill && !items.some((o, n) => o.group === x.group && !o.drill && !skipped.has(n))));
     const row = (item, i) => {
-      const { reason, first_side: side, effort } = plan.items[i];
-      return `<li><label><input type="checkbox" data-item="${i}" ${skipped.has(i) ? '' : 'checked'}><span>${escape(item.exercise.name)}<small>${escape(reason)}</small>${effort ? `<small class="plan-effort">${escape(effort)}</small>` : ''}</span></label>
-        <strong>${doseText({ ...item.exercise.dose })}${side ? `<small>${side} first</small>` : ''}</strong></li>`;
+      const { reason, first_side: side, effort, drill } = plan.items[i], { each_side, ...dose } = item.exercise.dose;
+      return `<li${drill ? ' class="is-drill"' : ''}><label><input type="checkbox" data-item="${i}" ${skipped.has(i) ? '' : 'checked'}><span>${drill ? '<small class="plan-tag">While you rest</small>' : ''}${escape(item.exercise.name)}<small>${escape(reason)}</small>${effort ? `<small class="plan-effort">${escape(effort)}</small>` : ''}</span></label>
+        <strong>${doseText(drill ? dose : { ...dose, each_side })}${drill && each_side ? '<small>sides take turns</small>' : ''}${side ? `<small>${side} first</small>` : ''}</strong></li>`;
     };
     // Core can come before the main exercises and again at the end, so headings follow the order it's done in
     const parts = plan.items.reduce((all, { role }, i) => { if (all.at(-1)?.role === role) all.at(-1).rows.push(i); else all.push({ role, rows: [i] }); return all; }, []);
+    /** Rows in a superset or triset stay together. Everything else shares one list until the next group. */
+    const groupOf = i => { const { group } = plan.items[i]; return plan.items.filter(x => x.group === group && !x.drill).length > 1 ? group : null; };
+    const blocksOf = rows => rows.reduce((all, i) => { if (all.length && groupOf(all.at(-1)[0]) === groupOf(i)) all.at(-1).push(i); else all.push([i]); return all; }, []);
+    const turnsText = b => { if (!groupOf(b[0])) return ''; const main = b.filter(i => !plan.items[i].drill); return `${main.length > 2 ? 'Triset' : 'Superset'}: one set of each, then rest. ${plural(plan.items[main[0]].sets, 'round')}.`; };
     const others = plan.not_targeted.length;
     root.innerHTML = `
       <div class="guided plan-today">
@@ -140,7 +144,7 @@ export function createPlanView(root, app) {
           : `<p class="guided-note">${screens.length ? 'Your recent screens have nothing for this plan to work on, so it covers the whole body.' : 'You haven\'t been screened yet, so this comes from your answers alone. Screen your squat and plank to make it fit you.'}</p>`}
         ${plan.advice.length ? `<div class="guided-outcome is-warn">${plan.advice.map(a => `<p>${escape(a)}</p>`).join('')}</div>` : ''}
         <p class="workout-time" role="status"></p>
-        ${parts.map(({ role, rows }) => `<h2 class="section-title">${PARTS.find(([r]) => r === role)[1]}</h2><ul class="exercise-sets">${rows.map(i => row(items[i], i)).join('')}</ul>`).join('')}
+        ${parts.map(({ role, rows }) => `<h2 class="section-title">${PARTS.find(([r]) => r === role)[1]}</h2>${blocksOf(rows).map(b => `${turnsText(b) ? `<p class="plan-turns">${turnsText(b)}</p>` : ''}<ul class="exercise-sets">${b.map(i => row(items[i], i)).join('')}</ul>`).join('')}`).join('')}
         ${plan.left_out.length ? `<details class="exercise-list"><summary>What's not in it today, and why</summary>${plan.left_out.map(l => `<p class="guided-note"><strong>${escape(l.name)}:</strong> ${escape(l.reason)}</p>`).join('')}</details>` : ''}
         ${SET_UP_HTML}
         <p class="guided-note"><strong>Stop if anything hurts.</strong> <span data-needs></span></p>

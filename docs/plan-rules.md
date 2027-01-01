@@ -1,7 +1,7 @@
-# Plan rules and plan format (draft 4, now built)
+# Plan rules and plan format (draft 5, now built)
 
 How the app turns screening results, goals, time, equipment and skill level into a workout plan.
-The rules are built and tested in `static/plans/`, and the app shows them under **My plan**. See sample-plans.md for ten examples. Change anything you disagree with; the **Decide** notes are where your judgement matters most.
+The rules are built and tested in `static/plans/`, and the app shows them under **My plan**. See sample-plans.md for examples. Change anything you disagree with; the **Decide** notes are where your judgement matters most.
 
 **Where each rule comes from**
 
@@ -239,11 +239,49 @@ Times use the app's own timing for the current exercises, including rests and mo
 | 15 min | 2 | 2 | 1 | 1 | 13 min |
 | 25 min | 4 | 4, with a third set for the focus | 1 | 1 | about 21 min before the third set (estimate) |
 | 40 min | 4 | 5, with a third set for the focus | 2 | 1 to 2 | to be measured |
+| 60 min | 5 | 7 | 2 | 3 | about 60 min with a full gym |
+| 75 min | 5 | 8 | 3 | 3 | about 75 min |
+| 90 min | 6 | 9 | 3 | 4 | about 90 min |
 
+- **An hour or longer** adds a second push, pull and hip exercise, and more leg work if it's a different movement. Main exercises can go up to 4 sets from level 2. When the goal is strength, time left over goes to longer rests, up to 120 s (C).
+- **Nothing is padded.** When too little fits, the plan is shorter and says so. With only a mat, a beginner's hour comes to about 35 minutes.
 - **Warm-up:** raise, then mobilise, then practise the pattern coming next. NSCA advice is 5 to 10 minutes of general warm-up (S). The current one is about 5, so for short sessions this is a compromise.
 - **Main slots fill in this order:** legs (squat or split squat), hinge or glutes, push, pull (C). Two leg exercises only at 25 minutes or more, or when the focus asks for it.
 - **Fit:** a plan may run up to 2 minutes over the time asked for. Past that, drop a set from the exercise furthest from the focus, never the warm-up (C).
 - **A slot nothing fits** stays empty. The time goes to another set, and the plan says why.
+
+### Supersets, trisets and correctives
+
+People choose: **when it helps** (default), **only correctives while I rest**, or **one exercise at a time**.
+
+| | Rule | From |
+|---|---|---|
+| **When the goal calls for it** | From level 2. Strength or power: pairs. Endurance or conditioning: up to three in turn, from 25 minutes. Other goals: correctives only | C |
+| **What goes together** | Exercises that share no muscles, such as push with pull or legs with push | R: exercises for opposing muscles kept or raised the reps, and ones for the same muscles lowered the work done |
+| **Heavy leg and hip work** | With a strength goal, weighted squats and hinges keep their own full rests | R, mixed: supersets matched ordinary sets overall, but in one 2024 trial they held back maximal strength a little |
+| **Lower back** | Never two that load it in turn, such as a row and a Romanian deadlift | C |
+| **Power and core** | Power is never in a superset. Core only takes turns with core, so it stays where the person wants it | C |
+| **Changing over** | 30 s for strength, 15 s for endurance. The full rest comes after each round. The first time, 40 s to explain the exercise | C |
+| **Correctives in the rest** | A finding the plan works on gets an easy drill between the sets of an exercise it helps. At most two a session, for every level. At least 20 s of rest is left after it | C |
+| **The drill is in the plan already** | The two take turns instead, such as squats and glute bridges when the knees move in | C |
+| **Only active drills** | No held stretches between sets | R: holding stretches between sets lowered performance |
+| **During the workout** | If the camera sees the same form fault on at least two reps and a third of the set, the next rest gets a drill for it. Not in a superset, or where a drill is planned already | C |
+
+| Finding | Drill, best first | Goes with |
+|---|---|---|
+| Knees move in | Band walk, glute bridge | Squats, single-leg |
+| Squat stops high, heels come up, stiff ankles, leaning forward | Ankle rock | Squats, single-leg |
+| Leaning forward, no leg exercise today | Dead bug | Push, pull |
+| Hips shift or drop | Band walk | Squats, single-leg, hinges |
+| Back rounds in the hinge | Bird dog, cat-cow | Legs, hinges, push |
+| Shallow hinge | Leg swings | Hinges, legs |
+| Short plank, hips low in the plank | Dead bug, bird dog | Push, pull |
+| Back moves little | Cat-cow | Any |
+| Short overhead reach, back arches overhead | Wall slide, upper back rotation, dead bug | Push, pull |
+
+- **Band walks and glute bridges between squat sets are both good options (coach's decision).** They tire the glutes a little too, and I found no study of easy activation between sets that measured the knees.
+- Drills can be skipped with a tap. They don't count as progress for that exercise.
+- Exercises with two sides do one side in each rest, starting with the side that was flagged.
 
 ### Order in the session
 
@@ -319,6 +357,7 @@ The phone sends only this. No name, no account, no dates, no video. `history` ho
   "level": 1,
   "core_first": true,
   "core_first_sets": 2,
+  "pairs": "auto",
   "history": [
     {"exercise": "squat", "recent": [{"sets": 2, "target": 12, "done": 12, "good_share": 0.9, "faults": {}, "spare": null}, {"sets": 2, "target": 12, "done": 12, "good_share": 0.9, "faults": {}, "spare": null}]}
   ]
@@ -330,7 +369,7 @@ It gets back:
 ```json
 {
   "format": 1,
-  "rules_version": "draft-4",
+  "rules_version": "draft-5",
   "status": "ok",
   "session": 1,
   "focus": [
@@ -402,6 +441,8 @@ It gets back:
 | Order of exercises for each finding | Fine for now |
 | Core first | The user's choice, two sets by default |
 | Poor hinge or plank form | Block when it's about posture, strongly advise otherwise |
+| Drills between sets, and which finding gets which | Approved |
+| New exercises in plans | Yes, once the coach has approved them |
 | 80% good reps and two sessions | Keep, guided by research where there is any (section 6) |
 
 ## Sources
@@ -411,6 +452,8 @@ It gets back:
 - Sahabuddin and others, *Hip- and ankle-focused exercise intervention on dynamic knee valgus: a systematic review*, PeerJ, 2021. https://pmc.ncbi.nlm.nih.gov/articles/PMC8265381/. About half the studies had a high risk of bias.
 
 **Seen only as search summaries**
+- Supersets against ordinary sets, review by Zhang and others, 2025: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12011898/
+- Stretching between sets, search summary of several trials, including https://pubmed.ncbi.nlm.nih.gov/28641044/ and https://pubmed.ncbi.nlm.nih.gov/30688865/
 - Calf stretching, review by Radford and others, 2006: https://pmc.ncbi.nlm.nih.gov/articles/PMC2465055
 - ACSM resistance training update, 2026 (the page refused automated reading): https://acsm.org/resistance-training-guidelines-update-2026/
 - ACSM stretching guidance: https://www.acsm.org/blog-detail/acsm-certified-blog/2021/03/18/stretching-and-flexibility-guidelines-update

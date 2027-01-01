@@ -28,7 +28,7 @@ function amountOf({ reps: target, seconds, tempo }, result) {
 export function recordOf(name, done, now = new Date()) {
   const sets = done.filter(d => d.report.worked).map(({ step, result, report }) => ({
     exercise: step.exercise.id, version: step.exercise.version, name: step.exercise.name,
-    set: step.set, side: step.side ?? null, view: step.view ?? null,
+    set: step.set, side: step.side ?? null, view: step.view ?? null, ...(step.drill && { drill: true }),
     ...amountOf(step.exercise.dose, result), checked: report.checked,
     ...(result.reps && report.checked && { good: result.reps.filter(r => r.faults.length === 0).length }),
     faults: report.faults.map(f => ({ name: f.name, count: f.count })),

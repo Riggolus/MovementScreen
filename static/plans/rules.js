@@ -3,7 +3,7 @@
  * What docs/plan-rules.md says, as data. Only plan.js reads it, so these tables
  * can move into a database without touching how a plan is chosen.
  */
-export const RULES_VERSION = 'draft-4';
+export const RULES_VERSION = 'draft-5';
 
 export const SEVERITY_POINTS = { mild: 1, moderate: 2, severe: 3 };
 export const FOCUS = { most: 2, low_confidence: 0.5, seen_twice: 1, max_age_days: 56 };
@@ -108,8 +108,58 @@ export const SESSIONS = [
   { minutes: 15, warm_up: 2, main: 2, core: 1, stretch: 1 },
   { minutes: 25, warm_up: 4, main: 4, core: 1, stretch: 1 },
   { minutes: 40, warm_up: 4, main: 5, core: 2, stretch: 2 },
+  { minutes: 60, warm_up: 5, main: 7, core: 2, stretch: 3 },
+  { minutes: 75, warm_up: 5, main: 8, core: 3, stretch: 3 },
+  { minutes: 90, warm_up: 6, main: 9, core: 3, stretch: 4 },
 ];
-export const TIME = { least: 10, most: 60, over: 2 };
+export const TIME = { least: 10, most: 90, over: 2 };
+/** Long sessions: sets beyond DOSE for main exercises, and longer rests when the goal is strength. */
+export const LONG = { from: 60, more_sets: { 1: 0, 2: 1, 3: 1 }, rest_step_s: 15, short_by: 10 };
+
+// ── Two or three exercises in turn ────────────────────────
+/**
+ * Supersets, by what the main exercises are for. most: how many take turns. between_s: to change over.
+ * alone: loaded leg and hip exercises keep their own full rests, as supersets of big lifts may cost some strength.
+ */
+export const TURNS = {
+  strength:  { most: 2, between_s: 30, alone: true },
+  endurance: { most: 3, between_s: 15, alone: false },
+};
+export const TURNS_FROM = { level: 2, triset_minutes: 25 };
+/** Each of these asks a lot of the lower back, so never two in turn. */
+export const BACK_LOADED = HINGES;
+/** A drill in the rest between sets. pair_between_s: to change over when the drill is a main exercise already, so the two take turns. */
+export const DRILL = { most: 2, between_s: 12, pair_between_s: 20, reps: 8 };
+/**
+ * What to do between sets for a finding, best first: [drill, patterns of the exercise it goes with, why].
+ * Active drills only, as holding a stretch between sets can weaken the next one.
+ */
+const LEGS = ['squat', 'single-leg'], ARMS = ['push', 'pull'];
+export const CORRECTIVES = {
+  knee_valgus: [['band-walk', LEGS, 'this wakes up the hip muscles that keep it in line'], ['glute-bridge', LEGS, 'this wakes up the glutes that help control it']],
+  reduced_squat_depth: [['ankle-rock', LEGS, 'this helps your ankles bend before the next set']],
+  forward_trunk_lean: [['ankle-rock', LEGS, 'this helps your ankles bend, so you can stay upright'], ['dead-bug', ARMS, 'this teaches your trunk to stay still']],
+  heel_rise: [['ankle-rock', LEGS, 'this helps your ankles bend before the next set']],
+  restricted_dorsiflexion: [['ankle-rock', LEGS, 'this helps it bend before the next set']],
+  hip_shift: [['band-walk', [...LEGS, 'hinge'], 'this wakes up the sides of your hips']],
+  pelvic_drop: [['band-walk', [...LEGS, 'hinge'], 'this wakes up the sides of your hips']],
+  back_rounding_hinge: [['bird-dog', [...LEGS, 'hinge', 'push'], 'this teaches your back to stay still'], ['cat-cow', ['hinge', ...ARMS], 'this helps you feel where your back is']],
+  shallow_hinge: [['leg-swing', ['hinge', ...LEGS], 'this loosens your hips and the backs of your legs']],
+  short_plank_hold: [['dead-bug', ARMS, 'this builds the strength for it']],
+  hips_low_plank: [['dead-bug', ARMS, 'this teaches your trunk to stay still'], ['bird-dog', ARMS, 'this teaches your trunk to stay still']],
+  limited_back_movement: [['cat-cow', ['hinge', ...LEGS, ...ARMS], 'this moves it gently both ways']],
+  shoulder_reach: [['wall-slide', ARMS, 'this practises reaching up'], ['thread-rotation', ARMS, 'this helps your upper back turn']],
+  back_arch_overhead: [['wall-slide', ARMS, 'this practises reaching up without arching'], ['dead-bug', ARMS, 'this teaches your back to stay still']],
+};
+/** With nothing found, a mobility goal uses the rests too. */
+export const MOBILITY_DRILLS = [['leg-swing', [...LEGS, 'hinge'], 'Loosens your hips while you rest.'], ['wall-slide', ARMS, 'Loosens your shoulders while you rest.']];
+/** Form faults the camera sees in a set, by id, and the finding whose drill helps. Used when one keeps coming back during a workout. */
+export const FAULT_FINDING = {
+  'knees-in': 'knee_valgus', 'left-knee-in': 'knee_valgus', 'right-knee-in': 'knee_valgus', 'knee-in': 'knee_valgus',
+  'shift-left': 'hip_shift', 'shift-right': 'hip_shift', 'heels-up': 'heel_rise', 'heel-up': 'heel_rise', 'chest-down': 'forward_trunk_lean',
+  'shallow-front': 'reduced_squat_depth', 'shallow-side': 'reduced_squat_depth', 'back-rounding': 'back_rounding_hinge', 'hips-low': 'hips_low_plank',
+  'left-behind': 'shoulder_reach', 'right-behind': 'shoulder_reach', 'short-press': 'shoulder_reach',
+};
 
 /** Main slots, in the order they fill. The second session of a pair starts with the upper body. */
 export const MAIN = {
@@ -118,10 +168,17 @@ export const MAIN = {
   push:  { patterns: ['push'], name: 'Push', why: 'Strengthens your chest, shoulders and arms.' },
   pull:  { patterns: ['pull'], name: 'Pull', why: 'Strengthens your upper back.' },
   more:  { patterns: ['single-leg', 'squat', 'accessory'], name: 'More legs', why: 'Gives your legs a second exercise.' },
+  push2: { patterns: ['push'], why: 'Gives your chest, shoulders and arms a second exercise.' },
+  pull2: { patterns: ['pull'], why: 'Gives your upper back a second exercise.' },
+  hinge2: { patterns: ['hinge', 'accessory', 'single-leg'], why: 'Gives your hips and legs more work.' },
+  legs3: { patterns: ['squat', 'single-leg', 'accessory'], why: 'Gives your legs more work.' },
 };
-export const FILL = { 1: ['legs', 'hinge', 'push', 'pull', 'more'], 2: ['push', 'pull', 'legs', 'hinge', 'more'] };
+/** Slots after `more` are for sessions of an hour or longer. */
+export const FILL = { 1: ['legs', 'hinge', 'push', 'pull', 'more', 'push2', 'pull2', 'hinge2', 'legs3'], 2: ['push', 'pull', 'legs', 'hinge', 'more', 'push2', 'pull2', 'hinge2', 'legs3'] };
+/** Only filled with something different from what's already there. */
+export const EXTRA = ['push2', 'pull2', 'hinge2', 'legs3'];
 /** The order they're done in, so legs and upper body take turns. */
-export const DO = ['legs', 'push', 'hinge', 'pull', 'more'];
+export const DO = ['legs', 'push', 'hinge', 'pull', 'more', 'push2', 'hinge2', 'pull2', 'legs3'];
 
 export const WHY = {
   raise: 'Gets you warm.', practise: 'Practises the movement before you load it.', mobilise: 'Gets your joints moving.',

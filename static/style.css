@@ -1765,9 +1765,13 @@ body:has(.workout, #view-recording.active, #onboarding-overlay:not(.hidden)) .he
 #view-exercise .guided-note { margin-top: 10px; }
 .exercise-cue { min-height: 28px; font-size: 20px; font-weight: 700; color: #facc15; text-align: center; }
 #view-exercise .btn-ghost[hidden], .workout-rest[hidden] { display: none; }
-.exercise-sets { list-style: none; padding: 0; margin: 20px 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); }
+.exercise-sets { list-style: none; padding: 0; margin: 20px 0; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); }
 .exercise-sets li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; font-size: 15px; }
 .exercise-sets li + li { border-top: 1px solid var(--border); }
+.plan-turns { margin: 16px 0 6px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.plan-turns + .exercise-sets { margin-top: 0; }
+.exercise-sets .is-drill { background: var(--surface-2); }
+.exercise-sets .plan-tag { font-weight: 700; color: var(--text); }
 .exercise-cue.is-good { color: #34d399; }
 /* The demo stays in the corner while they work. Text is large, to be read from across the room */
 .workout .movement-demo, .tile .movement-demo { margin: 0; padding: 0; background: none; }

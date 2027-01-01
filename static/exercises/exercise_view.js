@@ -349,6 +349,7 @@ export function createExerciseView(root, app) {
           ${needsCamera ? '<button class="btn-ghost" id="ex-flip"><span>Flip camera</span></button><button class="btn-ghost" id="ex-wide" hidden><span></span></button>' : ''}
           <button class="btn-primary" id="ex-set-done" hidden>Set done</button>
           <button class="btn-ghost" id="ex-skip" hidden><span>Skip rest</span></button>
+          <button class="btn-ghost" id="ex-skip-drill" hidden><span>Skip drill</span></button>
           <button class="btn-ghost" id="ex-finish"><span>Finish</span></button>
         </div></div>`;
     window.scrollTo(0, 0);
@@ -404,6 +405,7 @@ export function createExerciseView(root, app) {
     };
     $('#ex-finish').addEventListener('click', finish);
     $('#ex-set-done').addEventListener('click', () => workout.setDone());
+    $('#ex-skip-drill').addEventListener('click', () => { const words = workout.skipDrill(performance.now()); if (words) say(words); });
     $('#ex-skip').addEventListener('click', () => workout.skipRest(performance.now()));
     // Nobody touches the phone, so stop it going to sleep. Not every browser can
     const keepAwake = () => navigator.wakeLock?.request('screen').then(lock => { if (stopped) lock.release(); else wakeLock = lock; }).catch(() => {});
@@ -423,6 +425,7 @@ export function createExerciseView(root, app) {
       setText('.spine-step', s.heading);
       setText('.position-message', s.message);
       $('#ex-set-done').hidden = !workout.selfCounted;
+      $('#ex-skip-drill').hidden = !workout.inDrill;
       setText('.exercise-cue', stopCue?.text ?? s.cue?.text ?? '');
       $('.exercise-cue').classList.toggle('is-good', !!s.cue?.good);
       $('.position-bar').style.width = `${Math.round(s.progress * 100)}%`;
@@ -553,7 +556,8 @@ export function createExerciseView(root, app) {
         compare();
         await changeWorkout(saved).then(() => { note.textContent = 'Saved. See it under Progress, Workouts.'; }, () => { note.textContent = 'The new number could not be saved.'; });
       }));
-      plan.items.forEach(({ exercise }, item) => {
+      plan.items.forEach(({ exercise, drill }, item) => {
+        if (drill) return; // it's meant to be easy
         // Once for each exercise, even if the workout has it twice
         if (!saved.sets.some(s => s.exercise === exercise.id) || plan.items.findIndex(i => i.exercise.id === exercise.id) !== item) return;
         mountFeel($(`[data-feel="${item}"]`), exercise, lastLoad(earlier, exercise.id), async feel => {
@@ -580,6 +584,8 @@ export function createExerciseView(root, app) {
   }
 
   function showSummary(plan, done, tooSlow) {
+    // Drills the camera's findings added along the way
+    const added = [...new Map(done.filter(d => d.step.item >= plan.items.length).map(d => [d.step.item, { exercise: d.step.exercise }])).values()], everything = [...plan.items, ...added];
     const worked = done.filter(d => d.report.worked), ownCount = s => s.report.worked && s.result.count !== undefined;
     const exerciseHtml = ({ exercise }, item) => {
       const sets = done.filter(d => d.step.item === item);
@@ -592,7 +598,7 @@ export function createExerciseView(root, app) {
       const checked = sets.some(s => s.report.worked && s.report.checked);
       const backs = sets.filter(s => s.report.worked && s.result.back), shown = backs.filter(s => s.result.back.shapes?.length).at(-1);
       return `
-        ${plan.items.length > 1 ? `<h2 class="section-title">${escape(exercise.name)}</h2>` : ''}
+        ${everything.length > 1 ? `<h2 class="section-title">${escape(exercise.name)}</h2>` : ''}
         ${sets.length === 1 && plan.items.length === 1 && !ownCount(sets[0]) ? '' : sets.length ? `<ul class="exercise-sets">${sets.map(s => `<li><span>${s.report.set}</span><strong>${ownCount(s) ? `<label class="own-count"><input type="number" inputmode="numeric" min="1" max="500" value="${s.result.count}" data-count="${worked.indexOf(s)}" aria-label="Reps in ${s.report.set.toLowerCase()}"> reps</label>` : s.report.did}${s.report.checked && s.report.reps.length ? `<small>${s.report.reps.filter(r => r.ok).length} with good form</small>` : ''}</strong></li>`).join('')}</ul>` : '<p class="guided-lead">Not done this time.</p>'}
         ${checked ? seen.map(f => `<div class="link-card"><h3>${escape(f.name)}</h3><p>${often(f)}. ${escape(f.cue)}</p></div>`).join('') || `<div class="tile is-sun coach-tip">${faceHtml('is-light')}<p>No form problems seen from this camera view.</p></div>` : ''}
         ${sets.some(s => s.report.pace) ? `<div class="link-card"><h3>Tempo</h3>${sets.filter(s => s.report.pace).map(s => `<p>${sets.length > 1 ? `${s.report.set}: ` : ''}${escape(s.report.pace)}</p>`).join('')}</div>` : ''}
@@ -608,7 +614,7 @@ export function createExerciseView(root, app) {
         <h1>${worked.length ? 'Done' : 'Nothing recorded'}</h1>
         <p class="guided-lead">${escape(plan.name)}</p>
         ${worked.length ? scoreHtml(done) : ''}
-        ${plan.items.map(exerciseHtml).join('')}
+        ${everything.map(exerciseHtml).join('')}
         <div class="guided-actions">
           <button class="btn-primary" data-go="home">${leave === toHome ? 'Done' : leave.name}</button>
           <button class="guided-link" data-go="again">Do it again</button>

@@ -24,6 +24,8 @@ export const STARTER = {
   ],
 };
 
+/** How long a round of a superset rests at least, when a drill has used part of it, and what a drill added during the workout takes. */
+const EASY_S = 20, LIVE_DRILL = { between_s: 12, reps: 8, least_rest_s: 30 };
 const BETWEEN_S = 40, BETWEEN_WARM_UPS_S = 20; // to get from one exercise to the next
 const REP_S = 3.5, SET_UP_S = 6;               // only for estimating how long it takes
 const EXPLAIN_AFTER_MS = 7000; // lets the end-of-set message finish first
@@ -41,15 +43,44 @@ export const doseOf = ({ exercise, views, sets }) => ({ ...exercise.dose, sets: 
 
 const isWarmUp = e => e.planning.phase === 'warm-up';
 
-/** Every set of every exercise, in order. items: [{ exercise, view?, views?, sets?, first_side?, effort?, record?, side? }]. side does only that one */
-export function stepsOf(items) {
-  return items.flatMap(({ exercise, view = exercise.guide.views?.[0] ?? null, views, sets, first_side, effort, record, side = null }, item) => roundsOf({ ...doseOf({ exercise, views, sets }), first_side }).map((round, i) => ({
-    ...round, sets: doseOf({ exercise, views, sets }).sets, item, side: round.side ?? side, exercise: forSide(exercise, round.side ?? side), view: views?.[round.set - 1] ?? view, effort, record, first: i === 0, rest_s: i === 0 && item > 0 ? (isWarmUp(exercise) && isWarmUp(items[item - 1].exercise) ? BETWEEN_WARM_UPS_S : BETWEEN_S) : round.rest_s,
-  })));
+/** How long one set takes, roughly. */
+const workS = ({ dose }) => dose.seconds ?? dose.reps * (dose.tempo?.reduce((a, b) => a + b, 0.5) ?? REP_S);
+/** What is left of a rest after a drill. */
+const restAfter = (rest_s, drill, between_s) => Math.max(EASY_S, Math.round(rest_s - between_s - workS(drill)));
+
+/** The sets of one item. A drill between sets does one side at a time. */
+function setsOf({ exercise, view = exercise.guide.views?.[0] ?? null, views, sets, first_side, effort, record, side = null, drill, live }, item, name) {
+  const dose = doseOf({ exercise, views, sets });
+  const rounds = drill && dose.each_side ? roundsOf({ ...dose, first_side }).filter((_, i) => i % 4 === 0 || i % 4 === 3) : roundsOf({ ...dose, first_side });
+  return rounds.map((round, i) => ({
+    ...round, sets: dose.sets, item, side: round.side ?? side, exercise: name(exercise, round.side ?? side), view: views?.[round.set - 1] ?? view, effort, record, first: i === 0, ...(drill && { drill }), ...(live && { live }),
+  }));
+}
+
+/**
+ * Every set of every exercise, in order. items: [{ exercise, view?, views?, sets?, first_side?, effort?, record?, side?, group?, between_s?, drill?, live? }].
+ * side does only that one. Items next to each other with the same group take turns, one set each. A drill is done in the rest between rounds.
+ * name: fills in which side it is, which an estimate of the time can do without
+ */
+export function stepsOf(items, name = forSide) {
+  const blocks = [];
+  items.forEach((it, item) => { if (it.group && blocks.at(-1)?.group === it.group) blocks.at(-1).members.push([it, item]); else blocks.push({ group: it.group, members: [[it, item]] }); });
+  return blocks.flatMap(({ members }, b) => {
+    const arrive = it => (b === 0 ? 0 : isWarmUp(it.exercise) && isWarmUp(items[members[0][1] - 1].exercise) ? BETWEEN_WARM_UPS_S : BETWEEN_S);
+    if (members.length === 1) { const [[it, item]] = members; return setsOf(it, item, name).map(s => (s.first ? { ...s, rest_s: arrive(it) } : s)); }
+    const lists = members.map(([it, item]) => setsOf(it, item, name)), full = Math.max(...members.filter(([it]) => !it.drill).map(([it]) => it.exercise.dose.rest_s)), steps = [];
+    for (let set = 1; set <= Math.max(...lists.map(l => l.at(-1).set)); set++) lists.forEach((list, m) => list.filter(s => s.set === set).forEach((s, j) => {
+      const [it] = members[m], before = steps.at(-1);
+      // The second side follows straight on, and a new exercise needs time to be explained
+      const rest_s = !before ? arrive(it) : j > 0 ? s.rest_s : s.first ? (it.drill ? BETWEEN_WARM_UPS_S : BETWEEN_S) : before.drill ? restAfter(full, before.exercise, before.rest_s) : set > before.set ? full : it.between_s;
+      steps.push({ ...s, rest_s, turns: true, ...(!before && { opens: true }), ...(before?.drill && { full_rest_s: full }) });
+    }));
+    return steps;
+  });
 }
 
 /** Roughly how long it takes, in minutes. */
-export const minutesOf = items => Math.round(stepsOf(items).reduce((s, x) => s + x.rest_s + SET_UP_S + (x.exercise.dose.seconds ?? x.exercise.dose.reps * (x.exercise.dose.tempo?.reduce((a, b) => a + b, 0.5) ?? REP_S)), 0) / 60);
+export const minutesOf = items => Math.round(stepsOf(items, e => e).reduce((s, x) => s + x.rest_s + SET_UP_S + workS(x.exercise), 0) / 60);
 
 export const stepName = s => [`Set ${s.set} of ${s.sets}`, s.side && `${s.side} side`].filter(Boolean).join(', ');
 
@@ -82,7 +113,7 @@ function handIsUp(l) {
 
 /** @param {(exercise: Object, view: string) => Object|null} [referenceOf] - a coach's reps to compare with */
 export function createWorkout(items, limits, baseline = null, referenceOf = () => null) {
-  const steps = stepsOf(items), done = [];
+  const steps = stepsOf(items), done = [], added = []; // added: drills put in during the workout
   let index = 0, coach = null, rest = null, over = false;
   let spoken = null, cue = null, side = null;
   const guide = createGuide(text => { spoken = text; });
@@ -95,10 +126,30 @@ export function createWorkout(items, limits, baseline = null, referenceOf = () =
     index++;
   }
 
+  /** When the camera kept seeing a fault, the next rest gets a drill for it. @returns {string} why, to say */
+  function addDrill({ step, result }) {
+    const next = steps[index], drill = step.live?.[result.focus];
+    if (!drill || next.item !== step.item || next.set === step.set || next.rest_s < LIVE_DRILL.least_rest_s) return '';
+    const sided = drill.dose.each_side, side = sided ? step.side ?? /^(left|right)-/.exec(result.focus)?.[1] ?? (step.set % 2 ? 'left' : 'right') : null;
+    const { each_side, ...own } = drill.dose, dose = { ...own, sets: 1, ...(own.reps && { reps: Math.min(LIVE_DRILL.reps, own.reps) }) };
+    if (!added.includes(drill.id)) added.push(drill.id);
+    const item = items.length + added.indexOf(drill.id), first = !done.some(d => d.step.item === item);
+    const put = { set: step.set, sets: next.sets - 1, side, item, exercise: forSide({ ...drill, dose }, side), view: drill.guide.views?.[0] ?? null, drill: true, first, rest_s: first ? BETWEEN_WARM_UPS_S : LIVE_DRILL.between_s };
+    steps.splice(index, 0, put);
+    steps[index + 1] = { ...next, full_rest_s: next.rest_s, rest_s: restAfter(next.rest_s, put.exercise, put.rest_s) };
+    return `${step.exercise.tracking.faults.find(f => f.id === result.focus).name} on some reps, so here is something to help. `;
+  }
+
   /** @returns {string} what to say as the rest begins */
   function startRest(now) {
-    const next = steps[index], last = done.at(-1), changes = next.item !== last.step.item;
-    rest = { from: now, until: now + next.rest_s * 1000, next, changes, report: last.report, explained: !changes, counted: null, handSince: null };
+    const last = done.at(-1), why = addDrill(last), next = steps[index], changes = next.item !== last.step.item, known = done.some(d => d.step.item === next.item);
+    rest = { from: now, until: now + next.rest_s * 1000, next, changes, known, report: last.report, explained: known, counted: null, handSince: null };
+    if (next.drill && changes) return `Set done. ${why}While you rest: ${next.exercise.name}${next.side ? `, ${next.side} side` : ''}.`;
+    if (known && changes) { // back to one they take turns with
+      const before = done.findLast(d => d.step.item === next.item), cue = next.exercise.tracking?.faults?.find(f => f.id === before.result.focus)?.cue;
+      return [`${last.step.drill ? 'Good' : 'Set done'}. ${next.rest_s >= 20 ? 'Rest for' : 'In'} ${next.rest_s} seconds${next.rest_s >= 20 ? '. Next' : ''}: ${next.exercise.name}, ${stepName(next).toLowerCase()}.`, facingWords(next), cue].filter(Boolean).join(' ');
+    }
+    if (changes && next.turns && last.step.turns && !next.opens) return `Set done. Next, before you repeat it: ${next.exercise.name}, in ${next.rest_s} seconds.`;
     if (changes) return `${last.step.exercise.name} done. Rest for ${next.rest_s} seconds. Next: ${next.exercise.name}.`;
     if (next.side && next.side !== last.step.side && next.rest_s <= 8) return `Switch to your ${next.side} side.${next.view === 'lateral' ? ' Turn around, so it is nearest the phone.' : ''}`;
     if (next.view !== last.step.view) return `Set done. Rest for ${next.rest_s} seconds. For the next set, ${lowerFirst(facingWords(next))}${next.view === 'lateral' ? ' Keep your arms out in front, clear of your back.' : ''}`;
@@ -120,7 +171,7 @@ export function createWorkout(items, limits, baseline = null, referenceOf = () =
     }
     if (left <= 3 && left > 0 && left !== rest.counted) { rest.counted = left; say = `${left}`; }
     if (now >= rest.until) { rest = null; return null; }
-    return { mode: 'rest', heading: `Next: ${rest.changes ? next.exercise.name : stepName(next)}`, message, progress: (now - rest.from) / (next.rest_s * 1000), look: 'good', cue: null, say, rest };
+    return { mode: 'rest', heading: `${next.drill ? 'While you rest' : 'Next'}: ${!rest.changes ? stepName(next) : rest.known ? `${next.exercise.name}, ${stepName(next).toLowerCase()}` : next.exercise.name}`, message, progress: (now - rest.from) / (next.rest_s * 1000), look: 'good', cue: null, say, rest };
   }
 
   return {
@@ -141,6 +192,20 @@ export function createWorkout(items, limits, baseline = null, referenceOf = () =
     get selfCounted() { return !over && !rest && !!steps[index].exercise.dose.reps && steps[index].exercise.coaching === 'guided'; },
     setDone() { if (!over && !rest) coach?.setDone?.(); },
     skipRest(now) { if (rest) rest.until = now; },
+    /** True before and during a drill between sets. */
+    get inDrill() { return !over && !!(rest?.next ?? steps[index]).drill; },
+    /** Leave out this drill and just rest. @returns {string} what to say */
+    skipDrill(now) {
+      if (!this.inDrill) return '';
+      coach = null; cue = null;
+      const from = rest?.from ?? now;
+      steps.splice(index, 1);
+      const next = steps[index];
+      steps[index] = { ...next, rest_s: next.full_rest_s ?? next.rest_s };
+      const last = done.at(-1), changes = steps[index].item !== last.step.item;
+      rest = { from, until: from + steps[index].rest_s * 1000, next: steps[index], changes, known: true, report: last.report, explained: true, counted: null, handSince: null };
+      return `OK. Just rest. Next: ${next.exercise.name}.`;
+    },
     /** Stop here, keeping what was done. */
     end() {
       if (over) return;

@@ -24,6 +24,10 @@ const PEOPLE = [
   ['Beginner, stiff ankles and short overhead reach, mobility goal', { goals: ['mobility'], findings: [f('restricted_dorsiflexion', 'severe', 'left'), f('shoulder_reach', 'moderate', 'right', { seen_in: ['overhead'] })] }],
   ['Beginner with knee pain, band and mat', { pain: ['Knee'], equipment: ['mat', 'band'] }],
   ['Intermediate with lower back pain, full gym', { level: 2, pain: ['Lower back'], equipment: GYM }],
+  ['Intermediate, strength, 75 minutes, full gym, knees move inward and stiff ankles', { level: 2, minutes: 75, equipment: GYM, findings: [f('knee_valgus'), f('heel_rise')] }],
+  ['Intermediate, endurance, 40 minutes, trisets', { level: 2, minutes: 40, goals: ['endurance'], equipment: GYM, findings: [f('shoulder_reach', 'moderate', 'right', { seen_in: ['overhead'] })] }],
+  ['Advanced, strength, 90 minutes, full gym, nothing found', { level: 3, minutes: 90, equipment: GYM, history: [good('squat'), good('romanian-deadlift')] }],
+  ['Beginner, one hour, mat only', { minutes: 60 }],
 ];
 
 for (const [who, change] of PEOPLE) {
@@ -32,8 +36,8 @@ for (const [who, change] of PEOPLE) {
   if (plan.status !== 'ok') { console.log(plan.message ?? plan.problems); continue; }
   console.log(`Asked for ${change.minutes ?? base.minutes} minutes, takes about ${plan.minutes}. ${workoutItems(plan, library).length} exercises.\n\n| Part | Exercise | Dose | Rest | Why |\n|---|---|---|---|---|`);
   for (const i of plan.items) {
-    const side = library.find(e => e.id === i.exercise).dose.each_side ? ` each side${i.first_side ? `, ${i.first_side} first` : ''}` : '';
-    console.log(`| ${i.role} | ${name(i.exercise)} | ${i.sets} × ${i.reps ?? `${i.seconds} s`}${side}${i.tempo ? `, ${tempoText(i.tempo)}` : ''} | ${i.rest_s} s | ${i.reason}${i.effort ? ` *${i.effort}*` : ''} |`);
+    const side = library.find(e => e.id === i.exercise).dose.each_side ? ` ${i.drill ? 'one side each time' : 'each side'}${i.first_side ? `, ${i.first_side} first` : ''}` : '';
+    console.log(`| ${i.role}${i.group ? ` ${i.group}` : ''}${i.drill ? ', while resting' : ''} | ${name(i.exercise)} | ${i.sets} × ${i.reps ?? `${i.seconds} s`}${side}${i.tempo ? `, ${tempoText(i.tempo)}` : ''} | ${i.rest_s} s | ${i.reason}${i.effort ? ` *${i.effort}*` : ''} |`);
   }
   if (plan.left_out.length) console.log(`\n**Left out**\n${plan.left_out.map(l => `- ${l.name}: ${l.reason}`).join('\n')}`);
   if (plan.advice.length) console.log(`\n**Advice**\n${plan.advice.map(a => `- ${a}`).join('\n')}`);
