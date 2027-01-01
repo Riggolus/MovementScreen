@@ -39,15 +39,27 @@ The first two are the library. The last two are chosen for each person when a pr
 - Pain areas, level, safety words and setup are set for each variation.
 - A test checks that a variation keeps its parent's rules, so the two can't drift apart.
 
+## Categories within a pattern (C, built in v104)
+Squats, hinges and bridges have the same categories. A staggered or single-leg exercise belongs under its pattern, but is judged in its own way, so it never uses the technique of one on both feet.
+
+| Pattern | Both feet | Staggered | One leg |
+|---|---|---|---|
+| **Squat** | The squat family, wide squat | Split squats | One-leg sit to stand |
+| **Hinge** | Soft-knee, traditional, sumo | Staggered deadlift | Single-leg deadlift |
+| **Bridge** | Glute bridge, hip thrust | | One-leg and marching bridge |
+
+**Lunges, step-ups, the side lunge and one-leg balance are patterns of their own (C),** without these categories. In a split squat the feet stay where they are, so it stays with the squats (?).
+
+`planning.family` and `planning.stance` hold this. My plan doesn't use it: it still picks from the same groups as before.
+
 ## The hinge families (built in v103)
 **In every hinge the hips travel back. In a squat they travel down (C).** But hinges aren't one movement: how much the knees bend, and how wide the feet are, makes them different patterns (C).
 
 | Movement | Knees | Variations | Camera |
 |---|---|---|---|
-| **Soft-knee hinge** (hip hinge) | Stay almost still | Romanian deadlift, bodyweight and barbell good morning | Checked from the side |
-| **Traditional deadlift** (barbell) | Bend to reach the floor | Kettlebell deadlift | Checked from the side, with limits of its own |
+| **Soft-knee hinge** (hip hinge) | Stay almost still | Romanian and stiff-leg deadlift, bodyweight and barbell good morning | Checked from the side |
+| **Traditional deadlift** (barbell) | Bend to reach the floor | Kettlebell and trap bar deadlift | Checked from the side, with limits of its own |
 | **Sumo deadlift** | Bend outwards over wide feet | Kettlebell sumo deadlift | Demo and timer, or count your own reps |
-| Single-leg deadlift | One soft knee | | As before |
 | Kettlebell swing | Soft, and fast | | As before |
 
 **What studies measured**
@@ -60,7 +72,7 @@ The first two are the library. The last two are chosen for each person when a pr
 | Traditional, light | 103 to 108° | | Schellenberg 2013 |
 | Traditional, start of a powerlifter's pull | about 55° | 58° ± 7, next to 41° ± 6 in their squat | Hales 2009. The knee angle is quoted from a review |
 
-**Limits for the traditional deadlift (?)** These are my choice, set just outside those averages. They were only tried on simulated people.
+**Limits for the traditional deadlift (C, for now)** These are set just outside those averages. They were only tried on simulated people.
 
 | Says | When |
 |---|---|
@@ -74,7 +86,9 @@ The Romanian's own limit didn't change: over 50° is too much knee bend.
 - **Big plates may hide the legs** from the side. Try the kettlebell deadlift first, then the barbell.
 - **Tempo** can be set for the first two families on the exercise's page. My plan doesn't set one, as the tempos there were approved for squats.
 - **Before any of these go into My plan,** they need adding to the ones held back when someone's back rounds in a hinge (rule S5 in plan-rules.md).
-- **Still to decide (?):** the stiff-leg deadlift (straighter knees than a Romanian), the trap bar deadlift (between a deadlift and a squat, with more knee bend), and whether the staggered deadlift belongs to the single-leg or the Romanian family. Glute bridges and hip thrusts lift the hips up, so they will be their own family.
+- **The stiff-leg deadlift is a movement of its own, strictly speaking, but counts as a Romanian variation (C).** Its one difference is a lower limit for the knees, 30° (?).
+- **The trap bar deadlift is the same movement as the traditional one (C),** so it has the same limits. Studies did find somewhat more knee bend with it, so watch for "Hips going down, not back" being said too often.
+- Glute bridges and hip thrusts lift the hips up, so they will be their own family.
 
 Sources: [Lee 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC6323186/), [Schellenberg 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3878967), [Hales 2009](https://journals.lww.com/nsca-jscr/fulltext/2009/12000/kinematic_analysis_of_the_powerlifting_style_squat.21.aspx), [review of deadlift variations](https://www.ksep-es.org/journal/view.php?number=1081), [Escamilla 2000](https://pubmed.ncbi.nlm.nih.gov/10912892/), [sumo and traditional compared, 2025](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12148905/), [hips back or hips down](https://www.strongfirst.com/is-that-a-squat-or-a-hinge/). Escamilla, Hales and Schellenberg were read as summaries, not in full.
 

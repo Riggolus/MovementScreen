@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "split-squat",
-  "version": 3,
+  "version": 4,
   "name": "Split squat",
   "summary": "Leg strength, one side at a time, so differences show",
   "coaching": "coached",
@@ -9,6 +9,8 @@
   "planning": {
     "phase": "main",
     "pattern": "single-leg",
+    "family": "squat",
+    "stance": "staggered",
     "goals": ["strength", "balance"],
     "equipment": [],
     "muscles": ["quads", "glutes"],

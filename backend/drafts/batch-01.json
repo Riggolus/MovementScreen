@@ -2311,7 +2311,9 @@
       "Knee",
       "Hip"
      ],
-     "helps": []
+     "helps": [],
+     "family": "squat",
+     "stance": "staggered"
     },
     "guide": {
      "demo": {
@@ -2733,9 +2735,9 @@
      "safety": "Stop as soon as your back wants to round."
     },
     "dose": {
-     "sets": 1,
+     "sets": 2,
      "reps": 8,
-     "rest_s": 30
+     "rest_s": 60
     },
     "tracking": {
      "start_say": "Go. Push your hips back.",
@@ -3072,9 +3074,9 @@
      "safety": "Start with the empty bar, inside a rack with safety bars. Stop if your back rounds."
     },
     "dose": {
-     "sets": 1,
+     "sets": 2,
      "reps": 8,
-     "rest_s": 30
+     "rest_s": 60
     },
     "tracking": {
      "start_say": "Go. Push your hips back.",
@@ -3107,6 +3109,346 @@
        "now": "Hips back",
        "measure": "knee_bend",
        "over": 50,
+       "during": "bottom"
+      },
+      {
+       "id": "shallow",
+       "name": "Stopped early",
+       "cue": "Hinge a little further, if it's comfortable.",
+       "measure": "trunk_lean",
+       "under": 50,
+       "during": "peak"
+      }
+     ]
+    },
+    "parent": "hip-hinge"
+   }
+  },
+  {
+   "like": "hip-hinge",
+   "exercise": {
+    "format": 1,
+    "id": "stiff-leg-deadlift",
+    "version": 1,
+    "name": "Stiff-leg deadlift",
+    "summary": "A Romanian deadlift with straighter legs, for a longer stretch of your hamstrings",
+    "coaching": "coached",
+    "review": {
+     "status": "draft"
+    },
+    "planning": {
+     "phase": "main",
+     "pattern": "hinge",
+     "goals": [
+      "strength"
+     ],
+     "equipment": [
+      [
+       "dumbbell",
+       "kettlebell",
+       "barbell"
+      ]
+     ],
+     "muscles": [
+      "hamstrings",
+      "glutes",
+      "back"
+     ],
+     "level": 3,
+     "easier": [
+      "romanian-deadlift"
+     ],
+     "harder": [],
+     "avoid_with_pain": [
+      "Lower back"
+     ],
+     "helps": []
+    },
+    "guide": {
+     "demo": {
+      "seconds": 4,
+      "poses": [
+       {
+        "head": [43.8, -128.9],
+        "trunk": [
+         [-12.7, -88.8],
+         [30.5, -114]
+        ],
+        "nearArm": [
+         [30.5, -114],
+         [29.4, -85],
+         [28.5, -60]
+        ],
+        "farArm": [
+         [30.5, -114],
+         [29.4, -85],
+         [28.5, -60]
+        ],
+        "nearLeg": [
+         [-12.7, -88.8],
+         [0.7, -48],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-12.7, -88.8],
+         [0.7, -48],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [50.8, -112.4],
+        "trunk": [
+         [-15, -88.5],
+         [32, -105.6]
+        ],
+        "nearArm": [
+         [32, -105.6],
+         [30.5, -76.6],
+         [29.2, -51.7]
+        ],
+        "farArm": [
+         [32, -105.6],
+         [30.5, -76.6],
+         [29.2, -51.7]
+        ],
+        "nearLeg": [
+         [-15, -88.5],
+         [-0.6, -48],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-15, -88.5],
+         [-0.6, -48],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [43.8, -128.9],
+        "trunk": [
+         [-12.7, -88.8],
+         [30.5, -114]
+        ],
+        "nearArm": [
+         [30.5, -114],
+         [29.4, -85],
+         [28.5, -60]
+        ],
+        "farArm": [
+         [30.5, -114],
+         [29.4, -85],
+         [28.5, -60]
+        ],
+        "nearLeg": [
+         [-12.7, -88.8],
+         [0.7, -48],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-12.7, -88.8],
+         [0.7, -48],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [30.4, -148.2],
+        "trunk": [
+         [-7.5, -89.6],
+         [21.9, -130.1]
+        ],
+        "nearArm": [
+         [21.9, -130.1],
+         [21.9, -101.1],
+         [21.9, -76.1]
+        ],
+        "farArm": [
+         [21.9, -130.1],
+         [21.9, -101.1],
+         [21.9, -76.1]
+        ],
+        "nearLeg": [
+         [-7.5, -89.6],
+         [2.8, -47.9],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-7.5, -89.6],
+         [2.8, -47.9],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [11.3, -159.1],
+        "trunk": [
+         [-2.2, -90.5],
+         [8.3, -139.3]
+        ],
+        "nearArm": [
+         [8.3, -139.3],
+         [9.4, -110.3],
+         [10.3, -85.4]
+        ],
+        "farArm": [
+         [8.3, -139.3],
+         [9.4, -110.3],
+         [10.3, -85.4]
+        ],
+        "nearLeg": [
+         [-2.2, -90.5],
+         [3.6, -47.8],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-2.2, -90.5],
+         [3.6, -47.8],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [2.2, -160.8],
+        "trunk": [
+         [0, -90.8],
+         [1.7, -140.8]
+        ],
+        "nearArm": [
+         [1.7, -140.8],
+         [3.3, -111.8],
+         [4.6, -86.8]
+        ],
+        "farArm": [
+         [1.7, -140.8],
+         [3.3, -111.8],
+         [4.6, -86.8]
+        ],
+        "nearLeg": [
+         [0, -90.8],
+         [2.9, -47.9],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [0, -90.8],
+         [2.9, -47.9],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [11.3, -159.1],
+        "trunk": [
+         [-2.2, -90.5],
+         [8.3, -139.3]
+        ],
+        "nearArm": [
+         [8.3, -139.3],
+         [9.4, -110.3],
+         [10.3, -85.4]
+        ],
+        "farArm": [
+         [8.3, -139.3],
+         [9.4, -110.3],
+         [10.3, -85.4]
+        ],
+        "nearLeg": [
+         [-2.2, -90.5],
+         [3.6, -47.8],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-2.2, -90.5],
+         [3.6, -47.8],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [30.4, -148.2],
+        "trunk": [
+         [-7.5, -89.6],
+         [21.9, -130.1]
+        ],
+        "nearArm": [
+         [21.9, -130.1],
+         [21.9, -101.1],
+         [21.9, -76.1]
+        ],
+        "farArm": [
+         [21.9, -130.1],
+         [21.9, -101.1],
+         [21.9, -76.1]
+        ],
+        "nearLeg": [
+         [-7.5, -89.6],
+         [2.8, -47.9],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-7.5, -89.6],
+         [2.8, -47.9],
+         [0, -6],
+         [15, -1]
+        ]
+       }
+      ]
+     },
+     "steps": [
+      "Hold the weight in front of your thighs, with your feet hip-width apart and only a slight bend in your knees.",
+      "Push your hips back and lower the weight, keeping your back flat and your knees as they are.",
+      "Stop when you feel your hamstrings, then drive your hips forward to stand up."
+     ],
+     "camera": "Phone between knee and hip height, about 2.5 m away. Let your arms hang in front, clear of your back.",
+     "views": [
+      "lateral"
+     ],
+     "safety": "Use less weight than for a Romanian deadlift. Don't lock your knees, and stop if your back rounds."
+    },
+    "dose": {
+     "sets": 2,
+     "reps": 8,
+     "rest_s": 60
+    },
+    "tracking": {
+     "start_say": "Go. Push your hips back.",
+     "position": [
+      {
+       "measure": "trunk_lean",
+       "max": 20,
+       "say": "Stand up tall"
+      },
+      {
+       "measure": "knee_bend",
+       "max": 35,
+       "say": "Straighten your legs a little"
+      }
+     ],
+     "reps": {
+      "lateral": {
+       "measure": "trunk_lean",
+       "tried_at": 28,
+       "up_at": 32,
+       "down_at": 42
+      }
+     },
+     "missed_say": "Not far enough to count. Push your hips further back.",
+     "faults": [
+      {
+       "id": "squatting",
+       "name": "Knees bent too much",
+       "cue": "Keep your legs straighter, with just a soft bend.",
+       "now": "Legs straighter",
+       "measure": "knee_bend",
+       "over": 30,
        "during": "bottom"
       },
       {
@@ -3826,6 +4168,357 @@
    }
   },
   {
+   "like": "barbell-deadlift",
+   "exercise": {
+    "format": 1,
+    "id": "trap-bar-deadlift",
+    "version": 1,
+    "name": "Trap bar deadlift",
+    "summary": "The traditional deadlift, standing inside the bar with a handle on each side",
+    "coaching": "coached",
+    "review": {
+     "status": "draft"
+    },
+    "planning": {
+     "phase": "main",
+     "pattern": "hinge",
+     "goals": [
+      "strength"
+     ],
+     "equipment": [
+      "trap bar"
+     ],
+     "muscles": [
+      "glutes",
+      "hamstrings",
+      "quads",
+      "back"
+     ],
+     "level": 2,
+     "easier": [
+      "romanian-deadlift",
+      "kettlebell-deadlift"
+     ],
+     "harder": [
+      "barbell-deadlift"
+     ],
+     "avoid_with_pain": [
+      "Knee",
+      "Hip",
+      "Lower back"
+     ],
+     "helps": []
+    },
+    "guide": {
+     "demo": {
+      "seconds": 4,
+      "poses": [
+       {
+        "head": [25, -113.2],
+        "trunk": [
+         [-23.8, -63.7],
+         [13.8, -96.7]
+        ],
+        "nearArm": [
+         [13.8, -96.7],
+         [14, -67.7],
+         [14.2, -42.7]
+        ],
+        "farArm": [
+         [13.8, -96.7],
+         [14, -67.7],
+         [14.2, -42.7]
+        ],
+        "nearLeg": [
+         [-23.8, -63.7],
+         [15, -45.2],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-23.8, -63.7],
+         [15, -45.2],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [26.8, -101.6],
+        "trunk": [
+         [-28, -59],
+         [13.9, -86.2]
+        ],
+        "nearArm": [
+         [13.9, -86.2],
+         [13.9, -57.2],
+         [13.9, -32.2]
+        ],
+        "farArm": [
+         [13.9, -86.2],
+         [13.9, -57.2],
+         [13.9, -32.2]
+        ],
+        "nearLeg": [
+         [-28, -59],
+         [13, -45.9],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-28, -59],
+         [13, -45.9],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [25, -113.2],
+        "trunk": [
+         [-23.8, -63.7],
+         [13.8, -96.7]
+        ],
+        "nearArm": [
+         [13.8, -96.7],
+         [14, -67.7],
+         [14.2, -42.7]
+        ],
+        "farArm": [
+         [13.8, -96.7],
+         [14, -67.7],
+         [14.2, -42.7]
+        ],
+        "nearLeg": [
+         [-23.8, -63.7],
+         [15, -45.2],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-23.8, -63.7],
+         [15, -45.2],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [17.7, -137],
+        "trunk": [
+         [-14, -74.7],
+         [10.6, -118.3]
+        ],
+        "nearArm": [
+         [10.6, -118.3],
+         [11.4, -89.3],
+         [12, -64.3]
+        ],
+        "farArm": [
+         [10.6, -118.3],
+         [11.4, -89.3],
+         [12, -64.3]
+        ],
+        "nearLeg": [
+         [-14, -74.7],
+         [16.6, -44.6],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-14, -74.7],
+         [16.6, -44.6],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [7.2, -154.8],
+        "trunk": [
+         [-4.2, -85.8],
+         [4.7, -135]
+        ],
+        "nearArm": [
+         [4.7, -135],
+         [6, -106],
+         [7.1, -81]
+        ],
+        "farArm": [
+         [4.7, -135],
+         [6, -106],
+         [7.1, -81]
+        ],
+        "nearLeg": [
+         [-4.2, -85.8],
+         [12.4, -46.1],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-4.2, -85.8],
+         [12.4, -46.1],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [2.2, -160.5],
+        "trunk": [
+         [0, -90.5],
+         [1.7, -140.5]
+        ],
+        "nearArm": [
+         [1.7, -140.5],
+         [3.3, -111.5],
+         [4.6, -86.5]
+        ],
+        "farArm": [
+         [1.7, -140.5],
+         [3.3, -111.5],
+         [4.6, -86.5]
+        ],
+        "nearLeg": [
+         [0, -90.5],
+         [4.6, -47.7],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [0, -90.5],
+         [4.6, -47.7],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [7.2, -154.8],
+        "trunk": [
+         [-4.2, -85.8],
+         [4.7, -135]
+        ],
+        "nearArm": [
+         [4.7, -135],
+         [6, -106],
+         [7.1, -81]
+        ],
+        "farArm": [
+         [4.7, -135],
+         [6, -106],
+         [7.1, -81]
+        ],
+        "nearLeg": [
+         [-4.2, -85.8],
+         [12.4, -46.1],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-4.2, -85.8],
+         [12.4, -46.1],
+         [0, -6],
+         [15, -1]
+        ]
+       },
+       {
+        "head": [17.7, -137],
+        "trunk": [
+         [-14, -74.7],
+         [10.6, -118.3]
+        ],
+        "nearArm": [
+         [10.6, -118.3],
+         [11.4, -89.3],
+         [12, -64.3]
+        ],
+        "farArm": [
+         [10.6, -118.3],
+         [11.4, -89.3],
+         [12, -64.3]
+        ],
+        "nearLeg": [
+         [-14, -74.7],
+         [16.6, -44.6],
+         [0, -6],
+         [15, -1]
+        ],
+        "farLeg": [
+         [-14, -74.7],
+         [16.6, -44.6],
+         [0, -6],
+         [15, -1]
+        ]
+       }
+      ]
+     },
+     "steps": [
+      "Stand in the middle of the bar and lift it once to stand tall. Your reps count from there.",
+      "Push your hips back, then bend your knees to lower the bar to the floor.",
+      "Keep your back flat and your stomach braced, and push the floor away to stand up."
+     ],
+     "camera": "Phone at knee height, about 2.5 m away. Stand side-on, with your whole body in view.",
+     "views": [
+      "lateral"
+     ],
+     "safety": "Hold the handles in the middle, so the bar stays level. Stop if your back rounds."
+    },
+    "dose": {
+     "sets": 2,
+     "reps": 8,
+     "rest_s": 60
+    },
+    "tracking": {
+     "start_say": "Go. Hips back, then bend your knees to reach the floor.",
+     "position": [
+      {
+       "measure": "trunk_lean",
+       "max": 20,
+       "say": "Stand up tall"
+      },
+      {
+       "measure": "knee_bend",
+       "max": 35,
+       "say": "Straighten your legs a little"
+      }
+     ],
+     "reps": {
+      "lateral": {
+       "measure": "trunk_lean",
+       "tried_at": 20,
+       "up_at": 26,
+       "down_at": 36
+      }
+     },
+     "missed_say": "Not far enough to count. Push your hips back and go down to the floor.",
+     "faults": [
+      {
+       "id": "squatting",
+       "name": "Squatting instead of hinging",
+       "cue": "Push your hips back more, and bend your knees less.",
+       "now": "Hips back",
+       "measure": "knee_bend",
+       "over": 115,
+       "during": "bottom"
+      },
+      {
+       "id": "upright",
+       "name": "Hips going down, not back",
+       "cue": "Push your hips back, and let your chest come forward.",
+       "measure": "trunk_lean",
+       "under": 44,
+       "during": "bottom",
+       "unless": "squatting"
+      },
+      {
+       "id": "straight-legs",
+       "name": "Legs too straight",
+       "cue": "Bend your knees more as you reach for the floor.",
+       "measure": "knee_bend",
+       "under": 45,
+       "during": "bottom"
+      }
+     ]
+    },
+    "parent": "barbell-deadlift"
+   }
+  },
+  {
    "like": "single-leg-deadlift",
    "exercise": {
     "format": 1,
@@ -3866,7 +4559,9 @@
       "Hip",
       "Lower back"
      ],
-     "helps": []
+     "helps": [],
+     "family": "hinge",
+     "stance": "staggered"
     },
     "guide": {
      "demo": {
@@ -6611,7 +7306,8 @@
       "Knee",
       "Hip"
      ],
-     "helps": []
+     "helps": [],
+     "family": "lunge"
     },
     "guide": {
      "demo": {
@@ -6800,7 +7496,8 @@
       "Knee",
       "Hip"
      ],
-     "helps": []
+     "helps": [],
+     "family": "lunge"
     },
     "guide": {
      "demo": {
@@ -6987,7 +7684,8 @@
       "Knee",
       "Hip"
      ],
-     "helps": []
+     "helps": [],
+     "family": "lunge"
     },
     "guide": {
      "demo": {
@@ -7175,7 +7873,8 @@
       "Knee",
       "Hip"
      ],
-     "helps": []
+     "helps": [],
+     "family": "step-up"
     },
     "guide": {
      "demo": {
@@ -7492,7 +8191,9 @@
       "Knee",
       "Hip"
      ],
-     "helps": []
+     "helps": [],
+     "family": "squat",
+     "stance": "staggered"
     },
     "guide": {
      "demo": {
@@ -7802,7 +8503,8 @@
       "Knee",
       "Hip"
      ],
-     "helps": []
+     "helps": [],
+     "family": "lunge"
     },
     "guide": {
      "demo": {
@@ -7999,7 +8701,9 @@
       "Knee",
       "Hip"
      ],
-     "helps": []
+     "helps": [],
+     "family": "squat",
+     "stance": "single"
     },
     "guide": {
      "demo": {
@@ -8307,7 +9011,8 @@
      "avoid_with_pain": [
       "Foot or ankle"
      ],
-     "helps": []
+     "helps": [],
+     "family": "balance"
     },
     "guide": {
      "demo": {
@@ -8437,7 +9142,9 @@
      "avoid_with_pain": [
       "Lower back"
      ],
-     "helps": []
+     "helps": [],
+     "family": "bridge",
+     "stance": "single"
     },
     "guide": {
      "demo": {
@@ -9054,7 +9761,9 @@
      "avoid_with_pain": [
       "Lower back"
      ],
-     "helps": []
+     "helps": [],
+     "family": "bridge",
+     "stance": "single"
     },
     "guide": {
      "demo": {

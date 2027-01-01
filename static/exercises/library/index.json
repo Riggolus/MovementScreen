@@ -8,7 +8,7 @@
     { "id": "hip-hinge", "version": 3, "name": "Hip hinge", "summary": "Practises bending at the hips before squats and rows", "coaching": "coached", "phase": "warm-up", "pattern": "hinge" },
     { "id": "cat-cow", "version": 3, "name": "Cat-cow", "summary": "Gets your spine moving before you load it", "coaching": "guided", "phase": "warm-up", "pattern": "mobility" },
     { "id": "glute-bridge", "version": 3, "name": "Glute bridge", "summary": "Wakes up and strengthens your glutes", "coaching": "coached", "phase": "main", "pattern": "hinge" },
-    { "id": "split-squat", "version": 3, "name": "Split squat", "summary": "Leg strength, one side at a time, so differences show", "coaching": "coached", "phase": "main", "pattern": "single-leg" },
+    { "id": "split-squat", "version": 4, "name": "Split squat", "summary": "Leg strength, one side at a time, so differences show", "coaching": "coached", "phase": "main", "pattern": "single-leg" },
     { "id": "single-arm-row", "version": 4, "name": "Single-arm bent-over row", "summary": "Upper back strength, one arm at a time, with a dumbbell or kettlebell", "coaching": "coached", "phase": "main", "pattern": "pull" },
     { "id": "push-up", "version": 3, "name": "Push-up", "summary": "Chest, shoulders and arms, with your body line checked", "coaching": "coached", "phase": "main", "pattern": "push" },
     { "id": "side-plank", "version": 3, "name": "Side plank", "summary": "Side core strength, compared between sides", "coaching": "coached", "phase": "main", "pattern": "core" },
@@ -22,7 +22,7 @@
     { "id": "bird-dog", "version": 1, "name": "Bird dog", "summary": "Teaches your trunk to stay still while your arms and legs move", "coaching": "guided", "phase": "main", "pattern": "core" },
     { "id": "band-walk", "version": 1, "name": "Sideways band walk", "summary": "Works the hip muscles that keep your knees in line", "coaching": "guided", "phase": "main", "pattern": "accessory" },
     { "id": "calf-raise", "version": 1, "name": "Calf raise", "summary": "Strengthens your calves and ankles", "coaching": "guided", "phase": "main", "pattern": "accessory" },
-    { "id": "side-lunge", "version": 1, "name": "Side to side lunge", "summary": "Strength and hip movement from side to side", "coaching": "guided", "phase": "main", "pattern": "single-leg" },
+    { "id": "side-lunge", "version": 2, "name": "Side to side lunge", "summary": "Strength and hip movement from side to side", "coaching": "guided", "phase": "main", "pattern": "single-leg" },
     { "id": "pogo-hop", "version": 1, "name": "Ankle hops", "summary": "Small, quick hops that teach your ankles to spring", "coaching": "guided", "phase": "main", "pattern": "power" },
     { "id": "squat-jump", "version": 1, "name": "Squat jump", "summary": "Leg power, one jump at a time", "coaching": "guided", "phase": "main", "pattern": "power" },
     { "id": "skater-hop", "version": 1, "name": "Skater hops", "summary": "Sideways power and balance on one leg", "coaching": "guided", "phase": "main", "pattern": "power" },
@@ -35,7 +35,7 @@
     { "id": "childs-pose", "version": 1, "name": "Child's pose", "summary": "Loosens your back and the sides of your chest", "coaching": "guided", "phase": "cool-down", "pattern": "stretch" },
     { "id": "goblet-squat", "version": 2, "name": "Goblet squat", "summary": "A squat with a weight at your chest, which helps you stay upright", "coaching": "coached", "phase": "main", "pattern": "squat" },
     { "id": "romanian-deadlift", "version": 2, "name": "Romanian deadlift", "summary": "A loaded hip hinge for your hamstrings and glutes", "coaching": "coached", "phase": "main", "pattern": "hinge" },
-    { "id": "single-leg-deadlift", "version": 1, "name": "Single-leg deadlift", "summary": "Hip strength and balance, one leg at a time", "coaching": "coached", "phase": "main", "pattern": "single-leg" },
+    { "id": "single-leg-deadlift", "version": 2, "name": "Single-leg deadlift", "summary": "Hip strength and balance, one leg at a time", "coaching": "coached", "phase": "main", "pattern": "single-leg" },
     { "id": "knee-push-up", "version": 1, "name": "Knee push-up", "summary": "An easier push-up, with your body line checked", "coaching": "coached", "phase": "main", "pattern": "push" },
     { "id": "overhead-press", "version": 1, "name": "Overhead press", "summary": "Shoulder strength, with both arms compared", "coaching": "coached", "phase": "main", "pattern": "push" }
   ]

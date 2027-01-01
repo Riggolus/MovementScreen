@@ -7,11 +7,11 @@
  * and the rest is worked out when it's shown.
  */
 import { isSquat } from '../exercises/dose.js';
+import { WEIGHTS } from '../exercises/schema.js';
 import { convert, fromKg, getUnit, loadText, onUnit, toKg, unitSwitchHtml } from '../exercises/units.js';
 import { powerOf, SLOWED, slowdownOf, speedOf } from './rep_speed.js';
 
 const ON_KEY = 'ms_speed_on', BODY_KEY = 'ms_body_weight';
-const WEIGHTS = ['dumbbell', 'kettlebell', 'barbell'];
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* it still counts for this workout */ } };
 const mean = v => v.reduce((a, b) => a + b, 0) / v.length;

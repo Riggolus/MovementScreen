@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "single-leg-deadlift",
-  "version": 1,
+  "version": 2,
   "name": "Single-leg deadlift",
   "summary": "Hip strength and balance, one leg at a time",
   "coaching": "coached",
@@ -9,6 +9,8 @@
   "planning": {
     "phase": "main",
     "pattern": "single-leg",
+    "family": "hinge",
+    "stance": "single",
     "goals": ["strength", "balance"],
     "equipment": [],
     "muscles": ["hamstrings", "glutes"],

@@ -1,4 +1,4 @@
-const CACHE = 'movementscreen-v103';
+const CACHE = 'movementscreen-v104';
 // Optional 30 MB model: fetched only when turned on, and kept across app updates.
 const MODEL_CACHE = 'movementscreen-models-1';
 // Exercises are downloaded when first opened, and kept across app updates

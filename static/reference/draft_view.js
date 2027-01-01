@@ -14,6 +14,7 @@ import { icon } from '../icons.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const TABS = [['draft', 'To check'], ['noted', 'With your notes'], ['approved', 'Approved'], ['rejected', 'Rejected']];
+const PATTERN_OF = { squat: 'Squats', hinge: 'Hinges', bridge: 'Bridges', lunge: 'Lunges', 'step-up': 'Step-ups', 'side-lunge': 'Side lunges', balance: 'Balance' }, STANCE = { staggered: 'staggered', single: 'one leg' };
 const PATTERN = { mobility: 'Warm-up and mobility', squat: 'Squats', 'single-leg': 'One leg', hinge: 'Hinges and bridges', push: 'Push', pull: 'Pull', accessory: 'Smaller muscles', core: 'Core', power: 'Power', stretch: 'Stretches' };
 /** One waiting for a change isn't ready to check again yet. */
 const tabOf = d => (d.status === 'draft' && d.notes ? 'noted' : d.status);
@@ -79,7 +80,7 @@ export function createDraftView(root, app) {
     page(`
       <h1>${escape(e.name)}</h1>
       <p class="guided-lead">${escape(e.summary)}</p>
-      <p class="guided-note">${PATTERN[p.pattern]} · ${LEVELS[p.level]} · ${doseText(dose)}${draft.edited ? ' · edited by you' : ''}</p>
+      <p class="guided-note">${p.family ? [PATTERN_OF[p.family], STANCE[p.stance]].filter(Boolean).join(', ') : PATTERN[p.pattern]} · ${LEVELS[p.level]} · ${doseText(dose)}${draft.edited ? ' · edited by you' : ''}</p>
       ${waiting ? '' : `<div class="guided-outcome"><p>${draft.status === 'approved' ? 'Approved. Everyone can use it.' : `Rejected.${draft.note ? ` ${escape(draft.note)}` : ''}`}</p></div>`}
       <div class="movement-demo"></div>
       <ol class="exercise-steps">${spoken.guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "id": "side-lunge",
-  "version": 1,
+  "version": 2,
   "name": "Side to side lunge",
   "summary": "Strength and hip movement from side to side",
   "coaching": "guided",
@@ -9,6 +9,7 @@
   "planning": {
     "phase": "main",
     "pattern": "single-leg",
+    "family": "side-lunge",
     "goals": ["strength", "mobility"],
     "equipment": [],
     "muscles": ["adductors", "glutes", "quads"],

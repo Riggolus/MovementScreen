@@ -48,9 +48,15 @@ const DEADLIFT = {
 
 /** Squats with a weight can't hold their arms out to the camera. */
 const LOADED = { goals: ['strength'], muscles: ['quads', 'glutes', 'upper back'], camera: 'Phone at hip height, about 2 m away, with your whole body in view.' };
+/** Staggered and one-legged ones are categories of their own under a movement pattern, or a pattern of their own: [family, stance?]. */
+const STANCES = {
+  'dumbbell-split-squat': ['squat', 'staggered'], 'bulgarian-split-squat': ['squat', 'staggered'], 'reverse-lunge': ['lunge'], 'forward-lunge': ['lunge'],
+  'walking-lunge': ['lunge'], 'curtsy-lunge': ['lunge'], 'step-up': ['step-up'], 'single-leg-balance': ['balance'], 'single-leg-sit-to-stand': ['squat', 'single'],
+  'staggered-deadlift': ['hinge', 'staggered'], 'single-leg-glute-bridge': ['bridge', 'single'], 'marching-bridge': ['bridge', 'single'],
+};
 /**
  * Camera-coached: only what differs from another exercise.
- * parent: it's the same movement, so it also uses that one's recorded technique. without: checks that don't apply to it.
+ * parent: it's the same movement, so it also uses that one's recorded technique. without: checks that don't apply to it. change: checks with another limit or words.
  * like:   only the camera rules are copied. tracking: the ones this movement has for itself.
  */
 const COACHED = [
@@ -72,10 +78,14 @@ const COACHED = [
     steps: ['Hold a dumbbell in each hand and take a long step, with your {side} foot in front.', 'Drop straight down until your back knee is just above the floor.', 'Push through your front foot to stand up.'], safety: 'Master it without weights first. Put them down if you wobble.' },
   // Hinges and bridges
   // Soft knees: the hips go back and the knees stay almost as they were
-  { id: 'good-morning', parent: 'hip-hinge', name: 'Bodyweight good morning', summary: 'A hip hinge with your arms crossed, for the backs of your legs', goals: ['strength'], equipment: [], level: 1, easier: ['hip-hinge'], harder: ['romanian-deadlift'], camera: 'Phone between knee and hip height, about 2.5 m away. Stand side-on.',
+  { id: 'good-morning', parent: 'hip-hinge', dose: reps(2, 8, 60), name: 'Bodyweight good morning', summary: 'A hip hinge with your arms crossed, for the backs of your legs', goals: ['strength'], equipment: [], level: 1, easier: ['hip-hinge'], harder: ['romanian-deadlift'], camera: 'Phone between knee and hip height, about 2.5 m away. Stand side-on.',
     steps: ['Stand with your feet hip-width apart, your knees soft and your arms crossed on your chest.', 'Push your hips back and tip forward with a flat back. Your knees stay almost still.', 'Squeeze your glutes to stand tall.'], safety: 'Stop as soon as your back wants to round.', demo: sweep(4, k => side({ hip: [mix(0, -20, k), mix(-90.5, -84, k)], lean: mix(2, 68, k), arms: [mix(20, 80, k), mix(150, 200, k)] })) },
-  { id: 'barbell-good-morning', parent: 'hip-hinge', name: 'Barbell good morning', summary: 'A hip hinge with the bar on your back, for your hamstrings, glutes and back', goals: ['strength'], muscles: ['hamstrings', 'glutes', 'back'], equipment: ['barbell'], level: 3, easier: ['good-morning', 'romanian-deadlift'], pain: ['Upper back or neck', 'Shoulder'], camera: 'Phone between knee and hip height, about 2.5 m away. Stand side-on.',
+  { id: 'barbell-good-morning', parent: 'hip-hinge', dose: reps(2, 8, 60), name: 'Barbell good morning', summary: 'A hip hinge with the bar on your back, for your hamstrings, glutes and back', goals: ['strength'], muscles: ['hamstrings', 'glutes', 'back'], equipment: ['barbell'], level: 3, easier: ['good-morning', 'romanian-deadlift'], pain: ['Upper back or neck', 'Shoulder'], camera: 'Phone between knee and hip height, about 2.5 m away. Stand side-on.',
     steps: ['Rest the bar across your upper back, not on your neck, with your feet hip-width apart and your knees soft.', 'Brace your stomach, then push your hips back and tip forward with a flat back.', 'Stop when you feel your hamstrings, then drive your hips forward to stand tall.'], safety: 'Start with the empty bar, inside a rack with safety bars. Stop if your back rounds.', demo: sweep(4, k => side({ hip: [mix(0, -20, k), mix(-90.5, -84, k)], lean: mix(4, 66, k), arms: [mix(-20, 42, k), mix(170, 228, k)] })) },
+  { id: 'stiff-leg-deadlift', parent: 'hip-hinge', dose: reps(2, 8, 60), name: 'Stiff-leg deadlift', summary: 'A Romanian deadlift with straighter legs, for a longer stretch of your hamstrings', goals: ['strength'], muscles: ['hamstrings', 'glutes', 'back'], equipment: [['dumbbell', 'kettlebell', 'barbell']], level: 3, easier: ['romanian-deadlift'],
+    change: { squatting: { cue: 'Keep your legs straighter, with just a soft bend.', now: 'Legs straighter', over: 30 } },
+    steps: ['Hold the weight in front of your thighs, with your feet hip-width apart and only a slight bend in your knees.', 'Push your hips back and lower the weight, keeping your back flat and your knees as they are.', 'Stop when you feel your hamstrings, then drive your hips forward to stand up.'], safety: 'Use less weight than for a Romanian deadlift. Don\'t lock your knees, and stop if your back rounds.',
+    demo: sweep(4, k => side({ hip: [mix(0, -15, k), mix(-90.8, -88.5, k)], lean: mix(2, 70, k), arms: [mix(3, -3, k), mix(3, -3, k)] })) },
   // From the floor: the knees bend too
   { id: 'barbell-deadlift', like: 'romanian-deadlift', tracking: DEADLIFT, name: 'Barbell deadlift', summary: 'The traditional deadlift from the floor, for your whole back and legs', muscles: ['glutes', 'hamstrings', 'quads', 'back'], equipment: ['barbell'], level: 3, easier: ['romanian-deadlift', 'kettlebell-deadlift'], pain: ['Hip', 'Knee'], camera: 'Phone at knee height, about 2.5 m away. Stand side-on, with your whole body in view.',
     steps: ['Stand with the bar over the middle of your feet, and lift it once to stand tall. Your reps count from there.', 'Push your hips back, then bend your knees to lower the bar to the floor, close to your legs.', 'Keep your back flat and your stomach braced, and push the floor away to stand up.'], safety: 'Learn this with light weight and, ideally, a coach. Never lift with a rounded back.',
@@ -83,6 +93,9 @@ const COACHED = [
   { id: 'kettlebell-deadlift', parent: 'barbell-deadlift', name: 'Kettlebell deadlift', summary: 'Learn to lift from the floor with a flat back', equipment: [DB], level: 2, easier: ['hip-hinge', 'romanian-deadlift'], harder: ['barbell-deadlift', 'kettlebell-swing'],
     steps: ['Stand with the weight between your feet, and lift it once to stand tall. Your reps count from there.', 'Push your hips back, then bend your knees to lower it between your feet.', 'Keep your back flat and push the floor away to stand up.'], safety: 'Keep the weight close. Stop if your back rounds.',
     demo: sweep(3.5, k => side({ hip: [mix(0, -30, k), mix(-90.5, -62, k)], lean: mix(2, 58, k), arms: [mix(3, 0, k), mix(3, 0, k)] })) },
+  { id: 'trap-bar-deadlift', parent: 'barbell-deadlift', name: 'Trap bar deadlift', summary: 'The traditional deadlift, standing inside the bar with a handle on each side', equipment: ['trap bar'], level: 2, easier: ['romanian-deadlift', 'kettlebell-deadlift'], harder: ['barbell-deadlift'],
+    steps: ['Stand in the middle of the bar and lift it once to stand tall. Your reps count from there.', 'Push your hips back, then bend your knees to lower the bar to the floor.', 'Keep your back flat and your stomach braced, and push the floor away to stand up.'], safety: 'Hold the handles in the middle, so the bar stays level. Stop if your back rounds.',
+    demo: sweep(4, k => side({ hip: [mix(0, -28, k), mix(-90.5, -59, k)], lean: mix(2, 57, k), arms: [mix(3, 0, k), mix(3, 0, k)] })) },
   // One leg does most of the work
   { id: 'staggered-deadlift', like: 'single-leg-deadlift', name: 'Staggered deadlift', summary: 'Mostly one leg, with the other foot behind for balance', equipment: [DB], level: 2, easier: ['romanian-deadlift'], harder: ['single-leg-deadlift'],
     steps: ['Stand on your {side} leg, with the toes of your other foot just behind your heel.', 'Push your hips back and slide the weight down your thigh.', 'Push through your {side} foot to stand tall.'], safety: 'Keep both hips facing forward. Go only as low as a flat back allows.',
@@ -353,4 +366,4 @@ const GUIDED = [
     between(6, lying({ arms: [104, 122], legs: { t: 172, s: 76 } }), lying({ arms: [128, 142], legs: { t: 202, s: 92 } }))],
 ];
 
-export { COACHED, GUIDED };
+export { COACHED, GUIDED, STANCES };

@@ -16,6 +16,7 @@
  *   tracking: { start_say, position, reps?, faults?, ... }   coached and counted only
  *   prompts:  [{ at_s, say }]                           timed exercises and holds
  * Anything may use {side}, {Side} and {other_side} when the dose is for each side, even the name of a measure.
+ * planning.family: the movement pattern, for those that planning.pattern calls 'single-leg'. planning.stance: its category, if it has them.
  * planning.equipment lists all that's needed. A list inside it means any one of those.
  * guide.demo is { scene } for a built-in one, or { seconds, poses }: two to move between, or more to go round.
  *            props draws lines behind them, such as a chair
@@ -45,11 +46,20 @@ import { forSide } from './coach.js';
 export const FORMAT = 1;
 export const COACHING = ['coached', 'counted', 'guided'];
 export const GOALS = ['strength', 'mobility', 'core', 'balance', 'endurance', 'power'];
-export const EQUIPMENT = ['mat', 'chair', 'bench', 'band', 'dumbbell', 'kettlebell', 'barbell', 'pull-up bar'];
+export const EQUIPMENT = ['mat', 'chair', 'bench', 'band', 'dumbbell', 'kettlebell', 'barbell', 'trap bar', 'pull-up bar'];
+/** The equipment someone can write a weight down for. */
+export const WEIGHTS = ['dumbbell', 'kettlebell', 'barbell', 'trap bar'];
 export const PAIN_AREAS = ['Foot or ankle', 'Knee', 'Hip', 'Lower back', 'Upper back or neck', 'Shoulder', 'Other'];
 export const PHASES = ['warm-up', 'main', 'cool-down'];
 /** What kind of movement it is, so a plan can cover all of them. */
 export const PATTERNS = ['mobility', 'squat', 'single-leg', 'hinge', 'push', 'pull', 'accessory', 'core', 'power', 'stretch'];
+/**
+ * Movement patterns have categories by how the feet share the work: on both feet, staggered, or on one leg.
+ * A category is judged in its own way, so it's never the `parent` of an exercise in another.
+ */
+export const FAMILIES = ['squat', 'hinge', 'bridge'], STANCES = ['staggered', 'single'];
+/** Patterns without categories. */
+export const OWN_PATTERNS = ['lunge', 'step-up', 'side-lunge', 'balance'];
 export const SCENES = ['squat', 'goblet', 'lunge', 'overhead', 'hinge', 'plank', 'catcow'];
 const VIEWS = ['anterior', 'lateral'], DURING = ['bottom', 'peak', 'hold'];
 const LIMBS = ['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'];
@@ -86,6 +96,7 @@ export function problemsIn(file) {
   list(plan.goals, g => GOALS.includes(g), 'planning.goals has an unknown goal', 1);
   list(plan.equipment, e => EQUIPMENT.includes(e) || (Array.isArray(e) && e.length > 1 && e.every(x => EQUIPMENT.includes(x))), 'planning.equipment has unknown equipment');
   list(plan.muscles, isText, 'planning.muscles is missing', 1);
+  need((plan.family === undefined && plan.stance === undefined) || (FAMILIES.includes(plan.family) && STANCES.includes(plan.stance)) || (OWN_PATTERNS.includes(plan.family) && plan.stance === undefined), 'planning.family or planning.stance is not known');
   need(count(plan.level, 3), 'planning.level must be 1, 2 or 3');
   for (const k of ['easier', 'harder']) list(plan[k], isId, `planning.${k} must list exercise ids`);
   list(plan.avoid_with_pain, a => PAIN_AREAS.includes(a), 'planning.avoid_with_pain has an unknown area');

@@ -3,9 +3,9 @@
  * The weight used and how hard it felt, asked once a workout is saved. Both can be
  * left out. They are kept with every set of the exercise, so they can differ by set later.
  */
+import { WEIGHTS } from './schema.js';
 import { convert, fromKg, getUnit, loadText, onUnit, toKg, unitSwitchHtml } from './units.js';
 
-const WEIGHTS = ['dumbbell', 'kettlebell', 'barbell'];
 export const MAX_KG = 500;
 /** 1 to 4. How many more good reps they had left means the same to everyone, unlike a number out of ten. */
 export const EFFORTS = [['Easy', '4 or more left'], ['Medium', '2 or 3 left'], ['Hard', '1 left'], ['All out', 'none left']];

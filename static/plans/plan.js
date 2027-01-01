@@ -5,7 +5,7 @@
  * server can both run it. The request holds no name, account or video.
  */
 import { minutesOf } from '../exercises/workout.js';
-import { GOALS, EQUIPMENT, PAIN_AREAS } from '../exercises/schema.js';
+import { GOALS, EQUIPMENT, PAIN_AREAS, WEIGHTS } from '../exercises/schema.js';
 import { isSquat, prescribe } from '../exercises/dose.js';
 import * as R from './rules.js';
 
@@ -97,7 +97,7 @@ function heldBack(ex, r, history) {
 const NEAREST = ['posture', 'locked', 'equipment', 'pain', 'level'];
 
 // ── How much of it ────────────────────────────────────────
-const isWeighted = ex => ex.planning.equipment.flat().some(e => ['dumbbell', 'kettlebell', 'barbell'].includes(e));
+const isWeighted = ex => ex.planning.equipment.flat().some(e => WEIGHTS.includes(e));
 
 function doseFor(ex, use, recent) {
   const range = R.DOSE[use], own = R.DOSE_BY_USE[ex.id]?.[use] ?? {}, { dose } = ex;

@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { canChange, isSquat, prescribe, takesTempo } from '../../static/exercises/dose.js';
 import { createWorkout } from '../../static/exercises/workout.js';
+import { asksWeight } from '../../static/exercises/effort.js';
+import { problemsIn } from '../../static/exercises/schema.js';
 import { canTime } from '../../static/speed/speed.js';
 import { DEFAULT_THRESHOLDS as limits } from '../../static/analysis/thresholds.js';
 import { squatSide } from '../helpers/people.js';
 
 const read = p => JSON.parse(fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'));
 const all = new Map([...read('static/exercises/library/index.json').exercises.map(e => read(`static/exercises/library/${e.id}.json`)), ...read('backend/drafts/batch-01.json').drafts.map(d => d.exercise)].map(e => [e.id, e])), get = id => all.get(id);
-const SOFT = ['hip-hinge', 'romanian-deadlift', 'good-morning', 'barbell-good-morning'], FLOOR = ['barbell-deadlift', 'kettlebell-deadlift'], SUMO = ['sumo-deadlift', 'kettlebell-sumo-deadlift'];
+const SOFT = ['hip-hinge', 'romanian-deadlift', 'good-morning', 'barbell-good-morning'], FLOOR = ['barbell-deadlift', 'kettlebell-deadlift', 'trap-bar-deadlift'], SUMO = ['sumo-deadlift', 'kettlebell-sumo-deadlift'];
 
 /** One set from the side. @returns {{faults: Object, count: number, said: string[], pace: Object}} */
 function set(exercise, body, { seconds = 2.6, hold = 0 } = {}) {
@@ -31,7 +33,7 @@ const ROMANIAN = { knee: 180 - 34, lean: 65 }, TRADITIONAL = { knee: 180 - 85, l
 
 test('each family has one parent, and its members are judged like it', () => {
   const family = id => [...all.values()].filter(e => e.parent === id).map(e => e.id).sort();
-  assert.deepEqual([family('hip-hinge'), family('barbell-deadlift')], [['barbell-good-morning', 'good-morning', 'romanian-deadlift'], ['kettlebell-deadlift']]);
+  assert.deepEqual([family('hip-hinge'), family('barbell-deadlift')], [['barbell-good-morning', 'good-morning', 'romanian-deadlift', 'stiff-leg-deadlift'], ['kettlebell-deadlift', 'trap-bar-deadlift']]);
   for (const [root, ...rest] of [SOFT, FLOOR]) for (const id of rest) for (const key of ['reps', 'position', 'faults']) assert.deepEqual(get(id).tracking[key], get(root).tracking[key], `${id} ${key}`);
   for (const id of [...SUMO, 'hip-hinge', 'barbell-deadlift', 'kettlebell-swing', 'single-leg-deadlift', 'hip-thrust', 'glute-bridge']) assert.equal(get(id).parent, undefined, `${id} is a movement of its own`);
 });
@@ -62,4 +64,26 @@ test('hinges take a tempo from the person, and the camera times it', () => {
 test('only squats get a tempo from My plan or a speed switch, and wide deadlifts are counted by the person', () => {
   for (const id of [...SOFT, ...FLOOR, ...SUMO]) assert.ok(!isSquat(get(id)) && !canTime(get(id)), id);
   for (const id of SUMO) assert.ok(canChange(get(id)) && !takesTempo(get(id)) && get(id).coaching === 'guided', id);
+});
+
+test('a stiff-leg deadlift is a Romanian with a tighter limit for the knees', () => {
+  const stiff = get('stiff-leg-deadlift'), root = get('hip-hinge'), rest = e => e.tracking.faults.filter(f => f.id !== 'squatting');
+  assert.deepEqual([stiff.tracking.reps, stiff.tracking.position, rest(stiff)], [root.tracking.reps, root.tracking.position, rest(root)]);
+  assert.deepEqual(set(stiff, { knee: 168, lean: 68 }).faults, {});
+  assert.deepEqual(set(stiff, { knee: 140, lean: 65 }).faults, { squatting: 5 });
+  assert.deepEqual(set(get('romanian-deadlift'), { knee: 140, lean: 65 }).faults, {}, 'which is fine in a Romanian');
+});
+
+test('staggered and one-legged movements are categories of their own, under their pattern', () => {
+  const placed = [...all.values()].filter(e => e.planning.family);
+  for (const e of placed) assert.equal(e.parent, undefined, `${e.id} isn't judged like one on both feet`);
+  const of = (family, stance) => placed.filter(e => e.planning.family === family && e.planning.stance === stance).map(e => e.id).sort();
+  assert.deepEqual([of('hinge', 'staggered'), of('hinge', 'single'), of('bridge', 'single')], [['staggered-deadlift'], ['single-leg-deadlift'], ['marching-bridge', 'single-leg-glute-bridge']]);
+  assert.ok(of('squat', 'staggered').includes('split-squat') && of('squat', 'single').includes('single-leg-sit-to-stand'));
+  const own = family => of(family, undefined);
+  assert.deepEqual(['lunge', 'step-up', 'side-lunge', 'balance'].map(own), [['curtsy-lunge', 'forward-lunge', 'reverse-lunge', 'walking-lunge'], ['step-up'], ['side-lunge'], ['single-leg-balance']]);
+  assert.deepEqual([...all.values()].filter(e => e.planning.pattern === 'single-leg' && !e.planning.family), [], 'everything has a place');
+  const bad = change => problemsIn({ ...get('split-squat'), planning: { ...get('split-squat').planning, ...change } });
+  assert.deepEqual([bad({}), bad({ stance: 'wide' }).length, bad({ family: undefined }).length], [[], 1, 1]);
+  assert.ok(asksWeight(get('trap-bar-deadlift')));
 });
