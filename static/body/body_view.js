@@ -3,6 +3,7 @@
  * "Body" page: enter height, scan joint-to-joint lengths, correct them by
  * dragging the figure or typing, then save them for use in assessments.
  */
+import { icon } from '../icons.js';
 import {
   SEGMENTS, defaultLengths, clampLength, impliedHeight,
   checkScanPose, measureFrame, summariseScan, getBody, saveBody, clearBody,
@@ -60,7 +61,7 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
     const totalIn = Math.round(height() / CM_PER_IN);
     root.innerHTML = `
       <div class="settings-wrap">
-        ${guide ? '<button class="guided-link" id="b-back">Back to full assessment</button>' : ''}
+        ${guide ? `<button type="button" class="back-link" id="b-back">${icon('arrowLeft', 20)}Full assessment</button>` : ''}
         <h2 class="settings-title">Body measurements</h2>
 
         <div class="settings-section">
@@ -269,7 +270,7 @@ export function createBodyView(root, { getProfile, saveProfile, getLandmarker, s
     const session = scan = { stream: null, raf: 0, cancelled: false };
 
     root.innerHTML = `
-      <div class="body-scan">
+      <div class="body-scan workout">
         <div class="camera-wrap">
           <video class="body-scan-media" autoplay muted playsinline></video>
           <canvas class="body-scan-media"></canvas>

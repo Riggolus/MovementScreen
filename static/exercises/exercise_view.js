@@ -6,7 +6,7 @@
 import { createWorkout, stepName, doseOf, minutesOf, STARTER } from './workout.js';
 import { forSide } from './coach.js';
 import { mountDose, tempoText } from './dose.js';
-import { recordOf, comparison, heartLines } from './history.js';
+import { recordOf, comparison, heartLines, lastSpeed } from './history.js';
 import { lastLoad, mountFeel, withFeel } from './effort.js';
 import { backLine } from './back_log.js';
 import { backShapeHtml } from '../spine/back_shape.js';
@@ -15,6 +15,7 @@ import { addWorkouts, changeWorkout, getWorkouts } from '../db/local_db.js';
 import { listExercises, getExercise } from './library.js';
 import { exerciseScene, marked } from '../demos/scenes.js';
 import { jointOf } from '../demos/athlete.js';
+import { thumbOf } from '../demos/thumb.js';
 import { mountJointChart } from '../demos/joint_chart.js';
 import { loadingHtml } from '../demos/loader.js';
 import { faceHtml } from '../home/today_view.js';
@@ -26,11 +27,12 @@ import { toSquare } from '../analysis/geometry.js';
 import { say, hush, primeVoice } from '../voice.js';
 import { AFTER_LAST_MS, heart, withHeart } from '../watch/heart.js';
 import { icon } from '../icons.js';
-import { getBody, leanAllowance } from '../analysis/body_measurements.js';
+import { getBody, leanAllowance, defaultLengths } from '../analysis/body_measurements.js';
 import { canRecord, draftFrom, getReference, recordingOf, referenceFor, techniqueOf } from '../reference/reference.js';
 import { isAdmin } from '../reference/admin.js';
 import { loadPublished, publishedFor } from '../reference/published.js';
 import { createSpeedLog } from '../speed/rep_speed.js';
+import { fast, mountSpeedSwitch, speedHtml } from '../speed/speed.js';
 import { mountSpeedCard, SPEED_EXERCISES, showTrial, speedTrialOf, trialFrom } from '../speed/speed_view.js';
 import { comparisonHtml, mountReferenceCard, showReview } from '../reference/reference_view.js';
 
@@ -82,14 +84,7 @@ export function needsText(items) {
   return needs.length ? `You need: ${[...new Set(needs)].map(n => (n === 'mat' ? 'a mat or soft floor' : `a ${n}`)).join(', ')}.` : '';
 }
 
-/** A still of the demo, close up. */
-function thumbSvg(exercise) {
-  const { demo, views } = exercise.guide, scene = exerciseScene(demo, { view: views?.[0] ?? null, side: 'right' });
-  if (!scene.pose) return '';
-  const p = scene.pose(scene.still), flip = scene.around('').includes('scale(-1 1)') ? -1 : 1, points = [p.head, ...p.trunk, ...p.nearArm, ...p.farArm, ...p.nearLeg, ...p.farLeg];
-  const xs = points.map(q => q[0] * flip), top = Math.min(...points.map(q => q[1])) - 20, left = Math.min(...xs) - 14, wide = Math.max(...xs) + 14 - left, size = Math.max(wide, 10 - top);
-  return `<svg viewBox="${[left - (size - wide) / 2, 10 - size, size, size].map(v => v.toFixed(1)).join(' ')}" aria-hidden="true">${scene.draw(scene.still)}</svg>`;
-}
+const thumbSvg = ({ guide }) => thumbOf(exerciseScene(guide.demo, { view: guide.views?.[0] ?? null, side: 'right' }));
 
 /** The Exercises tab. Can be called again when the list has changed. */
 export async function mountExerciseList(root, open, openDrafts) {
@@ -128,7 +123,7 @@ export async function mountExerciseList(root, open, openDrafts) {
 export function createExerciseView(root, app) {
   const toHome = { name: 'Back', go: app.home };
   let leave = toHome; // where the last button goes
-  let stopRunning = null, visit = 0, facing = 'user', ultraWide = false;
+  let stopRunning = null, stopNow = null, visit = 0, facing = 'user', ultraWide = false;
   const $ = s => root.querySelector(s);
   loadPublished();
 
@@ -231,6 +226,7 @@ export function createExerciseView(root, app) {
         <h1>${escape(exercise.name)}</h1>
         <p class="guided-lead" data-dose-text></p>
         <div data-dose></div>
+        <div data-measure></div>
         <ol class="exercise-steps">${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
         ${dose.each_side ? '<p class="guided-note">You start with your left side, then do the same on your right.</p>' : ''}
         <p class="tile is-peach exercise-safety">${escape(guide.safety)}</p>
@@ -245,9 +241,17 @@ export function createExerciseView(root, app) {
     if (isAdmin() && SPEED_EXERCISES.includes(exercise.id)) mountSpeedCard($('[data-speed]'), exercise, { start: setup => timeReps(exercise, setup), show: trial => showSpeed(exercise, trial) });
     bigDemo(exercise, view, dose.each_side ? 'left' : null);
     root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => showIntro(exercise, b.dataset.view)));
-    let today = exercise;
+    let today = exercise, timing = false;
+    const lengths = getBody()?.lengths ?? null, getHeight = () => app.getProfile().heightCm || null;
+    const missing = mountSpeedSwitch($('[data-measure]'), exercise, { getHeight, setHeight: heightCm => app.saveProfile({ ...app.getProfile(), heightCm }), measured: !!lengths }, on => { timing = on; });
     mountDose($('[data-dose]'), exercise, asked => { today = asked; $('[data-dose-text]').textContent = `${doseText(asked.dose)}, ${asked.dose.rest_s} seconds of rest. ${asked.dose.reps && coaching === 'guided' ? 'Demo and voice' : LEVEL[coaching]}.`; });
-    $('[data-go=start]').addEventListener('click', () => run({ name: exercise.name, items: [{ exercise: today, view: view ?? undefined }], back: message => showIntro(exercise, view, message) }));
+    $('[data-go=start]').addEventListener('click', () => {
+      if (missing()) return;
+      run({
+        name: exercise.name, back: message => showIntro(exercise, view, message),
+        ...(timing ? { items: [{ exercise: fast(today), view: 'lateral' }], speed: lengths ?? defaultLengths(getHeight()), advise: true } : { items: [{ exercise: today, view: view ?? undefined }] }),
+      });
+    });
     $('[data-go=home]').addEventListener('click', leave.go);
     window.scrollTo(0, 0);
   }
@@ -338,6 +342,7 @@ export function createExerciseView(root, app) {
     const recorder = plan.onDone ? createReplayRecorder() : null; // joint positions, to watch back
     const speed = plan.speed ? createSpeedLog(plan.speed, { advise: plan.advise }) : null;
     let recording = -1, ending = 0, stopCue = null;
+    const keepSpeed = () => { if (!speed) return; const sets = speed.finish(workout.done.map(d => d.result.reps?.length ?? 0)); workout.done.forEach((d, i) => { d.result.speed = sets[i]; }); };
     /** When each set began and ended, to match with the watch. */
     let began = null;
     const timeSets = now => { workout.done.forEach(d => { d.time ??= { start: began ?? now, end: now }; }); began = null; };
@@ -362,14 +367,24 @@ export function createExerciseView(root, app) {
       stop();
       stopRunning = null;
       say('All done. Well done.');
+      if (!plan.onDone) keepSpeed();
       if (plan.onDone) plan.onDone(workout.done, recorder.finish().segments, speed); else showSummary(plan, workout.done, tooSlow);
     };
     // Leaving halfway keeps what was done
     stopRunning = () => {
       workout.end();
       stop();
+      if (!plan.onDone) keepSpeed();
       const saved = plan.onDone ? null : recordOf(plan.name, workout.done);
       if (saved) addWorkouts([withHeart(saved, timesOf(workout.done), heartSince(workout.done))]).catch(err => console.error('Workout not saved', err));
+    };
+    /** Back was used. With nothing done yet there is nothing to show. */
+    stopNow = () => {
+      workout.end();
+      if (workout.done.some(d => d.report.worked)) { finish(); return; }
+      stop();
+      stopRunning = null;
+      plan.back('');
     };
     $('#ex-finish').addEventListener('click', finish);
     $('#ex-set-done').addEventListener('click', () => workout.setDone());
@@ -509,7 +524,10 @@ export function createExerciseView(root, app) {
           if (note.isConnected) showHearts();
         }, AFTER_LAST_MS + 2000);
       }
-      const compare = () => root.querySelectorAll('[data-last]').forEach(el => { el.textContent = comparison(saved, earlier, el.dataset.last) ?? ''; });
+      const compare = () => {
+        root.querySelectorAll('[data-last]').forEach(el => { el.textContent = comparison(saved, earlier, el.dataset.last) ?? ''; });
+        root.querySelectorAll('[data-speed-of]').forEach(el => { const id = el.dataset.speedOf; el.innerHTML = speedHtml(saved.sets.filter(s => s.exercise === id), lastSpeed(earlier, id)); });
+      };
       compare();
       root.querySelectorAll('[data-count]').forEach(input => input.addEventListener('change', async () => {
         const count = Number(input.value), set = saved.sets[input.dataset.count];
@@ -564,6 +582,7 @@ export function createExerciseView(root, app) {
         ${sets.some(s => s.report.pace) ? `<div class="link-card"><h3>Tempo</h3>${sets.filter(s => s.report.pace).map(s => `<p>${sets.length > 1 ? `${s.report.set}: ` : ''}${escape(s.report.pace)}</p>`).join('')}</div>` : ''}
         ${isAdmin() ? comparisonHtml(sets) : ''}
         ${backs.length ? `<div class="link-card"><h3>Your back</h3>${backs.map(s => `<p>${s.report.set}: ${escape(backLine(s.result.back) ?? 'Too short to compare the start and end')}</p>`).join('')}${shown ? backShapeHtml(shown.result.back.shapes) : ''}</div>` : ''}
+        <div data-speed-of="${escape(exercise.id)}"></div>
         <div data-heart="${escape(exercise.id)}"></div>
         <div data-feel="${item}"></div>
         <p class="workout-last" data-last="${escape(exercise.id)}"></p>`;
@@ -594,5 +613,5 @@ export function createExerciseView(root, app) {
     showIntro(exercise);
   }
 
-  return { open, openStarter, close, tryDraft, run: plan => { leave = toHome; run(plan); } };
+  return { open, openStarter, close, tryDraft, get running() { return !!stopRunning; }, stopNow: () => stopNow(), run: plan => { leave = toHome; run(plan); } };
 }

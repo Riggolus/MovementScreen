@@ -74,7 +74,8 @@ If the first screen never appears on the phone, connect it by USB and open `chro
 **Limits to remember**
 - Wrist heart rate lags in short sets, and gripping a weight can upset it. Trust the recovery trend more than the peak. Make no medical claims.
 - The watch only helps with speed when the wrist moves with the weight, as in goblet squats and presses.
-- The goblet squat speed trial (`static/speed/`) gives average speed only, because the camera sees too few pictures a second for peaks.
+- Measuring speed from the camera (`static/speed/`) gives average speed only, because the camera sees too few pictures a second for peaks.
+- Since v102 everyone can switch it on for squats with a weight that are filmed from the side. Each set keeps the distance and time of every rep (`speed` in the workout record). Power is worked out from the weight when it is shown, so correcting the weight corrects the power. The admin's check against a slow-motion video is still there.
 
 **What it needs**
 - Samsung: a Galaxy Watch 4 or newer, as older ones don't run Wear OS. The watch app is a separate APK, with the same app ID and signing key as the phone app.
@@ -107,3 +108,7 @@ Before that, the first APK was signed with `movementscreen-test-signing.keystore
 
 ## Carrying on with Claude Code
 Open the repo on this branch and say: "Read `docs/android-and-watch.md` and continue from the next steps." Add how the phone test went and which watch it is.
+
+## Going back
+
+Swiping back, or the back button, calls `goBack()` in `static/app.js` through `MainActivity`. It returns false on the first page, and then the app is put away without being closed. Anything that would stop a recording or lose work takes a second swipe within 3 seconds. In a browser the same function runs from the browser's own back button.

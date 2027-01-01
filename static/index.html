@@ -39,13 +39,13 @@
       <section id="home-checks" class="home-part hidden">
       <button type="button" class="back-link" id="checks-back"><span data-icon="arrowLeft" data-size="20"></span>Today</button>
       <h1 class="page-title">Movement check</h1>
-      <p class="page-lead">See how you move and what to work on. Do the full one, or a single test.</p>
+      <p class="page-lead">See how you move and what to work on.</p>
       <div id="full-slot"></div>
       <h2 class="section-title">Single tests</h2>
       <div class="screen-accordion">
         <div class="screen-item" data-screen="squat">
           <button class="screen-row" data-screen="squat">
-            <span class="screen-row-icon" data-icon="squat" data-size="32"></span>
+            <span class="thumb" data-thumb="squat"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Squat</span>
               <span class="screen-row-desc">How deep and how evenly you squat</span>
@@ -55,7 +55,7 @@
         </div>
         <div class="screen-item" data-screen="lunge">
           <button class="screen-row" data-screen="lunge">
-            <span class="screen-row-icon" data-icon="lunge" data-size="32"></span>
+            <span class="thumb" data-thumb="lunge"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Split Squat</span>
               <span class="screen-row-desc">One leg at a time, feet staggered</span>
@@ -65,7 +65,7 @@
         </div>
         <div class="screen-item" data-screen="overhead">
           <button class="screen-row" data-screen="overhead">
-            <span class="screen-row-icon" data-icon="overhead" data-size="32"></span>
+            <span class="thumb" data-thumb="overhead"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Overhead</span>
               <span class="screen-row-desc">How far your arms reach overhead</span>
@@ -75,7 +75,7 @@
         </div>
         <div class="screen-item hidden" data-screen="gait">
           <button class="screen-row" data-screen="gait">
-            <span class="screen-row-icon" data-icon="gait" data-size="32"></span>
+            <span class="thumb" data-thumb="gait"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Gait</span>
               <span class="screen-row-desc">How you walk, from the side</span>
@@ -86,7 +86,7 @@
         <h2 class="section-title">Back and core <span class="round-tag">Experimental</span></h2>
         <div class="screen-item" data-screen="hinge">
           <button class="screen-row" data-screen="hinge">
-            <span class="screen-row-icon" data-icon="hinge" data-size="32"></span>
+            <span class="thumb" data-thumb="hinge"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Hip Hinge</span>
               <span class="screen-row-desc">Bending with a flat back</span>
@@ -96,7 +96,7 @@
         </div>
         <div class="screen-item" data-screen="plank">
           <button class="screen-row" data-screen="plank">
-            <span class="screen-row-icon" data-icon="plank" data-size="32"></span>
+            <span class="thumb" data-thumb="plank"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Plank</span>
               <span class="screen-row-desc">How long and how level you hold</span>
@@ -106,7 +106,7 @@
         </div>
         <div class="screen-item" data-screen="catcow">
           <button class="screen-row" data-screen="catcow">
-            <span class="screen-row-icon" data-icon="catcow" data-size="32"></span>
+            <span class="thumb" data-thumb="catcow"></span>
             <div class="screen-row-info">
               <span class="screen-row-name">Cat-Cow</span>
               <span class="screen-row-desc">How far your back rounds and arches</span>
@@ -161,7 +161,7 @@
 
         <button id="start-btn" class="btn-primary">
           <span data-icon="camera" data-size="22"></span>
-          Start Assessment
+          Start
         </button>
 
       </div>
@@ -176,13 +176,14 @@
         <video id="preview" autoplay muted playsinline></video>
         <canvas id="skeleton-canvas"></canvas>
         <div id="position-overlay" class="position-overlay hidden">
-          <p id="position-message" class="position-message">Waiting for pose…</p>
+          <p id="position-message" class="position-message">Looking for you…</p>
           <div class="position-progress-wrap">
             <div id="position-bar" class="position-bar"></div>
           </div>
           <p id="position-hint" class="position-hint">Hold still to begin</p>
           <button id="position-skip-btn" class="position-skip-btn">Start anyway</button>
         </div>
+        <div class="workout-pip"><div id="recording-demo" class="movement-demo"></div></div>
         <div id="debug-overlay" class="debug-overlay hidden"></div>
         <div class="camera-ui">
           <div class="rec-indicator">
@@ -190,7 +191,7 @@
             <span id="timer">0:00</span>
           </div>
           <div id="rep-count" class="rep-count" aria-live="off"></div>
-          <div id="pose-status" class="pose-status">Waiting for pose…</div>
+          <div id="pose-status" class="pose-status">Looking for you…</div>
           <div id="phase-indicator" class="phase-indicator hidden">
             <div id="phase-dots" class="phase-dots"></div>
             <span id="phase-label" class="phase-label"></span>
@@ -217,8 +218,8 @@
     <div id="view-processing" class="view">
       <div class="processing-content">
         <athlete-loader kind="swing"></athlete-loader>
-        <h2>Analysing movement</h2>
-        <p>Detecting pose landmarks and scoring compensation patterns…</p>
+        <h2>Reading your movement</h2>
+        <p>This takes a few seconds</p>
       </div>
     </div>
 
@@ -241,7 +242,7 @@
     <div id="view-settings" class="view"></div>
 
     <!-- ── VIEW: ME ─────────────────────────────────────── -->
-    <div id="view-me" class="view"><div id="me-slot"></div><p class="version">Version <span>v101</span></p></div>
+    <div id="view-me" class="view"><div id="me-slot"></div><p class="version">Version <span>v102</span></p></div>
 
     <!-- ── VIEW: BODY ───────────────────────────────────── -->
     <div id="view-body" class="view"></div>

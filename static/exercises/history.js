@@ -11,6 +11,7 @@ import { effortText, isEffort, isLoad } from './effort.js';
 import { loadText } from './units.js';
 import { isTempo, tempoText } from './dose.js';
 import { isPace, paceText } from './tempo.js';
+import { keepOf, powerText, readSpeed, speedChange, speedLines, speedOfSets } from '../speed/speed.js';
 import { heartsOf, heartText, readReadings, readSetHeart } from '../watch/heart.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -31,7 +32,7 @@ export function recordOf(name, done, now = new Date()) {
     ...amountOf(step.exercise.dose, result), checked: report.checked,
     ...(result.reps && report.checked && { good: result.reps.filter(r => r.faults.length === 0).length }),
     faults: report.faults.map(f => ({ name: f.name, count: f.count })),
-    ...(result.back && { back: result.back }), ...(result.pace && { pace: result.pace }),
+    ...(result.back && { back: result.back }), ...(result.pace && { pace: result.pace }), ...(keepOf(result.speed) && { speed: keepOf(result.speed) }),
   }));
   return sets.length ? { recorded_at: now.toISOString(), name, sets } : null;
 }
@@ -56,6 +57,7 @@ export function totalsOf(record, exercise) {
     faults: [...faults].map(([fault, count]) => ({ name: fault, count })),
     timed: sets[0].timed ?? null, tempo: sets[0].tempo ?? null,
     paces: sets.filter(s => s.tempo && s.pace).map(s => `Set ${s.set}${s.side ? `, ${s.side} side` : ''} tempo: ${paceText(s.tempo, s.pace)}`),
+    speed: speedOfSets(sets), speeds: speedLines(sets),
     backs: sets.map(s => backLine(s.back)).filter(Boolean),
     hearts: heartLines(record, exercise),
   };
@@ -71,6 +73,9 @@ export function comparison(record, earlier, exercise) {
   return `Last time: ${valueText(before)}${good(before)}${feltText(before)}. Now: ${valueText(now)}${good(now)}${feltText(now)}.`;
 }
 
+/** The last time an exercise was timed. @param {Object[]} earlier - newest first */
+export const lastSpeed = (earlier, exercise) => earlier.map(r => totalsOf(r, exercise)?.speed).find(Boolean) ?? null;
+
 /** The list for Progress, newest first. */
 export function workoutsHtml(records) {
   if (!records.length) return '<p class="empty-state">No workouts saved yet. Do one from Exercises and it will show up here.</p>';
@@ -83,8 +88,9 @@ export function workoutsHtml(records) {
         ${t.faults.map(f => `<p>${escape(f.name)}: ${plural(f.count, t.unit === 'reps' ? 'rep' : 'time')}</p>`).join('')}
         ${[...new Set(t.backs)].map(b => `<p>${escape(b)}</p>`).join('')}
         ${t.paces.map(p => `<p>${escape(p)}</p>`).join('')}
+        ${t.speeds.map(p => `<p>Speed in ${p.replace(/^S/, 's')}</p>`).join('')}${t.speed && powerText(t.speed) ? `<p>Power: about ${powerText(t.speed)}</p>` : ''}
         ${t.hearts.map(h => `<p>${escape(h)}</p>`).join('')}
-        ${last ? `<p class="workout-last">${escape(last)}</p>` : ''}`;
+        ${last ? `<p class="workout-last">${escape(last)}</p>` : ''}${(x => (x ? `<p class="workout-last">${escape(x)}</p>` : ''))(speedChange(t.speed, lastSpeed(records.slice(i + 1), id)))}`;
     }).join('');
     return `<details class="link-card workout-record"${i === 0 ? ' open' : ''}>
       <summary><span><strong>${escape(r.name)}</strong><small>${date}</small></span></summary>
@@ -117,8 +123,8 @@ const isWhole = n => Number.isInteger(n) && n >= 0 && n < 1e5;
 export function readWorkout(raw) {
   if (!raw || typeof raw.recorded_at !== 'string' || Number.isNaN(Date.parse(raw.recorded_at)) || typeof raw.name !== 'string' || !Array.isArray(raw.sets)) return null;
   const sets = raw.sets.filter(s => s && typeof s.exercise === 'string' && typeof s.name === 'string' && ['reps', 'seconds'].includes(s.unit) && isWhole(s.done) && isWhole(s.target))
-    .map(({ good, back, faults, load, effort, heart, timed, tempo, pace, ...s }) => ({
-      ...s, ...(isWhole(timed) && timed > 0 && { timed }), ...(isTempo(tempo) && { tempo, ...(isPace(pace) && { pace }) }), ...(isWhole(good) && { good }), ...(isLoad(load) && { load }), ...(isEffort(effort) && { effort }),
+    .map(({ good, back, faults, load, effort, heart, timed, tempo, pace, speed, ...s }) => ({
+      ...s, ...(isWhole(timed) && timed > 0 && { timed }), ...(isTempo(tempo) && { tempo, ...(isPace(pace) && { pace }) }), ...(readSpeed(speed) && { speed: readSpeed(speed) }), ...(isWhole(good) && { good }), ...(isLoad(load) && { load }), ...(isEffort(effort) && { effort }),
       faults: Array.isArray(faults) ? faults.filter(f => typeof f?.name === 'string' && isWhole(f.count)) : [],
       ...(readBack(back) && { back: readBack(back) }),
       ...(readSetHeart(heart) && { heart: readSetHeart(heart) }),

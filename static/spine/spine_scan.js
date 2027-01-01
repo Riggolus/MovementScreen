@@ -25,7 +25,7 @@ export function startSpineScan(root, { onDone, onStop }, test = BASELINE, facing
   primeVoice(); // must happen during the tap
 
   root.innerHTML = `
-    <div class="body-scan">
+    <div class="body-scan workout">
       <div class="camera-wrap">
         <video class="body-scan-media" autoplay muted playsinline></video>
         <canvas class="body-scan-media"></canvas>

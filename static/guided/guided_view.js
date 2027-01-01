@@ -4,6 +4,10 @@
  * whole-body report. Recording itself is left to the app.
  */
 import { icon } from '../icons.js';
+import { playDemo } from '../demos/player.js';
+import { movementScene, TUTORIAL_SCENES } from '../demos/scenes.js';
+import { thumbOf } from '../demos/thumb.js';
+import { faceHtml } from '../home/today_view.js';
 import { RATING_COLOR, RATING_LABEL, bySeverity, formatMeasurement, statusText } from '../analysis/ratings.js';
 import { measuredHtml } from '../spine/measured_card.js';
 import { getSpine } from '../spine/baseline.js';
@@ -14,19 +18,26 @@ import { computeWholeBody, shortName } from './whole_body.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Home screen: start, or carry on with, a full assessment. */
-export function fullCardHtml() {
+export const screenThumb = screen => thumbOf(movementScene(screen, { view: screen === 'overhead' ? 'anterior' : 'lateral', nearSide: 'right' }));
+const stepThumb = s => screenThumb(s.screen ?? s.key);
+const barHtml = (session, now) => `<div class="guided-progress" aria-hidden="true">${session.steps.map(k => `<i class="${session.done[k] ?? (k === now ? 'now' : '')}"></i>`).join('')}</div>`;
+const showMoves = el => playDemo(el, TUTORIAL_SCENES.allMovements, 'The athlete going through the movements');
+
+/** The Movement check page: start, or carry on with, a full assessment. */
+export function mountFullCard(root, open) {
   const session = getSession(), first = !hasFinishedOne();
   const done = session ? session.steps.filter(k => session.done[k]).length : 0;
-  return `
-    <button type="button" class="full-card${first || session ? ' is-first' : ''}" id="full-open">
-      <span class="full-card-text">
-        ${session ? '' : first ? '<span class="full-card-tag">Best place to start</span>' : ''}
-        <strong>${session ? 'Continue your full assessment' : 'Full assessment'}</strong>
-        <span>${session ? `${done} of ${session.steps.length} steps done` : 'A guided run through every movement, read together as one system'}</span>
-      </span>
-      ${icon('chevronRight', 20)}
-    </button>`;
+  root.innerHTML = `
+    <section class="tile is-sun full-tile">
+      ${session || !first ? '' : '<small class="tile-tag">Best place to start</small>'}
+      <h2>${session ? 'Carry on where you left off' : 'Full assessment'}</h2>
+      <p>${session ? `${done} of ${session.steps.length} steps done` : 'Every movement in turn, read together as one body'}</p>
+      ${session ? barHtml(session) : ''}
+      <div class="tile-demo"></div>
+      <button type="button" class="btn-primary" id="full-open">${session ? 'Carry on' : 'Start'}</button>
+    </section>`;
+  showMoves(root.querySelector('.tile-demo'));
+  root.querySelector('#full-open').addEventListener('click', open);
 }
 
 /**
@@ -45,18 +56,23 @@ export function createGuidedView(root, app) {
     const steps = plannedSteps(), stages = [...new Set(steps.map(s => s.stage))];
     root.innerHTML = `
       <div class="guided">
+        <button type="button" class="back-link" id="g-back">${icon('arrowLeft', 20)}Back</button>
+        <div class="tile is-sun demo-tile"><div class="movement-demo"></div></div>
         <h1>Full assessment</h1>
-        <p class="guided-lead">Your body moves as one system, so a problem in one place often shows up in another. This runs through ${plural(steps.length, 'step')} and then looks at them together.</p>
+        <p class="guided-lead">A problem in one place often shows up in another. So this runs through ${plural(steps.length, 'step')}, then looks at them together.</p>
         <ol class="guided-plan">${stages.map(stage => `
-          <li><h2>${stage}</h2><ul>${steps.filter(s => s.stage === stage).map(s => `<li>${s.screen ? icon(s.screen, 22) : icon('ruler', 22)}<span>${s.name}</span></li>`).join('')}</ul></li>`).join('')}
+          <li><h2 class="section-title">${stage}</h2><ul>${steps.filter(s => s.stage === stage).map(s => `<li><span class="thumb">${stepThumb(s)}</span><span>${s.name}</span></li>`).join('')}</ul></li>`).join('')}
         </ol>
-        <p class="guided-note">Wear fitted clothing and clear some floor space. You can skip any step, or stop and carry on later today. Leave out anything that hurts.</p>
-        <div class="guided-actions">
-          <button class="btn-primary" id="g-begin">Start</button>
-          <button class="guided-link" id="g-choose">Choose which movements to include</button>
-          <button class="guided-link" id="g-home">Do a single test instead</button>
+        <ul class="tile is-sky ready-list"><li>Wear something fitted</li><li>Clear some floor space</li><li>Skip anything that hurts</li></ul>
+        <p class="guided-note">You can stop at any step and carry on later today.</p>
+        <div class="guided-actions is-stuck"><button class="btn-primary" id="g-begin">Start</button></div>
+        <div class="guided-row">
+          <button class="guided-link" id="g-choose">Choose the movements</button>
+          <button class="guided-link" id="g-home">Do a single test</button>
         </div>
       </div>`;
+    showMoves(root.querySelector('.movement-demo'));
+    on('#g-back', app.home);
     on('#g-begin', () => { startSession(); open(); });
     on('#g-choose', app.settings);
     on('#g-home', app.home);
@@ -73,7 +89,7 @@ export function createGuidedView(root, app) {
     if (record?.worst_severity === 'not_assessable') {
       return `<div class="guided-outcome is-warn"><p><strong>${name} couldn't be rated.</strong> ${record.not_assessable_reason}</p><button class="guided-link" id="g-again">Try it again</button></div>`;
     }
-    return `<div class="guided-outcome"><p>${icon('check', 18)} ${name} saved. Results come at the end.</p></div>`;
+    return `<div class="tile is-sky coach-tip" role="status">${faceHtml('is-light')}<p>${name} saved. Your results come at the end.</p></div>`;
   }
 
   /** @param {{name, record?, step?, message?}} [last] - the step just filmed */
@@ -87,24 +103,23 @@ export function createGuidedView(root, app) {
     root.innerHTML = `
       <div class="guided">
         ${outcomeHtml(last)}
-        <div class="guided-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${session.steps.length}" aria-valuenow="${number}" aria-label="Step ${number} of ${session.steps.length}">
-          ${session.steps.map(k => `<i class="${session.done[k] ?? (k === step?.key ? 'now' : '')}"></i>`).join('')}
-        </div>
+        <div role="progressbar" aria-valuemin="0" aria-valuemax="${session.steps.length}" aria-valuenow="${number}" aria-label="Step ${number} of ${session.steps.length}">${barHtml(session, step?.key)}</div>
         ${step ? `
           <p class="guided-stage">Step ${number} of ${session.steps.length} · ${step.stage}</p>
           <h1>${step.name}</h1>
           <p class="guided-lead">${step.why}</p>
-          <div class="guided-actions">
-            <button class="btn-primary" id="g-go">${icon('camera', 20)} Start</button>
-            <div class="guided-row">
-              <button class="guided-link" id="g-skip">${keep || 'Skip this one'}</button>
-              ${started ? '<button class="guided-link" id="g-end">Finish with what I have</button>' : '<button class="guided-link" id="g-cancel">Cancel</button>'}
-            </div>
-          </div>
-          <div id="g-how"></div>` : `
+          <div id="g-how"></div>
+          <div class="guided-actions is-stuck"><button class="btn-primary" id="g-go">${icon('camera', 20)} Start</button></div>
+          <div class="guided-row">
+            <button class="guided-link" id="g-skip">${keep || 'Skip this one'}</button>
+            ${started ? '<button class="guided-link" id="g-end">Finish with what I have</button>' : '<button class="guided-link" id="g-cancel">Cancel</button>'}
+          </div>` : `
+          <div class="tile is-sun demo-tile"><div class="movement-demo"></div></div>
           <h1>That's everything</h1>
-          <div class="guided-actions"><button class="btn-primary" id="g-end">See your results</button></div>`}
+          <p class="guided-lead">Your tests are ready to be read together.</p>
+          <div class="guided-actions is-stuck"><button class="btn-primary" id="g-end">See your results</button></div>`}
       </div>`;
+    if (!step) showMoves(root.querySelector('.movement-demo'));
     if (step) app.instructions(root.querySelector('#g-how'), step);
     on('#g-go', () => app.run(step));
     on('#g-again', () => app.run(last.step));
@@ -123,7 +138,7 @@ function mapHtml({ tests, regions }) {
   const cell = r => (r === null ? '<td><span class="map-dot is-blank" aria-hidden="true"></span><span class="sr-only">Not looked at</span></td>'
     : `<td><span class="map-dot" style="background:${RATING_COLOR[r]}" aria-hidden="true"></span><small>${r === 'none' ? 'Normal' : RATING_LABEL[r]}</small></td>`);
   return `
-    <p class="report-section-title">Your body, test by test</p>
+    <h2 class="section-title">Your body, test by test</h2>
     <div class="map-scroll"><table class="body-map">
       <thead><tr><th></th>${tests.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead>
       <tbody>${regions.map(r => `<tr><th scope="row">${r.name}</th>${r.cells.map(cell).join('')}</tr>`).join('')}</tbody>
@@ -139,7 +154,7 @@ function testHtml(a, i) {
     : `<ul class="full-findings">${findings.map(f => `<li><span class="severity-badge" style="background:${RATING_COLOR[f.severity]}">${RATING_LABEL[f.severity]}</span><span>${f.name}<small>${formatMeasurement(f)}</small></span></li>`).join('')}</ul>`;
   return `
     <details class="full-test">
-      <summary>${icon(a.screen_type, 24)}<span>${shortName(a)}<small>${statusText(a)}${a.pain?.reported ? ' · Pain' : ''}</small></span></summary>
+      <summary><span class="thumb">${screenThumb(a.screen_type)}</span><span>${shortName(a)}<small>${statusText(a)}${a.pain?.reported ? ' · Pain' : ''}</small></span></summary>
       <div>${body}${isBackTest(a.screen_type) ? measuredHtml(a) : ''}<button type="button" class="btn-ghost" data-record="${i}">See the full result</button></div>
     </details>`;
 }
@@ -151,19 +166,24 @@ export function wholeBodyHtml(records) {
     : w.findingCount === 0 ? 'Everything that was rated is within normal limits.'
     : w.links.length ? `${plural(w.links.length, 'pattern')} ${w.links.length === 1 ? 'connects' : 'connect'} what your tests found.`
     : `${plural(w.findingCount, 'finding')}, with nothing clearly connecting them. Take each on its own.`;
+  const looked = w.grid.regions.filter(r => r.cells.some(Boolean)), fine = looked.filter(r => r.cells.every(c => !c || c === 'none')).length;
   return `
     ${w.pain.length ? `<div class="pain-banner"><strong>Pain reported</strong><p>${w.pain.map(p => `${p.test}${p.areas.length ? ` (${p.areas.join(', ').toLowerCase()})` : ''}`).join('; ')}. Pain matters more than any rating here. See a doctor or physiotherapist before loading these movements.</p></div>` : ''}
-    <div class="card report-status"><h3>${summary}</h3></div>
-    ${w.links.length ? `<p class="report-section-title">How it fits together</p>${w.links.map(l => `
+    <div class="tile is-sun coach-tip">${faceHtml('is-light')}<p>${summary}</p></div>
+    ${looked.length ? `<div class="tiles score">
+      <div class="tile is-sky"><strong class="tile-number">${fine}<small> of ${looked.length}</small></strong><p>body areas within limits</p></div>
+      <div class="tile is-lilac"><strong class="tile-number">${w.findingCount}</strong><p>${w.findingCount === 1 ? 'thing' : 'things'} to look at</p></div>
+    </div>` : ''}
+    ${w.focus.length ? `<h2 class="section-title">Where to start</h2><ol class="focus-list">${w.focus.map(f => `<li><strong>${f.title}</strong><p>${f.text}</p></li>`).join('')}</ol>` : ''}
+    ${w.links.length ? `<h2 class="section-title">How it fits together</h2>${w.links.map(l => `
       <section class="link-card">
         <h3>${l.title}${l.experimental ? ' <span class="round-tag">Experimental</span>' : ''}</h3>
         <p>${l.text}</p>
         <p class="link-from">Based on</p>
         <ul>${l.evidence.map(e => `<li>${e}</li>`).join('')}</ul>
       </section>`).join('')}` : ''}
-    ${w.focus.length ? `<p class="report-section-title">Where to start</p><ol class="focus-list">${w.focus.map(f => `<li><strong>${f.title}</strong><p>${f.text}</p></li>`).join('')}</ol>` : ''}
     ${mapHtml(w.grid)}
     ${w.unrateable.length ? `<p class="map-note">Couldn't be rated: ${w.unrateable.join(', ')}.</p>` : ''}
-    <p class="report-section-title">Each test</p>
+    <h2 class="section-title">Each test</h2>
     ${records.map(testHtml).join('')}`;
 }

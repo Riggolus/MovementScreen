@@ -5,6 +5,7 @@
  */
 import { defaultLengths, getBody } from '../analysis/body_measurements.js';
 import { convert, fromKg, getUnit, loadText, onUnit, toKg, unitSwitchHtml } from '../exercises/units.js';
+import { barsHtml } from './speed.js';
 import { EDGE_CM, errorsOf, MIN_LOSS_REPS, powerOf, SLOWED, slowdownOf, speedOf } from './rep_speed.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -45,8 +46,8 @@ export function mountSpeedCard(el, exercise, { start, show }) {
   const field = (label, name, value, hint = '') => `<label>${label}${hint && `<small>${hint}</small>`}<input type="number" inputmode="decimal" step="any" name="${name}" value="${value ?? ''}" /></label>`;
   el.innerHTML = `
     <div class="link-card">
-      <h3>Speed and power trial (admin)</h3>
-      <p>Two sets, side-on. Estimates how fast you stand up and your average power. Your form is checked as usual.</p>
+      <h3>Check the speed against a video (admin)</h3>
+      <p>Two sets, side-on, with every rep listed so you can compare it with a slow-motion video.</p>
       <form class="draft-form" novalidate>
         ${unitSwitchHtml(unit)}
         <div class="draft-numbers">${field('Weight you hold', 'load', shown(last?.load))}${field('Body weight', 'body', shown(last?.body), 'Optional')}${field('Reps in each set', 'reps', last?.reps ?? REPS)}${lengths ? '' : field('Your height, cm', 'height', last?.height)}</div>
@@ -82,13 +83,6 @@ function errorText(e) {
 export function textOf(trial) {
   const rows = trial.sets.flatMap((s, i) => s.reps.map((r, j) => { const c = trial.checks[`${i}-${j}`]; return `${i + 1}.${j + 1}\t${r ? `${r.cm} cm\t${r.s} s\t${speedOf(r).toFixed(2)} m/s` : 'not timed'}${c ? `\tvideo: ${c.cm || '?'} cm, ${c.s || '?'} s` : ''}`; }));
   return [`${trial.exercise}, ${trial.load} kg, ${trial.measured ? 'measured body' : 'height only'}, ${trial.sets.map(s => `${s.fps} pictures/s${s.advised ? `, told to stop after rep ${s.advised + 1}` : ''}`).join(' and ')}`, ...rows, ...(Object.keys(trial.checks).length ? [errorText(errorsOf(trial.sets, trial.checks))] : [])].join('\n');
-}
-
-/** How fast each rep was. The ones slow enough to stop at are in another colour, with how much slower. */
-function barsHtml(reps) {
-  const speeds = reps.map(r => r && speedOf(r)), best = Math.max(...speeds.filter(Boolean));
-  const bar = (v, i) => { const slower = v ? Math.round((1 - v / best) * 100) : 0; return `<li class="${v && slower >= SLOWED * 100 ? 'is-slow' : ''}"><span>${v === best ? 'Best' : slower >= SLOWED * 100 ? `−${slower}%` : ''}</span><i style="height:${v ? Math.round(v / best * 90) : 0}px"></i>${i + 1}</li>`; };
-  return `<div class="tile"><h3>Speed of each rep</h3><ol class="rep-bars" aria-hidden="true">${speeds.map(bar).join('')}</ol></div>`;
 }
 
 export function showTrial(root, exercise, trial, back) {

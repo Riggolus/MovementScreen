@@ -47,7 +47,7 @@ import { REACH_SOURCE } from './analysis/overhead.js';
 import { typicalHold } from './spine/back_ratings.js';
 import { startSpineScan } from './spine/spine_scan.js';
 import { GAIT_ENABLED, isOffered } from './features.js';
-import { createGuidedView, fullCardHtml, wholeBodyHtml } from './guided/guided_view.js';
+import { createGuidedView, mountFullCard, screenThumb, wholeBodyHtml } from './guided/guided_view.js';
 import { createExerciseView, mountExerciseList } from './exercises/exercise_view.js';
 import { createDraftView } from './reference/draft_view.js';
 import { createPlanView } from './plans/plan_view.js';
@@ -55,7 +55,7 @@ import { PAIN_AREAS } from './exercises/schema.js';
 import { mountWorkouts } from './exercises/history.js';
 import { FULL_TESTS, getExcluded, setIncluded, getSession, markStep, groupFull } from './guided/plan.js';
 import { createBodyView } from './body/body_view.js';
-import { mountToday } from './home/today_view.js';
+import { faceHtml, mountToday } from './home/today_view.js';
 import { mountMe } from './me/me_view.js';
 import { loadingHtml } from './demos/loader.js';
 
@@ -137,8 +137,8 @@ let secondsElapsed = 0;
 let is3D           = false;
 let phase3DIndex   = 0;
 const PHASES_3D    = [
-  { angle: 'anterior',  lateralSide: null,    label: 'Front',    turnMsg: 'Now turn 90° — right side toward camera' },
-  { angle: 'lateral',   lateralSide: 'right', label: 'Right side', turnMsg: 'Now turn 90° — left side toward camera' },
+  { angle: 'anterior',  lateralSide: null,    label: 'Front',    turnMsg: 'Now turn your right side to the camera' },
+  { angle: 'lateral',   lateralSide: 'right', label: 'Right side', turnMsg: 'Now turn your left side to the camera' },
   { angle: 'lateral',   lateralSide: 'left',  label: 'Left side',  turnMsg: null },
 ];
 let finishedParts  = []; // completed views
@@ -191,7 +191,11 @@ function showView(name, part = 'today') {
     homePart = part;
     for (const p of HOME_PARTS) document.getElementById(`home-${p}`).classList.toggle('hidden', p !== part);
     if (part === 'today') showToday();
-    if (part === 'checks') document.getElementById('full-slot').innerHTML = fullCardHtml();
+    if (part === 'checks') {
+      mountFullCard(document.getElementById('full-slot'), () => openGuided());
+      // Drawn each time, as their athlete may have changed
+      document.querySelectorAll('[data-thumb]').forEach(el => { el.innerHTML = screenThumb(el.dataset.thumb); });
+    }
   }
   Object.values(views).forEach(v => v.classList.remove('active'));
   views[name].classList.add('active');
@@ -204,6 +208,50 @@ function leaveExercise() {
   window.scrollTo(0, homePart === 'exercises' ? listScroll : 0);
 }
 const go = (name, part) => { showView(name, part); window.scrollTo(0, 0); };
+
+// ── Going back, with the phone's own gesture or button ────
+const AGAIN_MS = 3000;
+let backAskedAt = -Infinity;
+/** Something would stop or be lost, so it takes a second swipe. */
+function reallyBack(words) {
+  const now = performance.now(), sure = now - backAskedAt < AGAIN_MS;
+  backAskedAt = sure ? -Infinity : now;
+  if (!sure) showToast(words);
+  return sure;
+}
+const viewName = () => Object.keys(views).find(name => views[name].classList.contains('active'));
+const onboarding = () => !obOverlay.classList.contains('hidden');
+const atStart = () => (onboarding() ? !!document.getElementById('ob-accept') : viewName() === 'setup' && homePart === 'today');
+/** One step back. @returns {boolean} false when there is nowhere further back, so the app may close */
+function goBack() {
+  const press = (root, ...selectors) => { const el = selectors.map(q => root.querySelector(q)).find(Boolean); el?.click(); return !!el; };
+  if (atStart()) return false;
+  if (onboarding()) { press(obOverlay, '#ob-back', '#ob-prev', '#ob-skip-tut'); return true; }
+  const name = viewName(), root = views[name];
+  const filming = { recording: '#cancel-btn', backtest: '#sp-cancel', body: '#b-cancel, #sp-cancel' }[name];
+  if (filming && root.querySelector(filming)) { if (reallyBack('Go back again to stop this test')) press(root, filming); return true; }
+  if (name === 'exercise') {
+    if (exerciseView.running) { if (reallyBack('Go back again to stop. Finished sets are kept')) exerciseView.stopNow(); return true; }
+    if (root.querySelector('[data-go=cancel]')) { if (reallyBack('Go back again to close without saving')) press(root, '[data-go=cancel]'); return true; }
+    if (!press(root, '[data-go=keep]', '[data-go=list]', '[data-go=back]', '[data-go=home]')) leaveExercise();
+    return true;
+  }
+  if (name === 'pain') showToast('Answer this first, so your test is saved');
+  else if (name === 'report') press(root, '#report-back-btn');
+  else if (name === 'settings') showMe();
+  else if (name === 'body') { if (!press(root, '#b-back')) showMe(); }
+  else if (['results', 'guided', 'error'].includes(name)) { resetApp(); go('setup', 'checks'); }
+  else if (name !== 'processing') go('setup');
+  return true;
+}
+window.goBack = goBack; // called by the Android app
+if (!window.Capacitor?.isNativePlatform?.()) {
+  // In a browser one extra entry in its history catches the gesture. It's put back while there is somewhere to go
+  let waiting = false;
+  const catchNext = () => { if (!waiting && !atStart()) { waiting = true; history.pushState({ app: true }, ''); } };
+  document.addEventListener('click', () => setTimeout(catchNext, 50));
+  window.addEventListener('popstate', () => { waiting = false; if (goBack()) catchNext(); else history.back(); });
+}
 
 mountIcons();
 
@@ -234,40 +282,37 @@ function showToday() {
 const SCREEN_INSTRUCTIONS = {
   squat: {
     title: 'Bodyweight Squat',
-    desc: 'Stand with feet shoulder-width apart, toes slightly turned out. Push your hips back and bend your knees to lower as far as comfortable, keeping your heels flat throughout.',
+    desc: 'Squat slowly, as low as is comfortable.',
     cues: [
-      'Feet shoulder-width apart, toes 15–30° outward',
-      'Keep heels flat — do not let them rise',
-      'Drive knees out in line with your toes',
-      'Lower until thighs are parallel (or as deep as comfortable)',
-      'Perform 3–5 slow, controlled reps',
+      'Stand with your feet shoulder-width apart and your toes turned out a little',
+      'Push your hips back and bend your knees, with your heels flat on the floor',
+      'Keep your knees in line with your toes',
+      'Go down until your thighs are level with the floor, or as low as is comfortable',
     ],
-    camera: 'Set the camera at hip height (~90–100 cm). From the front shows whether your knees cave in or you shift to one side. From the side shows your ankles and how far you lean.',
+    camera: 'At hip height, about 2 m away. The front view shows your knees and whether you shift to one side. The side view shows your ankles and how far you lean.',
   },
   lunge: {
     title: 'Split Squat',
-    desc: (side) => `Stand in a staggered stance with your <strong>${side}</strong> foot forward. Lower straight down by bending both knees, keeping your front shin as vertical as possible and your torso upright. Do not step — both feet stay planted throughout.`,
-    cues: (side) => [
-      `${side.charAt(0).toUpperCase() + side.slice(1)} foot forward, rear foot back — feet stay planted`,
-      'Lower straight down — do not step or lunge forward',
-      'Keep your front shin vertical — knee tracking over ankle',
-      'Rear knee lowers toward (not onto) the floor',
-      'Keep your torso upright — avoid leaning forward',
-      'Push back to start and perform 3–5 controlled reps',
+    desc: side => `One foot in front of the other, with your <strong>${side}</strong> foot forward. Both feet stay where they are.`,
+    cues: side => [
+      `Put your ${side} foot forward and the other one back`,
+      'Lower straight down, without stepping',
+      'Keep your front knee over your ankle and your body upright',
+      'Bring your back knee close to the floor, then push back up',
     ],
-    camera: 'Set the camera at hip height (~90–100 cm). Stand 1.5–2 m away so your full body stays in frame at the bottom. From the front shows whether your knees cave in or you shift to one side. From the side shows your ankles and how far you lean.',
+    camera: 'At hip height, about 2 m away, with all of you in the picture at the bottom. The front view shows your knees and whether you shift to one side. The side view shows your ankles and how far you lean.',
   },
   overhead: {
     title: 'Overhead Reach',
-    desc: 'Stand tall and raise both arms forward and up, as high as they will go. Pause at the top, then lower slowly.',
+    desc: 'Raise both arms forward and up, as high as they will go.',
     cues: [
       'Stand with your feet hip-width apart and your arms by your sides',
-      'Lift both arms together, thumbs up and elbows straight',
+      'Lift both arms together, with your thumbs up and elbows straight',
       'Keep your ribs down, and don\'t lean back to get higher',
-      'Pause for a second at the top of each rep',
-      'Stop at the point where it hurts, if it does',
+      'Pause for a second at the top, then lower slowly',
+      'Stop where it hurts, if it does',
     ],
-    camera: 'Set the camera at chest height, far enough back to leave room above your head for your hands. How high you reach is measured from the side, so use Multi-View or a side view for that.',
+    camera: 'At chest height, far enough back to leave room for your hands above your head. Only a side view shows how high you reach, so choose Side or All views for that.',
   },
   body: {
     title: 'Body measurements',
@@ -347,11 +392,10 @@ function fillInstructions(card, screen, { view, nearSide, leadSide }) {
   const cues = typeof instr.cues === 'function' ? instr.cues(side) : instr.cues;
 
   card.innerHTML = `
-    <div class="movement-demo"></div>
-    <h3 class="instructions-title">${instr.title}</h3>
-    <p class="instructions-desc">${desc}</p>
-    <ul class="instructions-cues">${cues.map(c => `<li>${c}</li>`).join('')}</ul>
-    <p class="instructions-camera">${icon('camera', 16)} <span>${instr.camera}</span></p>
+    <div class="tile is-sun demo-tile"><div class="movement-demo"></div></div>
+    <p class="guided-lead">${desc}</p>
+    <ol class="exercise-steps">${cues.map(c => `<li><span>${c}</span></li>`).join('')}</ol>
+    <details class="more"><summary>Where to put the phone</summary><p>${instr.camera}</p></details>
   `;
   // The front camera's picture is mirrored, so the demo is too, or copying it means facing the wrong way
   const scene = movementScene(screen, { view, nearSide, leadSide });
@@ -527,6 +571,12 @@ function calibrationContext() {
 }
 const hiddenFindings = () => { const off = getDisabledFindings(); return FINDING_CATEGORIES.filter(c => off.has(c.key)).map(c => c.match); };
 
+/** The movement in the corner, from the view being filmed. */
+function showRecordingDemo() {
+  const scene = movementScene(currentScreen, { view: currentAngle, nearSide: currentLateralSide, leadSide: currentSide });
+  playDemo(document.getElementById('recording-demo'), facingMode === 'user' ? mirrored(scene) : scene, describe(currentScreen));
+}
+
 async function startRecording() {
   if (isBackTest(currentScreen)) { startBackTest(currentScreen); return; }
   restoreChoices();
@@ -575,10 +625,11 @@ async function startRecording() {
   guide = createGuide();
   updateRepCount();
   updateVoiceButton();
+  showRecordingDemo();
 
   isPositioning = true;
   positionGoodFrames = 0;
-  setPositionOverlay('Waiting for pose…', 0);
+  setPositionOverlay('Looking for you…', 0);
 
   if (poseLandmarker) {
     drawingUtils = new DrawingUtils(skeletonCtx);
@@ -590,7 +641,7 @@ async function startRecording() {
 /** Back to where the test was started from. */
 function leaveTest(message) {
   if (guidedStep) { guidedStep = null; openGuided(message && { message }); return; }
-  showView('setup');
+  go('setup', 'checks');
   if (message) showToast(message, 'error');
 }
 
@@ -646,16 +697,14 @@ async function showFull(id, back) {
   const latest = [...new Map(records.map(r => [testKey(r), r])).values()].map(applyDisabledFindings);
   views.report.innerHTML = `
     <div class="report-wrap">
-      <div class="report-masthead">
-        <div class="report-logo-row"><span class="logo-mark">${icon('squat', 20)}</span><span>MovementScreen</span></div>
-        <h2>Full Assessment</h2>
-        <p>${latest.length} test${latest.length === 1 ? '' : 's'} · ${new Date(records[0].recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
-      </div>
+      <button type="button" class="back-link" id="report-back-btn">${icon('arrowLeft', 20)}${back ? 'Back' : 'Today'}</button>
+      <h1 class="page-title">Your results</h1>
+      <p class="page-lead">Full assessment, ${new Date(records[0].recorded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. ${latest.length} test${latest.length === 1 ? '' : 's'}.</p>
       ${wholeBodyHtml(latest)}
       <p class="report-disclaimer"><strong>Disclaimer:</strong> ${SCREENING_NOTE} The links between tests are possible explanations, not causes that were measured. Ask a physiotherapist or movement specialist before changing your training or rehabilitation.</p>
       <div class="report-actions">
-        <button class="btn-primary" id="report-print-btn">${icon('print', 16)} Print / Save PDF</button>
-        <button class="btn-ghost" id="report-back-btn">← ${back ? 'Back' : 'Home'}</button>
+        <button class="btn-primary" id="report-plan-btn">See my plan</button>
+        <button class="guided-link" id="report-print-btn">Print or save as a PDF</button>
       </div>
     </div>`;
   document.getElementById('report-print-btn').addEventListener('click', () => {
@@ -663,6 +712,7 @@ async function showFull(id, back) {
     window.print();
   });
   document.getElementById('report-back-btn').addEventListener('click', back ?? resetApp);
+  document.getElementById('report-plan-btn').addEventListener('click', () => { homePart = 'today'; openExercisePage(planView.open); });
   views.report.querySelectorAll('[data-record]').forEach(b => b.addEventListener('click', () => renderReport(latest[b.dataset.record], () => showFull(id, back))));
   showView('report');
   window.scrollTo(0, 0);
@@ -730,16 +780,8 @@ function backFindingHtml(f, data) {
 
 function renderMeasured(data, replay, sameTest) {
   views.results.innerHTML = `
-    <div class="results-header">
-      <h1>${data.screen_name}</h1>
-      <p class="results-meta">${repTotal(data) ? `${repTotal(data)} rep${repTotal(data) !== 1 ? 's' : ''} · ` : ''}Side view</p>
-      <p class="results-status">${statusText(data)}</p>
-      <p class="saved-badge">✓ Saved to your history</p>
-    </div>
     <div class="results-body">
-      ${painBannerHtml(data.pain)}
-      <div data-truth></div>
-      <div class="results-summary-card"><p class="results-summary-text">${generateSummary(data)}</p></div>
+      ${resultsHeadHtml(data)}
       ${confidenceNote(data)}
       ${data.findings.map(f => backFindingHtml(f, data)).join('')}
       ${measuredHtml(data, true)}
@@ -747,14 +789,14 @@ function renderMeasured(data, replay, sameTest) {
       <div data-replay></div>
       <p class="screening-note">${SCREENING_NOTE}</p>
       <div class="results-actions">
-        <button class="btn-primary" id="again-btn">New Assessment</button>
-        <button class="btn-ghost" id="history-from-results-btn">${icon('progress', 18)} See progress</button>
+        <button class="btn-primary" id="again-btn">${icon('repeat', 18)} Do another test</button>
+        <div class="guided-row"><button class="guided-link" id="history-from-results-btn">See my progress</button></div>
       </div>
     </div>`;
   wireReplay(views.results, data, replay);
   wireSpineSetup();
   wireDisputeButtons(views.results, [], null);
-  document.getElementById('again-btn').addEventListener('click', resetApp);
+  wireResultsHead();
   document.getElementById('history-from-results-btn').addEventListener('click', loadHistory);
 }
 
@@ -856,6 +898,7 @@ function beginRecording() {
   debugCapturedFrames = 0;
   smoothedLms        = null;
   document.getElementById('position-overlay').classList.add('hidden');
+  views.recording.classList.remove('is-positioning');
   nextAngleBtn.classList.add('hidden'); // hidden until minimum frames collected
   if (getShowAngleOverlay()) debugOverlay.classList.remove('hidden');
   isRecording = true;
@@ -908,10 +951,11 @@ function nextAngle() {
   positionGoodFrames = 0;
   nextAngleBtn.classList.add('hidden');
   updatePhaseIndicator();
+  showRecordingDemo();
 
   // Show turn instruction in overlay
   const prevPhase = PHASES_3D[phase3DIndex - 1];
-  setPositionOverlay(`✓ ${prevPhase.label} done — ${prevPhase.turnMsg}`, 0);
+  setPositionOverlay(`${prevPhase.label} done. ${prevPhase.turnMsg}`, 0);
   updateRepCount();
   guide = createGuide();
   say(`Good. Now turn so your ${phase.lateralSide} side faces the camera.`);
@@ -927,6 +971,7 @@ const SPOKEN = {
 
 function setPositionOverlay(msg, progress) {
   document.getElementById('position-overlay').classList.remove('hidden');
+  views.recording.classList.add('is-positioning');
   document.getElementById('position-message').textContent = msg;
   document.getElementById('position-bar').style.width = `${Math.round(progress * 100)}%`;
   document.getElementById('position-hint').style.opacity = progress > 0 ? '1' : '0';
@@ -963,18 +1008,21 @@ function updateDebugOverlay(angles, atDepth, capturedFrames) {
 
 // ── Skeleton loop ─────────────────────────────────────────
 let loopErrorLogged = false;
+/** A camera that is still opening can report a picture of a few dots, with the wrong shape. */
+const MIN_PICTURE = 32;
 function startSkeletonLoop() {
   loopErrorLogged = false;
   let lastTs = -1;
   function loop() {
     if (!poseLandmarker) return;
-    const { offsetWidth: w, offsetHeight: h } = skeletonCanvas;
+    // The same shape as the picture, so the lines stay on the person however the screen is shaped
+    const ready = preview.videoWidth > MIN_PICTURE, w = ready ? preview.videoWidth : skeletonCanvas.offsetWidth, h = ready ? preview.videoHeight : skeletonCanvas.offsetHeight, thick = Math.max(2.5, Math.min(w, h) / 180);
     if (skeletonCanvas.width !== w || skeletonCanvas.height !== h) {
       skeletonCanvas.width = w; skeletonCanvas.height = h;
     }
     skeletonCtx.clearRect(0, 0, w, h);
     const now = performance.now();
-    if (now !== lastTs && preview.readyState >= 2) {
+    if (now !== lastTs && preview.readyState >= 2 && preview.videoWidth > MIN_PICTURE) {
       lastTs = now;
       try {
         if (spine?.tracker.tooSlow()) dropSpine('this device is too slow to follow your outline');
@@ -1002,12 +1050,12 @@ function startSkeletonLoop() {
           const skelColor = (isPositioning && positionGoodFrames > 0)
             ? 'rgba(16,185,129,.85)' : 'rgba(122,79,201,.85)';
           drawingUtils.drawConnectors(lms, PoseLandmarker.POSE_CONNECTIONS, {
-            color: skelColor, lineWidth: 2.5,
+            color: skelColor, lineWidth: thick,
           });
           drawingUtils.drawLandmarks(lms, {
             color: '#ffffff', fillColor: isPositioning && positionGoodFrames > 0
               ? 'rgba(16,185,129,.7)' : 'rgba(122,79,201,.7)',
-            lineWidth: 1, radius: 4,
+            lineWidth: thick / 2.5, radius: thick * 1.5,
           });
 
           poseStatus.textContent = 'Pose detected';
@@ -1020,7 +1068,7 @@ function startSkeletonLoop() {
               if (positionGoodFrames === 0) positionGoodSince = now;
               positionGoodFrames++;
               const pct = (now - positionGoodSince) / POSITION_HOLD_MS;
-              setPositionOverlay('Perfect — hold still', Math.min(pct, 1));
+              setPositionOverlay('Good. Hold still', Math.min(pct, 1));
               guide.update('Good. Hold still.', now);
               if (pct >= 1) beginRecording();
             } else {
@@ -1069,12 +1117,12 @@ function startSkeletonLoop() {
             // 3D mode: reveal Next/Finish button once minimum frames collected
             if (is3D && part.frames >= MIN_3D_PHASE_FRAMES) {
               const isLastPhase = phase3DIndex >= PHASES_3D.length - 1;
-              nextAngleBtn.textContent = isLastPhase ? 'Finish ✓' : 'Next →';
+              nextAngleBtn.textContent = isLastPhase ? 'Finish' : 'Next';
               nextAngleBtn.classList.remove('hidden');
             }
           }
         } else {
-          poseStatus.textContent = 'Waiting for pose…';
+          poseStatus.textContent = 'Looking for you…';
           poseStatus.classList.remove('detected');
           if (isRecording) {
             lostFrames++;
@@ -1138,6 +1186,7 @@ document.getElementById('cancel-btn').addEventListener('click', () => {
 document.getElementById('flip-btn').addEventListener('click', async () => {
   facingMode = facingMode === 'environment' ? 'user' : 'environment';
   renderInstructions();
+  showRecordingDemo();
   bodyScale?.reset();
   stopSkeletonLoop();
   mediaStream?.getTracks().forEach(t => t.stop());
@@ -1175,18 +1224,20 @@ function askAboutPain(then = analyseLocally) {
     then({ reported, areas: [...areas] });
   };
   views.pain.innerHTML = `
-    <div class="pain-ask">
-      <h1>Any pain during this movement?</h1>
+    <div class="guided pain-ask">
+      ${faceHtml('is-big')}
+      <h1>Did anything hurt?</h1>
+      <p class="guided-lead">Pain matters more than how the movement looked.</p>
       <div class="pain-choices">
-        <button class="btn-primary" id="pain-no">No pain</button>
-        <button class="btn-ghost" id="pain-yes">Yes, I had pain</button>
+        <button class="tile is-sky is-link" id="pain-no"><strong>No pain</strong>${icon('check', 24)}</button>
+        <button class="tile is-peach is-link" id="pain-yes"><strong>Yes, I had pain</strong>${icon('chevronRight', 20)}</button>
       </div>
       <div id="pain-where" class="hidden">
-        <p class="option-label">Where? Choose all that apply.</p>
+        <h2 class="section-title">Where? Choose all that apply</h2>
         <div class="ob-chip-row">
           ${PAIN_AREAS.map(p => `<button class="ob-chip" aria-pressed="false" data-pain="${p}">${p}</button>`).join('')}
         </div>
-        <button class="btn-primary" id="pain-continue">See results</button>
+        <div class="guided-actions"><button class="btn-primary" id="pain-continue">${guidedStep ? 'Continue' : 'See results'}</button></div>
       </div>
     </div>`;
   document.getElementById('pain-no').addEventListener('click', () => finish(false));
@@ -1202,6 +1253,7 @@ function askAboutPain(then = analyseLocally) {
   }));
   document.getElementById('pain-continue').addEventListener('click', () => finish(true));
   showView('pain');
+  window.scrollTo(0, 0);
 }
 
 function painBannerHtml(pain) {
@@ -1252,6 +1304,7 @@ async function analyseLocally(pain) {
     renderResults(applyDisabledFindings(result), replay);
     if (extra?.views.length) askWhatHappened(views.results, result);
     showView('results');
+    window.scrollTo(0, 0);
     if (activePoseModel === 'heavy' && recordingFrameCount / Math.max(1, secondsElapsed) < 10) {
       showToast('High accuracy tracking is slow on this device. Standard may work better.');
     }
@@ -1321,27 +1374,31 @@ function reachHtml(data) {
     </div>`;
 }
 
+/** The top of every result: what was done, how it went, and that in words. */
+function resultsHeadHtml(data) {
+  const reps = repTotal(data), steps = data.screen_type === 'gait' ? data.step_count : null, count = data.findings.length, rated = !['not_assessable', 'measured'].includes(data.worst_severity);
+  const facts = [steps != null && `${steps} step${steps === 1 ? '' : 's'}`, reps && `${reps} rep${reps === 1 ? '' : 's'}`, data.is_3d ? 'all views' : data.camera_angle && `${(ANGLE_LABEL[data.camera_angle] ?? '').toLowerCase()} view`].filter(Boolean).join(', ');
+  return `
+      <button type="button" class="back-link" id="results-back">${icon('arrowLeft', 20)}Movement check</button>
+      <h1 class="page-title">${data.screen_name}</h1>
+      <p class="page-lead">${facts.replace(/^./, c => c.toUpperCase())}. Saved to your history.</p>
+      ${painBannerHtml(data.pain)}<div data-truth></div>
+      ${rated ? `<div class="tiles score">
+        <div class="tile is-sky"><strong class="tile-number">${count}</strong><p>${count === 1 ? 'thing' : 'things'} to look at</p></div>
+        <div class="tile is-lilac"><strong class="tile-status">${statusText(data)}</strong><p>overall</p></div>
+      </div>` : ''}
+      <div class="tile is-sun coach-tip">${faceHtml('is-light')}<p>${generateSummary(data)}</p></div>`;
+}
+
+const wireResultsHead = () => { for (const id of ['again-btn', 'results-back']) document.getElementById(id).addEventListener('click', () => { resetApp(); go('setup', 'checks'); }); };
+
 function renderResults(data, replay) {
   const notAssessable = data.worst_severity === 'not_assessable';
 
   // ── Header ──────────────────────────────────────────────
   let html = `
-    <div class="results-header">
-      <h1>${data.screen_name}</h1>
-      <p class="results-meta">${data.screen_type === 'gait' && data.step_count != null ? `${data.step_count} step${data.step_count !== 1 ? 's' : ''} detected · ` : ''}${repTotal(data) ? `${repTotal(data)} rep${repTotal(data) !== 1 ? 's' : ''} · ` : ''}${data.is_3d ? 'Multi-view' : `${ANGLE_LABEL[data.camera_angle] ?? ''} view`}</p>
-      <p class="results-status">${statusText(data)}</p>
-      ${data.saved ? `<p class="saved-badge">✓ Saved to your history</p>` : ''}
-    </div>
     <div class="results-body">
-  `;
-
-  html += painBannerHtml(data.pain) + '<div data-truth></div>';
-
-  // ── Summary ──────────────────────────────────────────────
-  html += `
-    <div class="results-summary-card">
-      <p class="results-summary-text">${generateSummary(data)}</p>
-    </div>
+      ${resultsHeadHtml(data)}
     ${reachHtml(data)}
     ${data.skipped_views?.length && !notAssessable ? `<p class="body-used">Not enough was captured to rate: ${data.skipped_views.join(', ')}.</p>` : ''}
     ${data.body_measurements_used ? '<p class="body-used">Scored using your body measurements.</p>' : ''}
@@ -1451,11 +1508,11 @@ function renderResults(data, replay) {
     <details class="bio-details">
       <summary class="bio-summary">
         ${icon('ruler', 16)}
-        Biomechanical Measurements
+        All measurements
         ${icon('chevronDown', 16, 'bio-chevron')}
       </summary>
       <div class="bio-body">
-        <p class="bio-intro">Raw joint angle data captured during the recording. Min/Mean/Max across all depth frames.</p>
+        <p class="bio-intro">Joint angles through the recording: the lowest, the average and the highest.</p>
         ${statsHtml}
         <div class="calib-section">
           <p class="calib-intro">
@@ -1471,15 +1528,11 @@ function renderResults(data, replay) {
   html += `
       <p class="screening-note">${SCREENING_NOTE}</p>
       <div class="results-actions">
-        <button class="btn-primary" id="again-btn">
-          ${icon('repeat', 18)}
-          Record Again
-        </button>
-        <button class="btn-primary" id="report-from-results-btn" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);box-shadow:none;">
-          ${icon('report', 18)}
-          View Report
-        </button>
-        <button class="btn-primary" id="history-from-results-btn" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);box-shadow:none;">History</button>
+        <button class="btn-primary" id="again-btn">${icon('repeat', 18)} Do another test</button>
+        <div class="guided-row">
+          <button class="guided-link" id="report-from-results-btn">See the report</button>
+          <button class="guided-link" id="history-from-results-btn">See my progress</button>
+        </div>
       </div>
     </div>
   `;
@@ -1525,7 +1578,7 @@ function renderResults(data, replay) {
       }
     }
   }, () => renderCalibrationPanel(data));
-  document.getElementById('again-btn').addEventListener('click', resetApp);
+  wireResultsHead();
   document.getElementById('report-from-results-btn').addEventListener('click', () => renderReport(data, 'results'));
   document.getElementById('history-from-results-btn').addEventListener('click', loadHistory);
   renderCalibrationPanel(data);
@@ -2734,7 +2787,7 @@ function generateSummary(data) {
   const screenName = data.screen_name || 'movement screen';
   if (count === 0 && frontOnly) return 'You stayed even and steady. The front view can\'t show how high your arms go, so use Multi-View or a side view to check that.';
   if (count === 0) {
-    return `All measurements in your ${screenName} were within normal limits.`;
+    return `Everything measured in your ${screenName.toLowerCase()} was within normal limits.`;
   }
 
   const findingNames = [...data.findings].sort(bySeverity).map(f => f.name.replace(/ \(.*\)$/, '')).filter((v, i, a) => a.indexOf(v) === i);
@@ -2742,7 +2795,7 @@ function generateSummary(data) {
     ? findingNames.join(' and ')
     : findingNames.slice(0, 2).join(', ') + ` and ${findingNames.length - 2} other area${findingNames.length - 2 > 1 ? 's' : ''}`;
 
-  return `Your ${screenName} identified ${count} compensation pattern${count !== 1 ? 's' : ''}, mainly ${listText}. These findings are not a diagnosis — they highlight areas to focus on in your training and mobility work. Use the recommendations below as a starting point, and consider working with a qualified physiotherapist or movement coach for a personalised programme.`;
+  return `Your ${screenName.toLowerCase()} showed ${count === 1 ? 'one thing' : `${count} things`} to look at${count > 2 ? ', mainly' : ':'} ${listText.toLowerCase()}. This isn't a diagnosis. Use the tips below as a starting point.`;
 }
 
 function renderReport(data, source) {
@@ -2754,6 +2807,7 @@ function renderReport(data, source) {
 
   // Masthead
   html += `
+    <button type="button" class="back-link" id="report-back-btn">${icon('arrowLeft', 20)}Back</button>
     <div class="report-masthead">
       <div class="report-logo-row">
         <span class="logo-mark">${icon('squat', 20)}</span>
@@ -2839,9 +2893,8 @@ function renderReport(data, source) {
     <div class="report-actions">
       <button class="btn-primary" id="report-print-btn">
         ${icon('print', 16)}
-        Print / Save PDF
+        Print or save as a PDF
       </button>
-      <button class="btn-ghost" id="report-back-btn">← Back</button>
     </div>
   </div>`;
 
@@ -3291,7 +3344,7 @@ function suggestionBannerHtml(sugg) {
 }
 
 /**
- * Build the "Missed a compensation?" collapsible panel.
+ * Build the "Did it miss something?" collapsible panel.
  * Shows FINDING_CATEGORIES entries not already present in currentFindingNames.
  */
 function missedFindingsPanelHtml(currentFindingNames, recordedAt) {
@@ -3318,7 +3371,7 @@ function missedFindingsPanelHtml(currentFindingNames, recordedAt) {
     <div class="missed-section">
       <button class="missed-toggle-btn">
         ${icon('plus', 14)}
-        Missed a compensation?
+        Did it miss something?
       </button>
       <div class="missed-panel hidden">
         <p class="missed-label">Tap any that were present but not detected:</p>
@@ -3417,26 +3470,26 @@ function applyDisabledFindings(result) {
 // ── Onboarding ────────────────────────────────────────────
 const TUTORIAL_SLIDES = [
   {
-    title: 'Position your device',
-    body: 'Place your phone at hip height, about 6–8 feet (2m) away. Prop it against something stable — a chair or water bottle works well.',
+    title: 'Set your phone down',
+    body: 'Put it at hip height, about 2 m (6 to 8 feet) away. Lean it against something that won\'t move, like a water bottle on a chair.',
     scene: TUTORIAL_SCENES.placePhone,
     sceneText: 'A phone on a stand at hip height, about 2 metres from a person',
   },
   {
-    title: 'Stand in frame',
-    body: 'Step back until your entire body — head to toes — is clearly visible. Even lighting significantly improves detection accuracy.',
+    title: 'Step back',
+    body: 'Step back until all of you is in the picture, from head to toes. Good, even light helps.',
     scene: TUTORIAL_SCENES.stepBack,
     sceneText: 'A person stepping back until their whole body is in the camera frame',
   },
   {
-    title: 'Perform the movement',
-    body: 'Select an assessment, then perform slow, controlled reps. Recording stops by itself after your last rep, and your results appear instantly on-device.',
+    title: 'Move slowly',
+    body: 'A voice tells you what to do and counts your reps. It stops by itself after the last one.',
     scene: TUTORIAL_SCENES.allMovements,
     sceneText: GAIT_ENABLED ? 'A squat, a split squat, an overhead reach and a walk' : 'A squat, a split squat and an overhead reach',
   },
   {
-    title: 'Your data stays private',
-    body: 'All analysis happens on your device. Nothing is ever uploaded or shared. Your assessments are stored locally and belong only to you.',
+    title: 'It stays with you',
+    body: 'Your videos and results stay on this phone. They are never uploaded or shared.',
     icon: icon('lock', 96),
   },
 ];
@@ -3454,27 +3507,20 @@ function showOnboarding() {
   function renderDisclaimer() {
     obOverlay.innerHTML = `
       <div class="ob-page ob-disclaimer">
-        <div class="ob-logo-mark">
-          <span class="logo-mark">${icon('squat', 20)}</span>
-          <span class="ob-app-name">MovementScreen</span>
-        </div>
+        <div class="ob-slide-media"><div id="ob-demo"></div></div>
         <div class="ob-disclaimer-content">
-          <h1>Welcome</h1>
-          <p>MovementScreen uses your camera and on-device AI to screen movement patterns and detect potential compensation strategies.</p>
-          <div class="ob-disclaimer-box">
-            <p><strong>Not a medical device.</strong> This app does not provide medical diagnoses or treatment recommendations. Always consult a qualified healthcare professional before changing your training or rehabilitation programme.</p>
-          </div>
-          <p class="ob-privacy-note">
-            ${icon('lock', 14)}
-            All data stays on your device. Nothing is uploaded.
-          </p>
+          <h1>Welcome to MovementScreen</h1>
+          <p>Your phone's camera checks how you move, then coaches you through exercises that suit you.</p>
+          <p class="tile is-peach exercise-safety"><strong>Not a medical device.</strong> It doesn't diagnose or treat anything. Talk to a doctor or physiotherapist before you change your training or rehabilitation.</p>
+          <p class="ob-privacy-note">${icon('lock', 16)} Your videos and results stay on this phone.</p>
         </div>
         <div class="ob-actions">
-          <button class="btn-primary ob-wide-btn" id="ob-accept">I understand &amp; agree</button>
+          <button class="btn-primary ob-wide-btn" id="ob-accept">I understand and agree</button>
           <p class="ob-sub-note">By continuing you accept these terms of use.</p>
         </div>
       </div>
     `;
+    playDemo(document.getElementById('ob-demo'), { ...TUTORIAL_SCENES.allMovements, label: () => '' }, 'The athlete going through the movements');
     document.getElementById('ob-accept').addEventListener('click', () => { step = 1; render(); });
   }
 
@@ -3491,7 +3537,7 @@ function showOnboarding() {
         </button>
         <div class="ob-profile-content">
           <h1>About you</h1>
-          <p class="ob-profile-sub">Helps calibrate your assessment accuracy.</p>
+          <p class="ob-profile-sub">So your results fit your age and build.</p>
           <div class="ob-form">
             <div class="ob-field">
               <label for="ob-name">Name</label>
@@ -3572,7 +3618,7 @@ function showOnboarding() {
         const ins = parseFloat(document.getElementById('ob-height-in').value) || 0;
         if (ft > 0) heightCm = Math.round((ft * 12 + ins) * 2.54);
       }
-      saveProfile({ name, heightCm, sex: selectedSex || null, ageRange: selectedAge || null });
+      saveProfile({ ...getProfile(), name, heightCm, sex: selectedSex || null, ageRange: selectedAge || null });
     }
 
     document.getElementById('ob-profile-next').addEventListener('click', () => { collectAndSave(); step = 2; render(); });
@@ -3600,8 +3646,8 @@ function showOnboarding() {
           <p>${slide.body}</p>
         </div>
         <div class="ob-actions ob-slide-actions">
-          <button class="btn-ghost" id="ob-prev">← Back</button>
-          <button class="btn-primary" id="ob-next">${isLast ? 'Get Started' : 'Next →'}</button>
+          <button class="btn-ghost" id="ob-prev">Back</button>
+          <button class="btn-primary" id="ob-next">${isLast ? 'Get Started' : 'Next'}</button>
         </div>
       </div>
     `;
@@ -3621,7 +3667,7 @@ function showOnboarding() {
   function complete() {
     localStorage.setItem(ONBOARDING_KEY, '1');
     obOverlay.classList.add('hidden');
-      openGuided(); // new people are best served by the full assessment, with a way out to single tests
+    openGuided(); // new people are best served by the full assessment, with a way out to single tests
   }
 
   obOverlay.classList.remove('hidden');
@@ -3651,8 +3697,8 @@ function showTutorialOnly(onDone) {
           <p>${slide.body}</p>
         </div>
         <div class="ob-actions ob-slide-actions">
-          ${slideIdx > 0 ? `<button class="btn-ghost" id="ob-prev">← Back</button>` : `<div style="flex:1"></div>`}
-          <button class="btn-primary" id="ob-next">${isLast ? 'Done' : 'Next →'}</button>
+          ${slideIdx > 0 ? `<button class="btn-ghost" id="ob-prev">Back</button>` : `<div style="flex:1"></div>`}
+          <button class="btn-primary" id="ob-next">${isLast ? 'Done' : 'Next'}</button>
         </div>
       </div>
     `;
@@ -3919,7 +3965,7 @@ function loadSettings(activeTab = 'profile') {
         const ins = parseFloat(document.getElementById('s-height-in').value) || 0;
         if (ft > 0) heightCm = Math.round((ft * 12 + ins) * 2.54);
       }
-      saveProfile({ name, heightCm, sex: selectedSex || null, ageRange: selectedAge || null });
+      saveProfile({ ...getProfile(), name, heightCm, sex: selectedSex || null, ageRange: selectedAge || null });
       showToast('Profile saved');
         });
   }
@@ -4094,13 +4140,12 @@ const guidedView = createGuidedView(views.guided, {
   run: runGuidedStep,
   instructions: (el, step) => fillInstructions(el, step.screen ?? step.key, { view: step.view ?? 'lateral', nearSide: 'right', leadSide: step.lead ?? 'left' }),
   finish: id => showFull(id),
-  home: resetApp,
+  home: () => { resetApp(); go('setup', 'checks'); },
   settings: () => { loadSettings('tests'); showView('settings'); window.scrollTo(0, 0); },
 });
-document.getElementById('full-slot').addEventListener('click', e => { if (e.target.closest('#full-open')) openGuided(); });
 
 // ── Exercises ─────────────────────────────────────────────
-const exerciseView = createExerciseView(views.exercise, { home: leaveExercise, getLimits: getThresholds, getSpine });
+const exerciseView = createExerciseView(views.exercise, { home: leaveExercise, getLimits: getThresholds, getSpine, getProfile, saveProfile });
 const planView = createPlanView(views.exercise, {
   home: leaveExercise, run: exerciseView.run,
   // Findings they turned off or marked as wrong shouldn't choose exercises

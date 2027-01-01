@@ -66,3 +66,9 @@ test('the week starts on Monday and counts each day once', () => {
   assert.deepEqual(week.form, { good: 8, of: 10, name: 'A' });
   assert.equal(weekOf([], now).form, null);
 });
+
+test('every choice has a tab, and athletes saved before the newer choices keep their look', () => {
+  for (const [key, { part }] of Object.entries(CHOICES)) assert.ok(['Body', 'Head', 'Clothes'].includes(part), key);
+  const look = readLook({ hair: 'bun' }), first = key => Object.keys(CHOICES[key].options)[0];
+  for (const key of ['beard', 'extra', 'sleeves', 'legs', 'shoes']) assert.equal(look[key], first(key), key);
+});
