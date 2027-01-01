@@ -56,8 +56,9 @@ export function rangeOverlay({ frames, view, side, aspect, faults, reference }) 
       const bad = isOut('knee_bend'), { knee_bend: now, hip_bend: hips } = frame.values;
       if (bent === null || now == null) return;
       for (const [a, b] of [[hip, knee], [knee, ankle]]) line(ctx, [put([a.x, a.y]), put([b.x, b.y])], bad ? OUT : OK, 4);
-      if (measure === 'trunk_lean') { label(ctx, `Knees bent ${Math.round(now)}°, up to ${Math.round(bent)}° allowed`, bad ? OUT : OK); return; }
-      const least = range.limit('knee_bend', frame.depth, frame.way, 'under'), most = range.atEnd('hip_bend');
+      const least = range.limit('knee_bend', frame.depth, frame.way, 'under');
+      if (measure === 'trunk_lean') { label(ctx, `Knees bent ${Math.round(now)}°, ${least !== null && now < least ? `at least ${Math.round(least)}° needed` : `up to ${Math.round(bent)}° allowed`}`, bad ? OUT : OK); return; }
+      const most = range.atEnd('hip_bend');
       if (hips != null) line(ctx, [put([shoulder.x, shoulder.y]), put([hip.x, hip.y]), put([knee.x, knee.y])], bad ? OUT : OK, 2, [5, 5]);
       label(ctx, bad ? `Knees bent ${Math.round(now)}°, at least ${Math.round(least)}° needed` : most === null || hips == null ? 'Inside your range' : `Hips ${Math.round(hips)}° from straight, ${Math.round(most)}° or less needed at the top`, bad ? OUT : OK);
     }

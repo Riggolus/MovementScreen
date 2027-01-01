@@ -6,7 +6,7 @@
  * Power needs the weight, which is asked after the workout, so only the lifts are kept
  * and the rest is worked out when it's shown.
  */
-import { takesTempo } from '../exercises/dose.js';
+import { isSquat } from '../exercises/dose.js';
 import { convert, fromKg, getUnit, loadText, onUnit, toKg, unitSwitchHtml } from '../exercises/units.js';
 import { powerOf, SLOWED, slowdownOf, speedOf } from './rep_speed.js';
 
@@ -17,7 +17,7 @@ const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(v
 const mean = v => v.reduce((a, b) => a + b, 0) / v.length;
 
 /** Squats with a weight, which moves straight up with the shoulders and is seen from the side. */
-export const canTime = e => takesTempo(e) && !!e.guide?.views?.includes('lateral') && e.planning.equipment.flat().some(x => WEIGHTS.includes(x));
+export const canTime = e => isSquat(e) && !!e.guide?.views?.includes('lateral') && e.planning.equipment.flat().some(x => WEIGHTS.includes(x));
 export const isOn = e => { const on = read(ON_KEY, []); return canTime(e) && Array.isArray(on) && on.includes(e.id); };
 function turn(e, on) { const now = read(ON_KEY, []), rest = (Array.isArray(now) ? now : []).filter(id => id !== e.id); write(ON_KEY, on ? [...rest, e.id] : rest); }
 

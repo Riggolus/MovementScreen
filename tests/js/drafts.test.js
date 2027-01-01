@@ -13,7 +13,7 @@ const library = read('static/exercises/library/index.json').exercises.map(e => r
 const all = new Map([...library, ...exercises].map(e => [e.id, e])), get = id => structuredClone(all.get(id));
 
 test('every draft is valid, is marked as a draft, and has an id of its own', () => {
-  assert.equal(exercises.length, 93);
+  assert.equal(exercises.length, 96);
   assert.equal(all.size, library.length + exercises.length);
   assert.equal(new Set([...all.values()].map(e => e.name.toLowerCase())).size, all.size, 'names differ too');
   for (const { exercise: e, like } of drafts) {

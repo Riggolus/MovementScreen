@@ -34,7 +34,7 @@
     { "id": "chest-stretch", "version": 1, "name": "Doorway chest stretch", "summary": "Loosens your chest and the front of your shoulders", "coaching": "guided", "phase": "cool-down", "pattern": "stretch" },
     { "id": "childs-pose", "version": 1, "name": "Child's pose", "summary": "Loosens your back and the sides of your chest", "coaching": "guided", "phase": "cool-down", "pattern": "stretch" },
     { "id": "goblet-squat", "version": 2, "name": "Goblet squat", "summary": "A squat with a weight at your chest, which helps you stay upright", "coaching": "coached", "phase": "main", "pattern": "squat" },
-    { "id": "romanian-deadlift", "version": 1, "name": "Romanian deadlift", "summary": "A loaded hip hinge for your hamstrings and glutes", "coaching": "coached", "phase": "main", "pattern": "hinge" },
+    { "id": "romanian-deadlift", "version": 2, "name": "Romanian deadlift", "summary": "A loaded hip hinge for your hamstrings and glutes", "coaching": "coached", "phase": "main", "pattern": "hinge" },
     { "id": "single-leg-deadlift", "version": 1, "name": "Single-leg deadlift", "summary": "Hip strength and balance, one leg at a time", "coaching": "coached", "phase": "main", "pattern": "single-leg" },
     { "id": "knee-push-up", "version": 1, "name": "Knee push-up", "summary": "An easier push-up, with your body line checked", "coaching": "coached", "phase": "main", "pattern": "push" },
     { "id": "overhead-press", "version": 1, "name": "Overhead press", "summary": "Shoulder strength, with both arms compared", "coaching": "coached", "phase": "main", "pattern": "push" }

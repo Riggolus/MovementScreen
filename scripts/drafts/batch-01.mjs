@@ -26,13 +26,32 @@ const main = (pattern, level, muscles, equipment, pain, o = {}) => ({ phase: 'ma
 const move = (muscles, pain = [], o = {}) => ({ ...main('mobility', 1, muscles, [], pain), phase: 'warm-up', goals: ['mobility'], ...o });
 const stretch = (muscles, equipment = [], pain = [], o = {}) => ({ ...main('stretch', 1, muscles, equipment, pain), phase: 'cool-down', goals: ['mobility'], ...o });
 const core = { goals: ['core'] };
+/** Feet wide, seen from the front. Leaning forward, the trunk looks shorter. */
+const sumo = sweep(4, k => {
+  const p = front({ hipY: mix(-87, -56, k), feet: [34, 34], l: [mix(6, -10, k), mix(-8, -12, k)] }), down = mix(0, 50 * (1 - Math.cos(48 * Math.PI / 180)), k), low = ([x, y]) => [x, Math.round((y + down) * 10) / 10];
+  return { ...p, head: low([p.head[0], p.head[1] + mix(0, 4, k)]), trunk: [p.trunk[0], low(p.trunk[1])], nearArm: p.nearArm.map(low) };
+});
+/**
+ * The traditional deadlift. Hips go back as in every hinge, but the knees bend to reach the floor. Studies measured
+ * averages from about 55 to 108 degrees of bend, and a trunk 58 degrees from upright (41 in a squat). See docs/exercise-structure.md.
+ */
+const DEADLIFT = {
+  start_say: 'Go. Hips back, then bend your knees to reach the floor.',
+  reps: { lateral: { measure: 'trunk_lean', tried_at: 20, up_at: 26, down_at: 36 } },
+  missed_say: 'Not far enough to count. Push your hips back and go down to the floor.',
+  faults: [
+    { id: 'squatting', name: 'Squatting instead of hinging', cue: 'Push your hips back more, and bend your knees less.', now: 'Hips back', measure: 'knee_bend', over: 115, during: 'bottom' },
+    { id: 'upright', name: 'Hips going down, not back', cue: 'Push your hips back, and let your chest come forward.', measure: 'trunk_lean', under: 44, during: 'bottom', unless: 'squatting' },
+    { id: 'straight-legs', name: 'Legs too straight', cue: 'Bend your knees more as you reach for the floor.', measure: 'knee_bend', under: 45, during: 'bottom' },
+  ],
+};
 
 /** Squats with a weight can't hold their arms out to the camera. */
 const LOADED = { goals: ['strength'], muscles: ['quads', 'glutes', 'upper back'], camera: 'Phone at hip height, about 2 m away, with your whole body in view.' };
 /**
  * Camera-coached: only what differs from another exercise.
  * parent: it's the same movement, so it also uses that one's recorded technique. without: checks that don't apply to it.
- * like:   only the camera rules are copied.
+ * like:   only the camera rules are copied. tracking: the ones this movement has for itself.
  */
 const COACHED = [
   // Squats
@@ -52,8 +71,19 @@ const COACHED = [
   { id: 'dumbbell-split-squat', like: 'split-squat', name: 'Dumbbell split squat', summary: 'One leg at a time, with a weight in each hand', equipment: ['dumbbell'], level: 2, easier: ['split-squat'], harder: ['bulgarian-split-squat'],
     steps: ['Hold a dumbbell in each hand and take a long step, with your {side} foot in front.', 'Drop straight down until your back knee is just above the floor.', 'Push through your front foot to stand up.'], safety: 'Master it without weights first. Put them down if you wobble.' },
   // Hinges and bridges
-  { id: 'good-morning', like: 'romanian-deadlift', name: 'Bodyweight good morning', summary: 'A hip hinge with your arms crossed, for the backs of your legs', equipment: [], level: 1, easier: ['hip-hinge'], harder: ['romanian-deadlift'],
-    steps: ['Stand with your feet hip-width apart and your arms crossed on your chest.', 'Push your hips back and tip forward with a flat back.', 'Squeeze your glutes to stand tall.'], safety: 'Stop as soon as your back wants to round.', demo: sweep(4, k => side({ hip: [mix(0, -20, k), mix(-90.5, -84, k)], lean: mix(2, 68, k), arms: [mix(20, 80, k), mix(150, 200, k)] })) },
+  // Soft knees: the hips go back and the knees stay almost as they were
+  { id: 'good-morning', parent: 'hip-hinge', name: 'Bodyweight good morning', summary: 'A hip hinge with your arms crossed, for the backs of your legs', goals: ['strength'], equipment: [], level: 1, easier: ['hip-hinge'], harder: ['romanian-deadlift'], camera: 'Phone between knee and hip height, about 2.5 m away. Stand side-on.',
+    steps: ['Stand with your feet hip-width apart, your knees soft and your arms crossed on your chest.', 'Push your hips back and tip forward with a flat back. Your knees stay almost still.', 'Squeeze your glutes to stand tall.'], safety: 'Stop as soon as your back wants to round.', demo: sweep(4, k => side({ hip: [mix(0, -20, k), mix(-90.5, -84, k)], lean: mix(2, 68, k), arms: [mix(20, 80, k), mix(150, 200, k)] })) },
+  { id: 'barbell-good-morning', parent: 'hip-hinge', name: 'Barbell good morning', summary: 'A hip hinge with the bar on your back, for your hamstrings, glutes and back', goals: ['strength'], muscles: ['hamstrings', 'glutes', 'back'], equipment: ['barbell'], level: 3, easier: ['good-morning', 'romanian-deadlift'], pain: ['Upper back or neck', 'Shoulder'], camera: 'Phone between knee and hip height, about 2.5 m away. Stand side-on.',
+    steps: ['Rest the bar across your upper back, not on your neck, with your feet hip-width apart and your knees soft.', 'Brace your stomach, then push your hips back and tip forward with a flat back.', 'Stop when you feel your hamstrings, then drive your hips forward to stand tall.'], safety: 'Start with the empty bar, inside a rack with safety bars. Stop if your back rounds.', demo: sweep(4, k => side({ hip: [mix(0, -20, k), mix(-90.5, -84, k)], lean: mix(4, 66, k), arms: [mix(-20, 42, k), mix(170, 228, k)] })) },
+  // From the floor: the knees bend too
+  { id: 'barbell-deadlift', like: 'romanian-deadlift', tracking: DEADLIFT, name: 'Barbell deadlift', summary: 'The traditional deadlift from the floor, for your whole back and legs', muscles: ['glutes', 'hamstrings', 'quads', 'back'], equipment: ['barbell'], level: 3, easier: ['romanian-deadlift', 'kettlebell-deadlift'], pain: ['Hip', 'Knee'], camera: 'Phone at knee height, about 2.5 m away. Stand side-on, with your whole body in view.',
+    steps: ['Stand with the bar over the middle of your feet, and lift it once to stand tall. Your reps count from there.', 'Push your hips back, then bend your knees to lower the bar to the floor, close to your legs.', 'Keep your back flat and your stomach braced, and push the floor away to stand up.'], safety: 'Learn this with light weight and, ideally, a coach. Never lift with a rounded back.',
+    demo: sweep(4, k => side({ hip: [mix(0, -28, k), mix(-90.5, -60, k)], lean: mix(2, 62, k), arms: [mix(3, -4, k), mix(3, -4, k)] })) },
+  { id: 'kettlebell-deadlift', parent: 'barbell-deadlift', name: 'Kettlebell deadlift', summary: 'Learn to lift from the floor with a flat back', equipment: [DB], level: 2, easier: ['hip-hinge', 'romanian-deadlift'], harder: ['barbell-deadlift', 'kettlebell-swing'],
+    steps: ['Stand with the weight between your feet, and lift it once to stand tall. Your reps count from there.', 'Push your hips back, then bend your knees to lower it between your feet.', 'Keep your back flat and push the floor away to stand up.'], safety: 'Keep the weight close. Stop if your back rounds.',
+    demo: sweep(3.5, k => side({ hip: [mix(0, -30, k), mix(-90.5, -62, k)], lean: mix(2, 58, k), arms: [mix(3, 0, k), mix(3, 0, k)] })) },
+  // One leg does most of the work
   { id: 'staggered-deadlift', like: 'single-leg-deadlift', name: 'Staggered deadlift', summary: 'Mostly one leg, with the other foot behind for balance', equipment: [DB], level: 2, easier: ['romanian-deadlift'], harder: ['single-leg-deadlift'],
     steps: ['Stand on your {side} leg, with the toes of your other foot just behind your heel.', 'Push your hips back and slide the weight down your thigh.', 'Push through your {side} foot to stand tall.'], safety: 'Keep both hips facing forward. Go only as low as a flat back allows.',
     demo: sweep(4, k => side({ hip: [mix(0, -20, k), mix(-90, -82, k)], lean: mix(2, 66, k), arms: [mix(4, 0, k), 4], legs: { at: FEET }, farLeg: { at: [-22, -12], toe: [10, 11] } })) },
@@ -123,15 +153,14 @@ const GUIDED = [
   ['marching-bridge', 'Marching bridge', 'Holding a bridge while your feet take turns, for steady hips', main('hinge', 2, ['glutes', 'hamstrings', 'abdominals'], ['mat'], [B], { goals: ['strength', 'core'], easier: ['glute-bridge'], harder: ['single-leg-glute-bridge'] }),
     ['Lift your hips into a bridge and hold them there.', 'Raise one knee over your hip, without letting your hips drop.', 'Put it down and change legs.'], 'Lower your hips and rest if your back takes over.', time(2, 30, 45), ['Hips up. March slowly.', 'Don\'t let your hips drop.'],
     round(4, bridge(1), bridge(1, { legs: { t: 160, s: 80 } }), bridge(1), bridge(1, { farLeg: { t: 160, s: 80 } }))],
-  ['kettlebell-deadlift', 'Kettlebell deadlift', 'Learn to lift from the floor with a flat back', main('hinge', 2, ['glutes', 'hamstrings', 'back'], [DB], [B, H], { easier: ['hip-hinge', 'romanian-deadlift'], harder: ['barbell-deadlift', 'kettlebell-swing'] }),
-    ['Stand with the weight between your feet.', 'Push your hips back, bend your knees a little and take hold with a flat back.', 'Push the floor away and stand tall, then lower it the same way.'], 'Keep the weight close. Stop if your back rounds.', time(2, 30, 60), ['Flat back. Push the floor away.', 'Hips back first on the way down.'],
-    sweep(3.5, k => side({ hip: [mix(0, -30, k), mix(-90.5, -62, k)], lean: mix(2, 58, k), arms: [mix(3, 0, k), mix(3, 0, k)] }))],
+  // The wide stance is a movement of its own. From the side the thighs point at the phone, so their angle can't be trusted
+  ['kettlebell-sumo-deadlift', 'Kettlebell sumo deadlift', 'A wide stance from the floor, with your chest more upright', main('hinge', 2, ['glutes', 'adductors', 'quads'], [DB], [B, H, K], { easier: ['hip-hinge', 'sumo-squat'], harder: ['sumo-deadlift'] }),
+    ['Stand with your feet wide and your toes turned out, with the weight between your feet.', 'Push your hips back and bend your knees out over your toes to take hold with a flat back.', 'Push the floor apart and stand tall, then lower it the same way.'], 'Take a narrower stance if your hips pinch. Stop if your back rounds.', time(2, 30, 60), ['Hips back, knees out. Push the floor apart.', 'Flat back. Knees over your toes.'], sumo, { by_reps: true }],
+  ['sumo-deadlift', 'Sumo deadlift', 'A barbell deadlift with a wide stance and your hands inside your knees', main('hinge', 3, ['glutes', 'adductors', 'quads', 'back'], ['barbell'], [B, H, K], { easier: ['kettlebell-sumo-deadlift'] }),
+    ['Stand with your feet wide, your toes turned out and your shins close to the bar.', 'Push your hips back and your knees out, and hold the bar with your hands inside your knees.', 'Brace, push the floor apart and stand tall. Lower it under control.'], 'Learn this with light weight and, ideally, a coach. Keep your toes clear of the plates.', time(2, 30, 90), ['Brace. Push the floor apart.', 'Knees out. Bar close to your legs.'], sumo, { by_reps: true }],
   ['hamstring-walkout', 'Hamstring walkout', 'Small steps out from a bridge, for strong hamstrings without equipment', main('hinge', 2, ['hamstrings', 'glutes'], ['mat'], [B, K], { easier: ['glute-bridge'] }),
     ['Lift your hips into a bridge.', 'Walk your heels away in small steps, keeping your hips up.', 'Walk them back in.'], 'Take fewer steps if your hamstrings cramp.', time(2, 30, 45), ['Small steps out, then back in.', 'Hips up the whole time.'],
     sweep(5, k => bridge(mix(0.95, 0.6, k), { legs: { at: [mix(38, 74, k), -6], toe: [mix(15, 8, k), mix(5, -11, k)] }, farLeg: { at: [mix(38, 68, k), -6], toe: [mix(15, 8, k), mix(5, -11, k)] } }))],
-  ['barbell-deadlift', 'Barbell deadlift', 'Lifting a heavy bar from the floor, for your whole back and legs', main('hinge', 3, ['glutes', 'hamstrings', 'back'], ['barbell'], [B, H, K], { easier: ['romanian-deadlift', 'kettlebell-deadlift'] }),
-    ['Stand with the bar over the middle of your feet, and hold it just outside your legs.', 'Lift your chest, brace your stomach and take the slack out of the bar.', 'Push the floor away and stand tall. Lower it under control.'], 'Learn this with light weight and, ideally, a coach. Never lift with a rounded back.', time(2, 30, 90), ['Brace. Push the floor away.', 'Bar close to your legs.'],
-    sweep(4, k => side({ hip: [mix(0, -28, k), mix(-90.5, -60, k)], lean: mix(2, 62, k), arms: [mix(3, -4, k), mix(3, -4, k)] }))],
   // Push
   ['wall-push-up', 'Wall push-up', 'The easiest push-up, standing up', main('push', 1, ['chest', 'shoulders', 'triceps'], [], [S], { harder: ['incline-push-up', 'knee-push-up'] }),
     ['Stand an arm\'s length from a wall, with your hands on it at chest height.', 'Bend your elbows and bring your chest towards the wall in one line.', 'Push back until your arms are straight.'], 'Stand closer if your shoulders hurt.', time(2, 30, 45), ['Chest to the wall, and push away.', 'One straight line.'],

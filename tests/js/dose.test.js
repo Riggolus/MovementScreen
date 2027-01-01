@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { canChange, chosenDose, isTempo, prescribe, readDose, takesTempo, tempoText } from '../../static/exercises/dose.js';
+import { canChange, chosenDose, isSquat, isTempo, prescribe, readDose, takesTempo, tempoText } from '../../static/exercises/dose.js';
 import { createWorkout, minutesOf } from '../../static/exercises/workout.js';
 import { comparison, readWorkout, recordOf, workoutsHtml } from '../../static/exercises/history.js';
 import { makePlan, workoutItems } from '../../static/plans/plan.js';
@@ -29,9 +29,9 @@ function squats(exercise, { hold = 0, stopAt = Infinity } = {}) {
   return { workout, said, messages };
 }
 
-test('only squats and swings can be changed so far, and only squats take a tempo', () => {
-  assert.deepEqual(library.filter(canChange).map(e => e.id).sort(), ['goblet-squat', 'kettlebell-swing', 'squat']);
-  assert.deepEqual(library.filter(takesTempo).map(e => e.id).sort(), ['goblet-squat', 'squat']);
+test('squats, hinges on both feet and swings can be changed, and the swing takes no tempo', () => {
+  assert.deepEqual(library.filter(canChange).map(e => e.id).sort(), ['goblet-squat', 'hip-hinge', 'kettlebell-swing', 'romanian-deadlift', 'squat']);
+  assert.deepEqual(library.filter(takesTempo).map(e => e.id).sort(), ['goblet-squat', 'hip-hinge', 'romanian-deadlift', 'squat']);
 });
 
 test('a damaged choice is ignored', () => {
@@ -105,6 +105,6 @@ test('a plan sets the tempo from the goal, and first from what the screen found'
   const knees = squatIn({ equipment: ['mat', 'kettlebell'], level: 2, findings: [{ code: 'forward_trunk_lean', side: null, severity: 'moderate', confidence: 'high', seen_in: ['squat'], age_days: 1 }] });
   assert.deepEqual(knees.item.tempo, [3, 2, 1, 0]);
   const items = workoutItems(knees.plan, library);
-  assert.ok(items.every(i => !i.exercise.dose.tempo || takesTempo(i.exercise)));
+  assert.ok(items.every(i => !i.exercise.dose.tempo || isSquat(i.exercise)));
   assert.match(items.find(i => i.exercise.id === knees.item.exercise).exercise.tracking.start_say, /three seconds/);
 });

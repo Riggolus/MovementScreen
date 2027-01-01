@@ -6,7 +6,7 @@
  */
 import { minutesOf } from '../exercises/workout.js';
 import { GOALS, EQUIPMENT, PAIN_AREAS } from '../exercises/schema.js';
-import { prescribe, takesTempo } from '../exercises/dose.js';
+import { isSquat, prescribe } from '../exercises/dose.js';
 import * as R from './rules.js';
 
 export const FORMAT = 1;
@@ -152,7 +152,7 @@ export function makePlan(request, library) {
   const items = [];
   function add(ex, role, use, why, changes = {}) {
     used.add(ex.id);
-    const [hit] = trainedBy(ex.id).sort((a, b) => a.rank - b.rank), side = hit?.f.side, tempo = takesTempo(ex) && (R.TEMPO_FOR[hit?.f.code] ?? R.TEMPO[use]);
+    const [hit] = trainedBy(ex.id).sort((a, b) => a.rank - b.rank), side = hit?.f.side, tempo = isSquat(ex) && (R.TEMPO_FOR[hit?.f.code] ?? R.TEMPO[use]);
     items.push({
       ex, role, focus: hit ? 2 - hit.rank : 0,
       dose: { ...doseFor(ex, use, history.get(ex.id) ?? []), ...(tempo && { tempo }), ...changes }, most: R.DOSE[use].sets[1], use,

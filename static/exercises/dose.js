@@ -4,7 +4,7 @@
  * program, not to the exercise: the numbers in its file are only where to start.
  *
  * A dose: { sets, reps | seconds, rest_s, tempo?: [lowering, bottom, lifting, top] } in seconds.
- * So far only squats and the kettlebell swing can be changed. No page needed for the first
+ * So far only squats, hinges with both feet down, and exercises with by_reps can be changed. No page needed for the first
  * half, so plans and tests can use it.
  */
 import { numberWord } from '../voice.js';
@@ -19,8 +19,11 @@ const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const inside = (v, [min, max]) => Number.isInteger(v) && v >= min && v <= max;
 export const isTempo = v => Array.isArray(v) && v.length === 4 && v.every(s => inside(s, [0, 10])) && v[0] + v[2] > 0;
 
-/** Reps the camera counts, in the squat family. */
-export const takesTempo = e => !!e.tracking?.reps && (e.id === 'squat' || e.parent === 'squat');
+/** Families by their first exercise. Knees stay soft in a hip hinge and bend in a deadlift, so those are two movements. */
+const inFamily = (e, first) => e.id === first || e.parent === first;
+export const isSquat = e => !!e.tracking?.reps && inFamily(e, 'squat');
+/** Reps the camera counts, with a way down that can be timed. */
+export const takesTempo = e => !!e.tracking?.reps && ['squat', 'hip-hinge', 'barbell-deadlift'].some(first => inFamily(e, first));
 /** Done without the camera, but one of them is still a rep. */
 const selfCounted = e => e.coaching === 'guided' && !!e.by_reps;
 export const canChange = e => takesTempo(e) || selfCounted(e);

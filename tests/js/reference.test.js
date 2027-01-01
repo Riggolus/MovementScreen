@@ -318,12 +318,12 @@ for (const [id, [poses, small]] of Object.entries(CASES)) test(`${id}: recorded 
 // ── Drafts waiting for the coach ──────────────────────────
 const DRAFTS = JSON.parse(fs.readFileSync(new URL('../../backend/drafts/batch-01.json', import.meta.url), 'utf8')).drafts;
 test('every draft with camera rules is counted, and can be recorded once approved', () => {
-  const POSES = { ...Object.fromEntries(Object.entries(CASES).map(([id, [poses]]) => [id, poses])), squat: { anterior: squatFront, lateral: squatSide }, 'single-arm-row': { lateral: (k, o, s) => rowPose(s)(k, o) } };
+  const POSES = { ...Object.fromEntries(Object.entries(CASES).map(([id, [poses]]) => [id, poses])), squat: { anterior: squatFront, lateral: squatSide }, 'single-arm-row': { lateral: (k, o, s) => rowPose(s)(k, o) }, 'barbell-deadlift': { lateral: (k, o) => squatSide(k, { knee: 95, lean: 58, ...o }) } };
   const coached = DRAFTS.filter(d => d.like);
-  assert.equal(coached.length, 14);
+  assert.equal(coached.length, 17);
   for (const { like, exercise } of coached) {
     assert.ok(canRecord(exercise), exercise.id);
-    const poses = POSES[like], views = exercise.guide.views, record = draftFrom(exercise, doWorkout(exercise, poses, 'left', {}, { record: true }), {});
+    const poses = POSES[exercise.id] ?? POSES[like], views = exercise.guide.views, record = draftFrom(exercise, doWorkout(exercise, poses, 'left', {}, { record: true }), {});
     assert.ok(record && readReference(JSON.parse(JSON.stringify(record))), exercise.id);
     for (const s of exercise.dose.each_side ? ['left', 'right'] : ['left']) {
       const done = doWorkout(exercise, poses, s, {}, { reference: record });

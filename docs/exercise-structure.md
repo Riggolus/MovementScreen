@@ -39,10 +39,49 @@ The first two are the library. The last two are chosen for each person when a pr
 - Pain areas, level, safety words and setup are set for each variation.
 - A test checks that a variation keeps its parent's rules, so the two can't drift apart.
 
-## Reps or time, rest and tempo (built in v100)
-`static/exercises/dose.js` puts these on an exercise from outside. The `dose` in an exercise's file is now only where to start. **For now it covers squats and the kettlebell swing.** Everything else works as before.
+## The hinge families (built in v103)
+**In every hinge the hips travel back. In a squat they travel down (C).** But hinges aren't one movement: how much the knees bend, and how wide the feet are, makes them different patterns (C).
 
-- **On the exercise's page**, people set the sets, reps or time, rest and (for squats) tempo. The app remembers it for each exercise.
+| Movement | Knees | Variations | Camera |
+|---|---|---|---|
+| **Soft-knee hinge** (hip hinge) | Stay almost still | Romanian deadlift, bodyweight and barbell good morning | Checked from the side |
+| **Traditional deadlift** (barbell) | Bend to reach the floor | Kettlebell deadlift | Checked from the side, with limits of its own |
+| **Sumo deadlift** | Bend outwards over wide feet | Kettlebell sumo deadlift | Demo and timer, or count your own reps |
+| Single-leg deadlift | One soft knee | | As before |
+| Kettlebell swing | Soft, and fast | | As before |
+
+**What studies measured**
+
+| | Knee bend | Trunk from upright | Source |
+|---|---|---|---|
+| Romanian, asked for 15° | 34° ± 13 | | Lee 2018, 21 men |
+| Good morning | about 5° | no different from the deadlift | Schellenberg 2013, 13 people |
+| Traditional, same men as above | 85° ± 12 | | Lee 2018 |
+| Traditional, light | 103 to 108° | | Schellenberg 2013 |
+| Traditional, start of a powerlifter's pull | about 55° | 58° ± 7, next to 41° ± 6 in their squat | Hales 2009. The knee angle is quoted from a review |
+
+**Limits for the traditional deadlift (?)** These are my choice, set just outside those averages. They were only tried on simulated people.
+
+| Says | When |
+|---|---|
+| "Push your hips back more, and bend your knees less" | Knees bent over 115° |
+| "Push your hips back, and let your chest come forward" | Trunk less than 44° from upright at the bottom |
+| "Bend your knees more as you reach for the floor" | Knees bent under 45°, so it has become a Romanian |
+
+The Romanian's own limit didn't change: over 50° is too much knee bend.
+
+- **Why sumo has no camera check yet:** from the side the thighs point at the phone. Escamilla (2000) found that flat, two-dimensional measurements were clearly off for the sumo. The studies also found a more upright trunk and far more movement out to the sides, so it isn't a wide version of the traditional one.
+- **Big plates may hide the legs** from the side. Try the kettlebell deadlift first, then the barbell.
+- **Tempo** can be set for the first two families on the exercise's page. My plan doesn't set one, as the tempos there were approved for squats.
+- **Before any of these go into My plan,** they need adding to the ones held back when someone's back rounds in a hinge (rule S5 in plan-rules.md).
+- **Still to decide (?):** the stiff-leg deadlift (straighter knees than a Romanian), the trap bar deadlift (between a deadlift and a squat, with more knee bend), and whether the staggered deadlift belongs to the single-leg or the Romanian family. Glute bridges and hip thrusts lift the hips up, so they will be their own family.
+
+Sources: [Lee 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC6323186/), [Schellenberg 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3878967), [Hales 2009](https://journals.lww.com/nsca-jscr/fulltext/2009/12000/kinematic_analysis_of_the_powerlifting_style_squat.21.aspx), [review of deadlift variations](https://www.ksep-es.org/journal/view.php?number=1081), [Escamilla 2000](https://pubmed.ncbi.nlm.nih.gov/10912892/), [sumo and traditional compared, 2025](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12148905/), [hips back or hips down](https://www.strongfirst.com/is-that-a-squat-or-a-hinge/). Escamilla, Hales and Schellenberg were read as summaries, not in full.
+
+## Reps or time, rest and tempo (built in v100)
+`static/exercises/dose.js` puts these on an exercise from outside. The `dose` in an exercise's file is now only where to start. **For now it covers squats, hinges with both feet down and the kettlebell swing.** Everything else works as before.
+
+- **On the exercise's page**, people set the sets, reps or time, rest and (for squats and hinges) tempo. The app remembers it for each exercise.
 - **Squats by time:** the camera counts as many as they do. A rep that has begun may be finished. These sets don't move a plan up or down, as they have no target.
 - **Swings by reps:** the camera can't count them, so people count for themselves, tap **Set done**, and can correct the number afterwards. `by_reps` in a file allows this.
 - **Tempo** is four numbers in seconds: lowering, bottom, lifting, top. The voice says it at the start of each set.
@@ -75,7 +114,7 @@ Each goal gives a shortest and longest rest. Heart rate can only move the rest b
 2. Movement and variation format, on the squat family. **Built in v99**
 3. Move reps, time, rest and tempo into the program, with today's numbers as the starting values. **Built in v100 for squats and swings**
 4. Tempo coaching by voice, then checked by the camera. **Built in v101 for squats**
-5. The other families: split squat and lunge, hinge, bridge, push-up, press, row
+5. The other families: hinge (**built in v103**), then split squat and lunge, bridge, push-up, press, row
 6. Rest by goal, then by heart rate
 
 Saved workouts, published techniques and exercise ids have to keep working throughout.

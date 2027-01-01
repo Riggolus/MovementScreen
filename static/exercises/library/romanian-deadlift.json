@@ -1,7 +1,8 @@
 {
   "format": 1,
   "id": "romanian-deadlift",
-  "version": 1,
+  "version": 2,
+  "parent": "hip-hinge",
   "name": "Romanian deadlift",
   "summary": "A loaded hip hinge for your hamstrings and glutes",
   "coaching": "coached",
