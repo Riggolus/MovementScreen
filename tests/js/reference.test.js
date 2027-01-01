@@ -1,3 +1,4 @@
+import { follow } from '../helpers/demo_people.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -320,10 +321,19 @@ const DRAFTS = JSON.parse(fs.readFileSync(new URL('../../backend/drafts/batch-01
 test('every draft with camera rules is counted, and can be recorded once approved', () => {
   const POSES = { ...Object.fromEntries(Object.entries(CASES).map(([id, [poses]]) => [id, poses])), squat: { anterior: squatFront, lateral: squatSide }, 'single-arm-row': { lateral: (k, o, s) => rowPose(s)(k, o) }, 'barbell-deadlift': { lateral: (k, o) => squatSide(k, { knee: 95, lean: 58, ...o }) } };
   const coached = DRAFTS.filter(d => d.like);
-  assert.equal(coached.length, 19);
+  assert.equal(coached.length, 88);
   for (const { like, exercise } of coached) {
-    assert.ok(canRecord(exercise), exercise.id);
-    const poses = POSES[exercise.id] ?? POSES[like], views = exercise.guide.views, record = draftFrom(exercise, doWorkout(exercise, poses, 'left', {}, { record: true }), {});
+    assert.equal(canRecord(exercise), !!exercise.dose.reps, exercise.id);
+    if (!exercise.dose.reps) continue;
+    const same = DRAFTS.find(d => d.exercise.id === like)?.exercise ?? file(like), poses = POSES[exercise.id] ?? (!!same.dose.each_side === !!exercise.dose.each_side ? POSES[like] : null);
+    if (!poses) { // it has checks of its own, so the body in its demo is the coach
+      const sides = exercise.dose.each_side ? ['left', 'right'] : ['left'], named = s => forSide(exercise, exercise.dose.each_side ? s : null), done = (s, how) => exercise.guide.views.map(view => ({ step: { exercise: named(s), view, side: exercise.dose.each_side ? s : null }, result: follow(exercise, view, { side: s, ...how }).result }));
+      const record = draftFrom(exercise, done('left', { record: true }), {});
+      assert.ok(record && readReference(JSON.parse(JSON.stringify(record))), exercise.id);
+      for (const s of sides) for (const view of exercise.guide.views) { const { result } = follow(exercise, view, { side: s, reference: referenceFor(record, view) }); assert.deepEqual([result.reps.length, result.faults], [4, {}], `${exercise.id} ${view} ${s}`); }
+      continue;
+    }
+    const views = exercise.guide.views, record = draftFrom(exercise, doWorkout(exercise, poses, 'left', {}, { record: true }), {});
     assert.ok(record && readReference(JSON.parse(JSON.stringify(record))), exercise.id);
     for (const s of exercise.dose.each_side ? ['left', 'right'] : ['left']) {
       const done = doWorkout(exercise, poses, s, {}, { reference: record });

@@ -19,7 +19,8 @@
  * planning.family: the movement pattern, for those that planning.pattern calls 'single-leg'. planning.stance: its category, if it has them.
  * planning.equipment lists all that's needed. A list inside it means any one of those.
  * guide.demo is { scene } for a built-in one, or { seconds, poses }: two to move between, or more to go round.
- *            props draws lines behind them, such as a chair
+ *            props draws lines behind them, such as a chair. wide and hold show it from other sides, and the weights (demos/turn.js)
+ * guide.weight   where the weight goes, in words, next to a close-up
  * }
  *
  * tracking.position  what must be true to start (and to stay in a hold): [{ measure, min?, max?, say, view?, if_seen? }]
@@ -42,6 +43,7 @@
 import { MEASURES } from './measures.js';
 import { DEFAULT_THRESHOLDS } from '../analysis/thresholds.js';
 import { forSide } from './coach.js';
+import { KINDS, PLACES } from '../demos/turn.js';
 
 export const FORMAT = 1;
 export const COACHING = ['coached', 'counted', 'guided'];
@@ -109,6 +111,11 @@ export function problemsIn(file) {
   need(isObject(demo) && (SCENES.includes(demo.scene) || (isNumber(demo.seconds) && demo.seconds >= 1 && Array.isArray(demo.poses) && demo.poses.length >= 2 && demo.poses.length <= 12
     && demo.poses.every(p => isObject(p) && isPoint(p.head) && LIMBS.every(l => Array.isArray(p[l]) && p[l].every(isPoint)))
     && LIMBS.every(l => demo.poses.every(p => p[l].length === demo.poses[0][l].length)))), 'guide.demo needs a known scene, or matching poses');
+  const isWide = w => isObject(w) && Object.entries(w).every(([l, v]) => LIMBS.includes(l) && Array.isArray(v) && v.length === demo.poses[0][l]?.length && v.every(isNumber));
+  need(!isObject(demo) || (demo.wide === undefined && demo.hold === undefined) || (Array.isArray(demo.poses) && (demo.wide === undefined || (Array.isArray(demo.wide) ? demo.wide.length === demo.poses.length && demo.wide.every(isWide) : isWide(demo.wide)))
+    && (demo.hold === undefined || (Array.isArray(demo.hold) && demo.hold.length <= 4 && demo.hold.every(h => isObject(h) && KINDS.includes(h.kind) && PLACES.includes(h.at) && (h.turn === undefined || ['fore', 'across', 'up'].includes(h.turn)) && (h.to === undefined || (Array.isArray(h.to) && h.to.length === 3 && h.to.every(isNumber))))))), 'guide.demo.wide or guide.demo.hold is not known');
+  need(guide.weight === undefined || isText(guide.weight), 'guide.weight must be words');
+  need(!isObject(demo) || demo.above === undefined || (demo.above === true && !demo.wide && !demo.hold), 'guide.demo.above must be true, for a demo without widths or weights');
   need(!isObject(demo) || demo.props === undefined || (Array.isArray(demo.props) && demo.props.length <= 6 && demo.props.every(l => Array.isArray(l) && l.length >= 2 && l.length <= 12 && l.every(isPoint))), 'guide.demo.props must be lines');
 
   const dose = part('dose');

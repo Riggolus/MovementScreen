@@ -62,3 +62,31 @@ export const between = (seconds, a, b) => ({ seconds, poses: [a, b] });
 export const sweep = (seconds, f) => ({ seconds, poses: [0.85, 1, 0.85, 0.5, 0.15, 0, 0.15, 0.5].map(f) });
 /** Round and round through these. */
 export const round = (seconds, ...poses) => ({ seconds, poses });
+
+// ── Bodies that can be seen from every side ───────────────
+// As side(), but each joint also has a distance outwards from the middle of the body. near is the person's right.
+const len = v => Math.hypot(...v), scale = (v, k) => v.map(x => x * k), add = (a, b) => a.map((x, i) => x + b[i]), minus = (a, b) => a.map((x, i) => x - b[i]), dots = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+/** The joint between two points, bending towards `pole`. */
+function bent(a, b, lenA, lenB, pole) {
+  const line = minus(b, a), d = len(line), u = scale(line, 1 / d);
+  if (d > lenA + lenB + 0.6) throw new Error(`can't reach ${d.toFixed(1)} from ${a} to ${b}`);
+  const reach = Math.min(d, lenA + lenB - 0.01), along = (lenA ** 2 - lenB ** 2 + reach ** 2) / (2 * reach), off = Math.sqrt(Math.max(0, lenA ** 2 - along ** 2)), away = minus(pole, scale(u, dots(pole, u)));
+  return add(add(a, scale(u, along)), scale(away, off / (len(away) || 1)));
+}
+/** out: 0 down, 90 out to the side, 180 up. ahead: degrees forward from there */
+const way = ([out, ahead = 0]) => [Math.sin(rad(ahead)), Math.cos(rad(out)) * Math.cos(rad(ahead)), Math.sin(rad(out)) * Math.cos(rad(ahead))];
+/**
+ * legs: { at: [x, y, outwards], pole?, turned? (degrees the toes point out), toe? }   arms: { up, fore } as for way(), or { to, pole }
+ * @returns {{pose: Object, wide: Object}}
+ */
+export function body({ hip = UP, lean = 2, neck = lean * 0.7, arms, farArms = arms, legs = { at: [0, -6, 13] }, farLegs = legs, hips = 9, shoulders = 16 }) {
+  const chest = [hip[0] + TORSO * Math.sin(rad(lean)), hip[1] - TORSO * Math.cos(rad(lean))];
+  const armOf = a => { const s = [...chest, shoulders]; if (a.to) return [s, bent(s, a.to, UPPER, FORE, a.pole ?? [-1, 0, 0]), a.to]; const e = add(s, scale(way(a.up), UPPER)); return [s, e, add(e, scale(way(a.fore), FORE))]; };
+  const legOf = l => { const h = [...hip, hips], t = rad(l.turned ?? 15), toe = l.toe ?? [15 * Math.cos(t), 5, 15 * Math.sin(t)]; return [h, bent(h, l.at, THIGH, SHIN, l.pole ?? [Math.cos(t), 0, Math.sin(t)]), l.at, add(l.at, toe.length === 3 ? toe : [...toe, 0])]; };
+  const parts = { nearArm: armOf(arms), farArm: armOf(farArms), nearLeg: legOf(legs), farLeg: legOf(farLegs) };
+  const flat = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.map(([x, y]) => [x, y])])), wide = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.map(q => r1(k.startsWith('near') ? q[2] : -q[2]))]));
+  return { pose: tidy({ head: [chest[0] + 20 * Math.sin(rad(neck)), chest[1] - 20 * Math.cos(rad(neck))], trunk: [hip, chest], ...flat }), wide };
+}
+/** A demo from a list of those. */
+export const solid = (seconds, bodies) => ({ seconds, poses: bodies.map(b => b.pose), wide: bodies.map(b => b.wide) });
+export const SWEEP = [0.85, 1, 0.85, 0.5, 0.15, 0, 0.15, 0.5];

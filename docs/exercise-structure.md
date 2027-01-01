@@ -82,7 +82,7 @@ Squats, hinges and bridges have the same categories. A staggered or single-leg e
 
 The Romanian's own limit didn't change: over 50° is too much knee bend.
 
-- **Why sumo has no camera check yet:** from the side the thighs point at the phone. Escamilla (2000) found that flat, two-dimensional measurements were clearly off for the sumo. The studies also found a more upright trunk and far more movement out to the sides, so it isn't a wide version of the traditional one.
+- **Sumo has camera checks since v105 (C), with care:** from the side the thighs point at the phone, and Escamilla (2000) found flat, two-dimensional measurements clearly off for the sumo. So the knees are compared with the feet from the front, and the limits are (?).
 - **Big plates may hide the legs** from the side. Try the kettlebell deadlift first, then the barbell.
 - **Tempo** can be set for the first two families on the exercise's page. My plan doesn't set one, as the tempos there were approved for squats.
 - **Before any of these go into My plan,** they need adding to the ones held back when someone's back rounds in a hinge (rule S5 in plan-rules.md).
@@ -93,7 +93,7 @@ The Romanian's own limit didn't change: over 50° is too much knee bend.
 Sources: [Lee 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC6323186/), [Schellenberg 2013](https://pmc.ncbi.nlm.nih.gov/articles/PMC3878967), [Hales 2009](https://journals.lww.com/nsca-jscr/fulltext/2009/12000/kinematic_analysis_of_the_powerlifting_style_squat.21.aspx), [review of deadlift variations](https://www.ksep-es.org/journal/view.php?number=1081), [Escamilla 2000](https://pubmed.ncbi.nlm.nih.gov/10912892/), [sumo and traditional compared, 2025](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12148905/), [hips back or hips down](https://www.strongfirst.com/is-that-a-squat-or-a-hinge/). Escamilla, Hales and Schellenberg were read as summaries, not in full.
 
 ## Reps or time, rest and tempo (built in v100)
-`static/exercises/dose.js` puts these on an exercise from outside. The `dose` in an exercise's file is now only where to start. **For now it covers squats, hinges with both feet down and the kettlebell swing.** Everything else works as before.
+`static/exercises/dose.js` puts these on an exercise from outside. The `dose` in an exercise's file is now only where to start. **Since v105 sets, reps and rest can be changed for everything the camera counts.** Tempo is still only for squats and hinges with both feet down. Everything else works as before.
 
 - **On the exercise's page**, people set the sets, reps or time, rest and (for squats and hinges) tempo. The app remembers it for each exercise.
 - **Squats by time:** the camera counts as many as they do. A rep that has begun may be finished. These sets don't move a plan up or down, as they have no target.
@@ -122,6 +122,16 @@ Each goal gives a shortest and longest rest. Heart rate can only move the rest b
 - **Without a watch, or with unclear readings,** it falls back to time.
 - The watch showed swings late and unevenly (see android-and-watch.md), so the longest and shortest rest matter.
 - Heart rate zones need a maximum heart rate. A guess from age can be well off, so people should be able to enter their own.
+
+## Loads, demos and camera checks (built in v105)
+From the coach's notes on 29 drafts.
+
+- **Every demo shows its weight,** and demos of weighted and standing exercises can be seen from the front, side and an angle. `demo.hold` and `demo.wide` in a draft do this (`static/demos/turn.js`).
+- **A bar that rests on the back, shoulders or hips gets a close-up,** "Where the weight goes" (`guide.weight`).
+- **Where the load is makes a variation (C).** Split squats, staggered and one-leg deadlifts come with a weight in both hands, on the same side or on the opposite side, and split squats also as goblet.
+- **Alternating lunges and one leg at a time are different exercises (C).**
+- **88 of the 112 drafts are checked by the camera,** in `scripts/drafts/camera-01.mjs`. Their limits are suggestions (?): they have only been tried on a simulated person who moves like the demo, and on simulated mistakes.
+- **Some stay with a demo and timer:** walking lunge, farmer carry and broad jump leave the picture. Toe and calf raises, curl-up, superman and heel tap move too little, or lie too flat, to measure well. Turning lying down (open book), hip circles, shoulder pass-throughs, high knees and stretches are left for later.
 
 ## Order of work (?)
 1. Notes on new exercises. **Built in v98**

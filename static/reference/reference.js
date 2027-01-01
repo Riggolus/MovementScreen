@@ -18,7 +18,8 @@ import { toBase64, fromBase64 } from '../data/binary.js';
 const VERSION = 1;
 export const MIN_REPS = 3;             // usable reps needed before a view is compared
 /** The measures of how deep a rep is, and the distance between levels. */
-export const STEP = { knee_bend: 8, hip_drop: 0.04, arm_pull: 0.1, trunk_lean: 5, hip_lift: 2, elbow_up: 0.1, hands_up: 0.08 };
+export const STEP = { knee_bend: 8, hip_drop: 0.04, arm_pull: 0.1, trunk_lean: 5, hip_lift: 2, elbow_up: 0.1, hands_up: 0.08,
+  elbow_bend: 8, arm_lower: 10, hand_up: 0.08, hips_low: 0.04, stand_up: 8, hip_open: 8, hip_close: 5, hips_rise: 0.08, arms_out: 8, hands_apart: 0.2, hands_out: 0.2, knees_over: 0.05, tilt: 2, legs_apart: 4, knees_apart: 0.05, reach: 0.06 };
 /** Beyond the coach's deepest rep of these, more lean may be right. In the others the body should stay as it was. */
 const OPEN_ENDED = ['knee_bend', 'hip_drop'];
 /** One leg's depth is the same thing on the other side: hip_drop_left is stored as hip_drop. */
@@ -44,9 +45,9 @@ export const FAMILIES = {
   knee_outside: { label: 'Knees drifting outward', unit: '% of torso length', scale: 100, margin: 0.1, neutral: true, pair: ['knee_outside_left', 'knee_outside_right'], measures: ['knee_outside_left', 'knee_outside_right', 'knee_outside_both'] },
   hip_shift:    { label: 'Weight shifting sideways', unit: '% of hip width', scale: 100, margin: 0.22, even: true, measures: ['hip_shift'] },
   side_lean:    { label: 'Shoulders leaning sideways', unit: '°', scale: 1, margin: 7, even: true, measures: ['side_lean'] },
-  knee_inside:  { label: 'Knee moving inward', unit: '% of torso length', scale: 100, margin: 0.08, neutral: true, pair: ['knee_inside_left', 'knee_inside_right'], measures: ['knee_inside_left', 'knee_inside_right'] },
+  knee_inside:  { label: 'Knee moving inward', unit: '% of torso length', scale: 100, margin: 0.08, neutral: true, pair: ['knee_inside_left', 'knee_inside_right'], measures: ['knee_inside_left', 'knee_inside_right', 'knee_inside_both'] },
   knee_bend:    { label: 'Knee bend', unit: '°', scale: 1, margin: 15, measures: ['knee_bend'] },
-  hip_line:     { label: 'Hips dropping or lifting', unit: '°', scale: 1, margin: 10, measures: ['hip_sag', 'hip_sag_knees'] },
+  hip_line:     { label: 'Hips dropping or lifting', unit: '°', scale: 1, margin: 10, measures: ['hip_sag', 'hip_sag_knees', 'plank_sag'] },
   hip_bend:     { label: 'Hips stopping short', unit: '°', scale: 1, margin: 10, end: true, measures: ['hip_bend'] },
   hands_uneven: { label: 'One hand lower', unit: '% of torso length', scale: 100, margin: 0.12, even: true, measures: ['hands_uneven'] },
   press_height: { label: 'Hands stopping lower', unit: '% of torso length', scale: 100, margin: 0.2, reach: true, measures: ['hands_up'] },

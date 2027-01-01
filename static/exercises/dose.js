@@ -26,7 +26,8 @@ export const isSquat = e => !!e.tracking?.reps && inFamily(e, 'squat');
 export const takesTempo = e => !!e.tracking?.reps && ['squat', 'hip-hinge', 'barbell-deadlift'].some(first => inFamily(e, first));
 /** Done without the camera, but one of them is still a rep. */
 const selfCounted = e => e.coaching === 'guided' && !!e.by_reps;
-export const canChange = e => takesTempo(e) || selfCounted(e);
+/** Sets, reps and rest belong to the person's program, so they can be changed in everything that has reps. */
+export const canChange = e => !!e.tracking?.reps || selfCounted(e);
 
 /** "3 s down, 2 s hold, 1 s up" */
 export const tempoText = ([down, bottom, up, top]) => [`${down} s down`, bottom && `${bottom} s hold`, `${up} s up`, top && `${top} s at the top`].filter(Boolean).join(', ');

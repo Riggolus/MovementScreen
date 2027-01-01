@@ -29,8 +29,9 @@ function squats(exercise, { hold = 0, stopAt = Infinity } = {}) {
   return { workout, said, messages };
 }
 
-test('squats, hinges on both feet and swings can be changed, and the swing takes no tempo', () => {
-  assert.deepEqual(library.filter(canChange).map(e => e.id).sort(), ['goblet-squat', 'hip-hinge', 'kettlebell-swing', 'romanian-deadlift', 'squat']);
+test('everything with reps can be changed, and only squats and hinges on both feet take a tempo', () => {
+  assert.deepEqual(library.filter(canChange).map(e => e.id), library.filter(e => e.tracking?.reps || e.id === 'kettlebell-swing').map(e => e.id));
+  assert.deepEqual(library.filter(takesTempo).map(e => e.id).sort(), ['goblet-squat', 'hip-hinge', 'romanian-deadlift', 'squat']);
   assert.deepEqual(library.filter(takesTempo).map(e => e.id).sort(), ['goblet-squat', 'hip-hinge', 'romanian-deadlift', 'squat']);
 });
 

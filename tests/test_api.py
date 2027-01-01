@@ -73,7 +73,7 @@ def test_a_row_is_accepted_and_older_recordings_still_are():
 
 def test_the_server_knows_every_measure_the_app_records():
     app = (Path(__file__).parent.parent / "static" / "reference" / "reference.js").read_text(encoding="utf-8")
-    steps = dict(re.findall(r"(\w+): ([\d.]+)", re.search(r"const STEP = \{(.*?)\}", app).group(1)))
+    steps = dict(re.findall(r"(\w+): ([\d.]+)", re.search(r"const STEP = \{(.*?)\}", app, re.S).group(1)))
     assert {k: float(v) for k, v in steps.items()} == baselines.STEP
     families = re.findall(r"^  (\w+): +\{ label: .*?measures: \[(.*?)\] \},?$", app, re.M)
     assert {name for name, _ in families} == set(baselines.FAMILIES)

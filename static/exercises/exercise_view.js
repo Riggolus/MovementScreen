@@ -13,7 +13,7 @@ import { backShapeHtml } from '../spine/back_shape.js';
 import { createSpineTracker } from '../spine/spine_tracker.js';
 import { addWorkouts, changeWorkout, getWorkouts } from '../db/local_db.js';
 import { listExercises, getExercise } from './library.js';
-import { exerciseScene, marked } from '../demos/scenes.js';
+import { exerciseScene, firstView, marked, placementOf, viewsOf } from '../demos/scenes.js';
 import { jointOf } from '../demos/athlete.js';
 import { thumbOf } from '../demos/thumb.js';
 import { mountJointChart } from '../demos/joint_chart.js';
@@ -43,7 +43,11 @@ const LEVEL = {
   guided:  'Demo and timer, no camera',
 };
 const heartHtml = lines => (lines.length ? `<div class="link-card"><h3>Heart rate</h3>${lines.map(l => `<p>${escape(l.replace('Heart rate: ', ''))}</p>`).join('')}</div>` : '');
-const VIEW_NAME = { anterior: 'Front', lateral: 'Side' };
+const VIEW_NAME = { anterior: 'Front', lateral: 'Side', angle: 'Angle' };
+/** Buttons to look at a demo from another side. */
+export const viewSwitch = (guide, view) => (viewsOf(guide).length ? `<div class="unit-switch" role="group" aria-label="See it from">${viewsOf(guide).map(v => `<button type="button" aria-pressed="${v === view}" data-view="${v}">${VIEW_NAME[v]}</button>`).join('')}</div>` : '');
+/** Where a bar or weight rests on the body, close up. */
+export const weightCard = guide => (guide.weight ? `<section class="tile weight-card"><h2>Where the weight goes</h2><div>${placementOf(guide.demo).join('')}</div><p>${escape(guide.weight)}</p></section>` : '');
 const LOOK = { good: 'rgba(16,185,129,.9)', wait: 'rgba(122,79,201,.85)', fix: 'rgba(250,204,21,.95)' };
 const RETRACK_EVERY_MS = 5000, SEE_LAST_REP_MS = 1300, STOP_CUE_MS = 5000, BAR_UP_MS = 900, LOW = -95;
 const PHASES = [['warm-up', 'Warm-up'], ['main', 'Strength and core'], ['cool-down', 'Cool-down']];
@@ -84,7 +88,7 @@ export function needsText(items) {
   return needs.length ? `You need: ${[...new Set(needs)].map(n => (n === 'mat' ? 'a mat or soft floor' : `a ${n}`)).join(', ')}.` : '';
 }
 
-const thumbSvg = ({ guide }) => thumbOf(exerciseScene(guide.demo, { view: guide.views?.[0] ?? null, side: 'right' }));
+const thumbSvg = ({ guide }) => thumbOf(exerciseScene(guide.demo, { view: firstView(guide), side: 'right' }));
 
 /** The Exercises tab. Can be called again when the list has changed. */
 export async function mountExerciseList(root, open, openDrafts) {
@@ -212,7 +216,8 @@ export function createExerciseView(root, app) {
     playDemo(el, exerciseScene(exercise.guide.demo, { view, side, mirror: facing === 'user' }), `Animated demo of ${escape(exercise.name)}`);
   }
 
-  function showIntro(exercise, view = exercise.guide.views?.[0] ?? null, note = '') {
+  /** look: the side the demo is seen from. It's also where the camera goes, if the camera can check from there. */
+  function showIntro(exercise, look = firstView(exercise.guide), note = '', view = exercise.guide.views?.includes(look) ? look : exercise.guide.views?.[0] ?? null) {
     const { dose, coaching } = exercise, { guide } = forSide(exercise, dose.each_side ? 'left' : null);
     root.innerHTML = `
       <div class="guided">
@@ -220,7 +225,7 @@ export function createExerciseView(root, app) {
         ${warning(note)}
         <div class="tile is-sun demo-tile">
           <div class="movement-demo"></div>
-          ${guide.views?.length > 1 ? `<div class="unit-switch" role="group" aria-label="Camera view">${guide.views.map(v => `<button type="button" aria-pressed="${v === view}" data-view="${v}">${VIEW_NAME[v]}</button>`).join('')}</div>` : ''}
+          ${viewSwitch(guide, look)}
         </div>
         <div class="tile joint-chart" hidden></div>
         <h1>${escape(exercise.name)}</h1>
@@ -229,7 +234,9 @@ export function createExerciseView(root, app) {
         <div data-measure></div>
         <ol class="exercise-steps">${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
         ${dose.each_side ? '<p class="guided-note">You start with your left side, then do the same on your right.</p>' : ''}
+        ${weightCard(guide)}
         <p class="tile is-peach exercise-safety">${escape(guide.safety)}</p>
+        ${guide.camera && viewsOf(guide).length ? '<p class="guided-note" data-facing></p>' : ''}
         ${guide.camera ? `<details class="more"><summary>Where to put the phone</summary><p>${escape(guide.camera)}</p></details>` : ''}
         <div class="guided-actions is-stuck"><button class="btn-primary" data-go="start">Start</button></div>
         <div data-reference></div>
@@ -239,8 +246,17 @@ export function createExerciseView(root, app) {
     // A recording can only be saved for an exercise that has been approved
     if (isAdmin() && canRecord(exercise) && exercise.review.status !== 'draft') mountReferenceCard($('[data-reference]'), exercise, { record: side => record(exercise, side), review: saved => review(exercise, saved) });
     if (isAdmin() && SPEED_EXERCISES.includes(exercise.id)) mountSpeedCard($('[data-speed]'), exercise, { start: setup => timeReps(exercise, setup), show: trial => showSpeed(exercise, trial) });
-    bigDemo(exercise, view, dose.each_side ? 'left' : null);
-    root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => showIntro(exercise, b.dataset.view)));
+    bigDemo(exercise, look, dose.each_side ? 'left' : null);
+    const facing = $('[data-facing]'), sayFacing = () => { if (facing) facing.innerHTML = `The camera will check you from the <strong>${view === 'anterior' ? 'front' : 'side'}</strong>.`; };
+    sayFacing();
+    // Only the demo changes, so what they've set below stays as it is
+    root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+      look = b.dataset.view;
+      if (guide.views?.includes(look)) view = look;
+      root.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', x === b));
+      bigDemo(exercise, look, dose.each_side ? 'left' : null);
+      sayFacing();
+    }));
     let today = exercise, timing = false;
     const lengths = getBody()?.lengths ?? null, getHeight = () => app.getProfile().heightCm || null;
     const missing = mountSpeedSwitch($('[data-measure]'), exercise, { getHeight, setHeight: heightCm => app.saveProfile({ ...app.getProfile(), heightCm }), measured: !!lengths }, on => { timing = on; });

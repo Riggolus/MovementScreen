@@ -8,7 +8,7 @@ import { measureSegment, rangeOverlay } from './range_overlay.js';
 import { getVersion, listVersions, publish, saveDraft, withdraw } from './admin.js';
 import { loadPublished } from './published.js';
 import { forSide } from '../exercises/coach.js';
-import { FAMILIES, MIN_REPS, amount, deleteReference, familyOf, getReference, isCompared, isReady, openReplay, outlineOf, partsOf, readReference, referenceFor, saveReference, usualDepth, variationIn } from './reference.js';
+import { FAMILIES, MIN_REPS, STEP, amount, deleteReference, familyOf, getReference, isCompared, isReady, openReplay, outlineOf, partsOf, readReference, referenceFor, saveReference, usualDepth, variationIn } from './reference.js';
 
 const escape = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -16,7 +16,8 @@ const VIEW = { anterior: 'From the front', lateral: 'From the side' };
 const shortDate = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const DEPTH = { knee_bend: d => `Knees bent ${Math.round(d)}°`, hip_drop: d => `Hips down ${Math.round(d * 100)}% of standing height`, arm_pull: d => `Elbow up ${Math.round(d * 100)}%`,
   trunk_lean: d => `Leaning ${Math.round(d)}°`, hip_lift: d => `Hips lifted ${Math.round(d)}°`, elbow_up: d => `Down ${Math.round(d * 100)}%`, hands_up: d => `Hands up ${Math.round(d * 100)}%` };
-const depthText = (measure, depth) => DEPTH[measure](depth);
+/** The others are a share of something, or degrees. */
+const depthText = (measure, depth) => DEPTH[measure]?.(depth) ?? (STEP[measure] < 1 ? `${Math.round(depth * 100)}% of the way` : `Moved ${Math.round(depth)}°`);
 const viewsOf = exercise => Object.entries(VIEW).filter(([v]) => exercise.guide.views.includes(v));
 const KNEES = "How far you lean isn't compared, as that depends on how flexible someone is.", PUSH = "100% is your elbow level with your shoulder. How low someone goes isn't compared with you. The app checks that by its own limit.";
 const NOTES = {

@@ -9,6 +9,7 @@
  */
 import { GAIT_ENABLED } from '../features.js';
 import { drawAthlete } from './athlete.js';
+import { boxFrom, turned, weightSpot, widthsOf } from './turn.js';
 
 const LIMB = { shin: 42, thigh: 43, torso: 50, upperArm: 29, forearm: 25 };
 const ANKLE_Y = -6;
@@ -274,7 +275,12 @@ export function movementScene(screen, { view = 'anterior', nearSide = 'left', le
 }
 
 /** A demo made from poses in an exercise file, drawn facing right: back and forth between two, or round and round. */
-export function poseScene({ poses, seconds, props = [] }, nearSide = 'right') {
+export function poseScene({ poses, seconds, props = [], wide = null, hold = [], above = false }, nearSide = 'right', view = 'lateral') {
+  if (above) { // looking down on someone who is lying on a mat
+    const flat = poseScene({ poses, seconds });
+    return posed({ ...flat, label: () => 'Seen from above', pose: t => ({ ...flat.pose(t), above }), around: body => '<rect class="d-mat" x="-70" y="-184" width="140" height="176" rx="10"/><rect class="d-pillow" x="-38" y="-174" width="66" height="36" rx="12"/>' + facing(nearSide, body) });
+  }
+  if (wide || hold.length) return solidScene({ poses, seconds, props, wide: wide ?? {}, hold }, nearSide, view);
   const around = body => floor() + facing(nearSide, props.map(points => line(points, 'd-prop')).join('') + body); // props: a chair, bench, bar or wall
   const between = (a, b, k) => Object.fromEntries(['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'].map(l => [l, a[l].map((p, i) => mix2(p, b[l][i], k))]).concat([['head', mix2(a.head, b.head, k)]]));
   if (poses.length > 2) {
@@ -283,6 +289,34 @@ export function poseScene({ poses, seconds, props = [] }, nearSide = 'right') {
   }
   const slow = seconds / REP;
   return posed({ duration: seconds, still: REP_BOTTOM * slow, label: () => '', pose: t => between(poses[0], poses[1], rep(t / slow)), around });
+}
+
+const SIDES = ['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg'];
+/** The same for poses that can be seen from any side. Props are drawn from the side, so other views leave them out unless they have a width. */
+function solidScene({ poses, seconds, props, wide, hold }, nearSide, view) {
+  const flat = poseScene({ poses, seconds }), widths = poses.map((_, i) => widthsOf(Array.isArray(wide) ? wide[i] : wide)), last = poses.length - 1;
+  // How wide each joint is changes in step with the pose
+  const shape = { poses: poses.map((p, i) => ({ ...p, ...Object.fromEntries(SIDES.slice(1).map(l => [l, widths[i][l].map(z => [z, 0])])) })), seconds };
+  const z = last ? poseScene(shape).pose : () => shape.poses[0];
+  const pose = t => turned(flat.pose(t), Object.fromEntries(SIDES.slice(1).map(l => [l, z(t)[l].map(q => q[0])])), view, hold);
+  const behind = props.filter(p => view === 'lateral' || p.length === 4).flatMap(p => (view === 'lateral' ? [p] : boxFrom(p, view))).map(points => line(points, 'd-prop')).join('');
+  return posed({ duration: seconds, still: flat.still, label: () => '', pose, around: body => floor() + facing(nearSide, behind + body) });
+}
+
+/** The ways a demo can be looked at. Empty when there's only one. */
+export const viewsOf = ({ demo, views = [] }) => (demo.wide ? ['anterior', 'lateral', 'angle'] : demo.scene && views.length > 1 ? views : []);
+/** The one to begin with: how the camera sees it, or else from the side. */
+export const firstView = ({ demo, views }) => views?.[0] ?? (demo.wide ? 'lateral' : null);
+
+/** A close-up of where the weight goes, as two stills. @returns {string[]} SVGs, or none without a weight that rests on the body */
+export function placementOf(demo) {
+  const w = demo.hold?.find(h => ['back', 'rack', 'hips'].includes(h.at));
+  if (!w) return [];
+  const pose = demo.poses.reduce((a, b) => (b.head[1] < a.head[1] ? b : a)), wide = Array.isArray(demo.wide) ? demo.wide[demo.poses.indexOf(pose)] : demo.wide ?? {};
+  return ({ back: ['lateral', 'behind'], rack: ['lateral', 'anterior'], hips: ['lateral'] })[w.at].map(view => {
+    const [x, y] = weightSpot(pose, wide, view, w), size = view === 'lateral' ? 84 : 150;
+    return `<svg viewBox="${n(x - size / 2)} ${n(y - size * 0.42)} ${size} ${n(size * 0.72)}" aria-hidden="true">${drawPose(turned(pose, wide, view, demo.hold))}</svg>`;
+  });
 }
 
 /** The same scene in a mirror, to match the picture from a front camera. Words stay readable. */
@@ -299,7 +333,8 @@ export function exerciseScene(demo, { view = null, side = null, mirror = false }
   const near = side ?? 'left';
   let scene;
   // Someone facing you and lying on their left side has their head on your right
-  if (demo.poses) scene = poseScene(demo, view === 'anterior' ? opposite(near) : near);
+  if (demo.poses && (demo.wide || demo.hold)) scene = poseScene(demo, near, view ?? 'lateral');
+  else if (demo.poses) scene = poseScene(demo, view === 'anterior' ? opposite(near) : near);
   // The scenes on the floor are only drawn with the right side nearest
   else if (FLOOR_SCENES[demo.scene]) scene = near === 'left' ? mirrored(FLOOR_SCENES[demo.scene]) : FLOOR_SCENES[demo.scene];
   else scene = movementScene(demo.scene, { view: view ?? undefined, nearSide: near, leadSide: near });

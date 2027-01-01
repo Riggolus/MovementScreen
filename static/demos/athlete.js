@@ -34,10 +34,17 @@ export function setLook(change) {
 }
 
 // ── Shapes ────────────────────────────────────────────────
-const n = v => v.toFixed(1), mix = (a, b, k) => a + (b - a) * k, at = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k)];
+const n = v => v.toFixed(1), n2 = v => v.toFixed(3), mix = (a, b, k) => a + (b - a) * k, at = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k)];
 const unit = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
 /** A darker shade, for the arm and leg further away. */
 const shade = (hex, k) => `#${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
+
+/** The outline around circles, [centre, radius], for a trunk turned partly to the viewer. */
+function hull(circles) {
+  const all = circles.flatMap(([[x, y], r]) => Array.from({ length: 16 }, (_, i) => [x + r * Math.cos(i * Math.PI / 8), y + r * Math.sin(i * Math.PI / 8)])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const edge = points => { const out = []; for (const p of points) { while (out.length > 1 && (out.at(-1)[0] - out.at(-2)[0]) * (p[1] - out.at(-2)[1]) - (out.at(-1)[1] - out.at(-2)[1]) * (p[0] - out.at(-2)[0]) <= 0) out.pop(); out.push(p); } return out.slice(0, -1); };
+  return `M${[...edge(all), ...edge(all.reverse())].map(([x, y]) => `${n(x)} ${n(y)}`).join('L')}Z`;
+}
 
 /** Two circles joined by their outer tangents: a tapered limb. */
 function taper(a, b, ra, rb) {
@@ -126,6 +133,10 @@ const colour = (key, me) => CHOICES[key].options[me[key]];
 
 function headOf([x, y], tilt, facing, flip, me) {
   const c = colour('hairColour', me), scarf = me.hair === 'scarf', capped = me.extra === 'cap' && !scarf, wear = scarf && me.extra !== 'glasses' ? 'none' : me.extra;
+  if (facing === 'behind') { // all hair, with the neck showing below it
+    const [back, over] = HAIR[me.hair].front(c), bald = me.hair === 'none';
+    return `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(tilt)})">${back}<ellipse rx="8.8" ry="11" fill="${colour('skin', me)}"/>${bald ? '' : `<ellipse cy="-1.4" rx="9.8" ry="10.6" fill="${scarf ? colour('top', me) : c}"/>`}${over}</g>`;
+  }
   // High hair doesn't fit under a cap
   const [behind, over] = HAIR[capped && ['bun', 'afro'].includes(me.hair) ? (me.hair === 'bun' ? 'short' : 'curls') : me.hair][facing](c);
   return `<g transform="translate(${n(x)} ${n(y)}) rotate(${n(tilt)})${flip ? ' scale(-1 1)' : ''}">${behind}<ellipse rx="8.8" ry="11" fill="${colour('skin', me)}"/>${BEARD[me.beard][facing](scarf ? CHOICES.hairColour.options.black : c)}${FACE[facing]}${over}${EXTRA[wear][facing](colour('top', me))}</g>`;
@@ -141,7 +152,9 @@ const halves = (line, keep) => { const half = line.length / 2; return [line.slic
 export function drawAthlete(p, mark = null, me = getLook()) {
   const g = GIRTH[me.build], skin = colour('skin', me), top = colour('top', me), shorts = colour('shorts', me);
   const shoe = colour('shoes', me), sleeve = { none: 0, short: 0.5, long: 1 }[me.sleeves], hem = { short: 0.58, knee: 0.98, long: 1 }[me.legs];
-  const near = { skin, top, shorts, shoe }, far = { skin: shade(skin, 0.76), top: shade(top, 0.82), shorts: shade(shorts, 0.72), shoe: me.shoes === 'white' ? '#d9d3e6' : shade(shoe, 0.76) };
+  /** Colours of a limb: 0 near, 1 further away, which is darker. */
+  const toned = k => (k === 0 ? { skin, top, shorts, shoe } : { skin: shade(skin, mix(1, 0.76, k)), top: shade(top, mix(1, 0.82, k)), shorts: shade(shorts, mix(1, 0.72, k)), shoe: me.shoes === 'white' ? shade('#ffffff', mix(1, 0.86, k)) : shade(shoe, mix(1, 0.76, k)) });
+  const near = toned(0), far = toned(1), gear = p.gear ?? { under: '', far: '', over: '', top: '' };
   const front = isFront(p), hip = p.trunk[0], neck = p.trunk.at(-1);
   const limb = (fill, a, b, ra, rb, k = g) => `<path d="${taper(a, b, ra * k, rb * k)}" fill="${fill}"/>`;
   const leg = ([h, knee, ankle, toe], c) => {
@@ -153,33 +166,42 @@ export function drawAthlete(p, mark = null, me = getLook()) {
   const cloth = c => (sleeve === 1 ? shade(c.top, 0.9) : c.top); // or a long sleeve disappears in front of the shirt
   const arm = ([sh, elbow, wrist], c) => limb(c.skin, wrist, at(elbow, wrist, 1.16), 3.3, 3.1, 1) + limb(sleeve === 1 ? cloth(c) : c.skin, elbow, wrist, 4.6, sleeve === 1 ? 3.6 : 2.9)
     + limb(c.skin, sh, elbow, 6.2, 4.3) + (sleeve ? limb(cloth(c), sh, at(sh, elbow, sleeve), 6.8, sleeve === 1 ? 4.9 : 5.9) : '');
-  const under = shadow(p);
+  const under = shadow(p) + gear.under;
 
   if (front) {
     const oneEach = p.farLeg.length > 0, legs = oneEach ? [p.farLeg.slice(-4), p.nearLeg.slice(-4)] : halves(p.nearLeg, 4), arms = halves(p.nearArm, 3);
-    const length = Math.hypot(neck[0] - hip[0], neck[1] - hip[1]), lean = Math.atan2(neck[0] - hip[0], hip[1] - neck[1]) * 180 / Math.PI;
+    const across = Math.hypot(neck[0] - hip[0], neck[1] - hip[1]), length = Math.max(across, 34), lean = Math.atan2(neck[0] - hip[0], hip[1] - neck[1]) * 180 / Math.PI;
     const wide = Math.hypot(arms[1][0][0] - neck[0], arms[1][0][1] - neck[1]) + 4, x = v => n(v * g * wide / 21), t = -length, w = t * 0.38;
     // Shirt: shoulders, a soft waist and a straight hem. The hips belong to the shorts, which join the legs
     const hips = legs.map(l => l[0]), pelvis = [[hips[0][0], hips[0][1] - 2], [hips[1][0], hips[1][1] - 2]], seat = (Math.abs(hips[1][0] - hips[0][0]) / 2 + 9.6 * g) / g * 21 / wide, h = Math.min(18, Math.max(14.5, seat));
     const shoulder = sleeve ? 21 : 17.5;
     const trunk = `M-7 ${n(t - 6)}C-13 ${n(t - 5)} ${x(-shoulder)} ${n(t - 5)} ${x(-shoulder)} ${n(t + 3)}C${x(-shoulder + 1)} ${n(t + 16)} ${x(-15.4)} ${n(w - 8)} ${x(-15)} ${n(w)}C${x(-15)} ${n(w + 6)} ${x(-h)} -10 ${x(-h)} -4Q0 0 ${x(h)} -4C${x(h)} -10 ${x(15)} ${n(w + 6)} ${x(15)} ${n(w)}C${x(15.4)} ${n(w - 8)} ${x(shoulder - 1)} ${n(t + 16)} ${x(shoulder)} ${n(t + 3)}C${x(shoulder)} ${n(t - 5)} 13 ${n(t - 5)} 7 ${n(t - 6)}Q0 ${n(t + 1)} -7 ${n(t - 6)}Z`;
-    return under + legs.map((l, i) => leg(l, oneEach && i === 0 ? far : near)).join('') + limb(shorts, ...pelvis, 10.6, 10.6) + limb(shade(skin, 0.9), at(neck, p.head, 0.05), at(neck, p.head, 0.65), 5.4, 4.8)
-      + `<path transform="translate(${n(hip[0])} ${n(hip[1])}) rotate(${n(lean)})" d="${trunk}" fill="${top}"/>`
-      + headOf(p.head, lean, 'front', false, me) + (p.bell ? kettlebell(p.bell) : '') + arms.map(a => arm(a, near)).join('');
+    return under + legs.map((l, i) => leg(l, oneEach ? toned(p.depth ? p.depth[i] : 1 - i) : near)).join('') + limb(shorts, ...pelvis, 10.6, 10.6) + limb(shade(skin, 0.9), at(neck, p.head, 0.05), at(neck, p.head, 0.65), 5.4, 4.8)
+      // Bent over, the trunk points at the viewer and looks short
+      + `<path transform="translate(${n(hip[0])} ${n(hip[1])}) rotate(${n(across < 12 ? 0 : lean)}) scale(1 ${n2(Math.max(across, 12) / length)})" d="${trunk}" fill="${top}"/>`
+      + headOf(p.head, across < 12 ? 0 : lean, p.behind ? 'behind' : 'front', false, me) + (p.bell ? kettlebell(p.bell) : '') + gear.over + arms.map(a => arm(a, near)).join('') + gear.top;
+  }
+
+  if (p.angled) {
+    const waist = at(hip, neck, 0.42), tilt = Math.atan2(p.head[0] - neck[0], neck[1] - p.head[1]) * 180 / Math.PI;
+    const shirt = hull([[p.farArm[0], 7.4], [p.nearArm[0], 7.4], [p.farLeg[0], 9], [p.nearLeg[0], 9], [[waist[0], waist[1]], 12]].map(([c, r]) => [c, r * g]));
+    return under + arm(p.farArm, far) + gear.far + leg(p.farLeg, far) + limb(shorts, p.farLeg[0], p.nearLeg[0], 10.8, 10.8) + limb(shade(skin, 0.9), neck, at(neck, p.head, 0.65), 5.4, 4.8)
+      + `<path d="${shirt}" fill="${top}"/>` + leg(p.nearLeg, near) + headOf(p.head, tilt, 'front', false, me) + gear.over + arm(p.nearArm, near);
   }
 
   const parts = 8, spot = i => { const k = i / parts * (p.trunk.length - 1), j = Math.min(p.trunk.length - 2, Math.floor(k)); return at(p.trunk[j], p.trunk[j + 1], k - j); };
   const girth = [10.4, 9.8, 9.2, 9.3, 10.2, 11.2, 11.2, 9.6, 7.6].map(v => v * g), up = unit(spot(parts - 1), p.head);
   // The toes show which way the body faces. Lying down, that isn't always to the right
   const [, knee, ankle, toe] = p.nearLeg, flip = (ankle[0] - knee[0]) * (toe[1] - ankle[1]) - (ankle[1] - knee[1]) * (toe[0] - ankle[0]) > 0;
-  return under + arm(p.farArm, far) + leg(p.farLeg, far) + limb(shade(skin, 0.9), spot(parts), at(spot(parts), p.head, 0.7), 5, 4.6)
+  return under + arm(p.farArm, far) + gear.far + leg(p.farLeg, far) + limb(shade(skin, 0.9), spot(parts), at(spot(parts), p.head, 0.7), 5, 4.6)
     + `<path d="${girth.slice(1).map((r, i) => taper(spot(i), spot(i + 1), girth[i], r)).join('')}" fill="${top}"/>`
-    + headOf(p.head, Math.atan2(up[0], -up[1]) * 180 / Math.PI, 'side', flip, me) + leg(p.nearLeg, near) + (p.bell ? kettlebell(p.bell) : '') + arm(p.nearArm, near)
+    + headOf(p.head, Math.atan2(up[0], -up[1]) * 180 / Math.PI, 'side', flip, me) + leg(p.nearLeg, near) + (p.bell ? kettlebell(p.bell) : '') + gear.over + arm(p.nearArm, near)
     + (mark ? markOf(p, mark) : '');
 }
 
 /** Under whatever is on the floor, or under the feet in a jump. */
 function shadow(p) {
+  if (p.above) return '';
   const feet = [...p.nearLeg, ...p.farLeg], low = [...feet, ...p.nearArm, ...p.farArm, ...p.trunk].filter(q => q[1] > -13), xs = (low.length ? low : feet).map(q => q[0]);
   const l = Math.min(...xs), r = Math.max(...xs);
   return `<ellipse class="d-shadow" cx="${n((l + r) / 2)}" cy="3.5" rx="${n((r - l) / 2 + 14)}" ry="4.5"/>`;
@@ -205,7 +227,7 @@ function markOf(p, joint) {
 const LEAST_TURN = 25;
 /** The joint that bends most in a demo seen from the side, with its angle through one loop. Null if there's nothing to follow. */
 export function jointOf(scene, steps = 40) {
-  if (!scene.pose || isFront(scene.pose(0))) return null;
+  if (!scene.pose || isFront(scene.pose(0)) || scene.pose(0).angled) return null;
   const all = Object.keys(JOINTS).map(joint => {
     const angles = Array.from({ length: steps + 1 }, (_, i) => angleOf(scene.pose(i / steps * scene.duration * 0.9999), joint));
     return { joint, angles, turn: Math.max(...angles) - Math.min(...angles) };

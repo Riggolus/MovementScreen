@@ -127,6 +127,59 @@ const legFrom = pick => simple(SIDE, ({ landmarks, side, posture }) => {
   return pick({ at, near, far, torso, forward: Math.sign(at(near, 'KNEE').x - at(near, 'ANKLE').x) || 1 });
 });
 
+const angle = (a, b, c) => { const u = Math.atan2(a.y - b.y, a.x - b.x) - Math.atan2(c.y - b.y, c.x - b.x), d = Math.abs(u * DEG) % 360; return d > 180 ? 360 - d : d; };
+/** The nearer arm and its side of the trunk, from the side. */
+const armFrom = pick => simple(SIDE, ({ landmarks: l, side }) => {
+  const at = n => l[LM[`${side === 'right' ? 'RIGHT' : 'LEFT'}_${n}`]], [shoulder, elbow, wrist, hip, ankle] = ['SHOULDER', 'ELBOW', 'WRIST', 'HIP', 'ANKLE'].map(at);
+  if ([shoulder, elbow, wrist, hip].some(p => p.visibility < LOOSE)) return null;
+  return pick({ shoulder, elbow, wrist, hip, ankle, torso: Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y) || 1e-6 });
+});
+/** Both sides of the body from the front. Nothing when a joint it needs is hidden. */
+const fromFront = (joints, pick) => simple(FRONT, ({ landmarks: l }) => {
+  const at = (s, n) => l[LM[`${s.toUpperCase()}_${n}`]];
+  if (['left', 'right'].some(s => joints.some(j => at(s, j).visibility < LOOSE))) return null;
+  const [[sx, sy], [hx, hy]] = [middle(l, 'SHOULDER'), middle(l, 'HIP')];
+  return pick({ at, hx, torso: Math.hypot(sx - hx, sy - hy) || 1e-6 });
+});
+const other = s => (s === 'left' ? 'right' : 'left');
+const apart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+const handUp = s => simple(FRONT, ({ landmarks: l }) => {
+  const S = s.toUpperCase(), wrist = l[LM[`${S}_WRIST`]], shoulder = l[LM[`${S}_SHOULDER`]], [[sx, sy], [hx, hy]] = [middle(l, 'SHOULDER'), middle(l, 'HIP')];
+  return wrist.visibility < LOOSE || shoulder.visibility < LOOSE ? null : (shoulder.y - wrist.y) / Math.hypot(sx - hx, sy - hy);
+});
+/** With the other foot off the floor. Named after the leg they stand on. */
+const footLift = s => fromFront(['ANKLE'], ({ at, torso }) => (at(s, 'ANKLE').y - at(other(s), 'ANKLE').y) / torso);
+const hipFall = s => fromFront(['HIP'], ({ at }) => Math.atan2(at(other(s), 'HIP').y - at(s, 'HIP').y, Math.abs(at('left', 'HIP').x - at('right', 'HIP').x)) * DEG);
+/** How far the hands are in front of the feet, and how fast that changes. */
+const handsOut = armFrom(({ wrist, ankle, torso }) => (ankle.visibility < LOOSE ? null : Math.abs(wrist.x - ankle.x) / torso));
+const SPEED_MS = 600;
+const handsSpeed = {
+  views: SIDE,
+  create: () => {
+    const read = handsOut.create();
+    let recent = [];
+    return f => {
+      const v = read(f);
+      if (v === null) { recent = []; return null; }
+      recent = [...recent.filter(r => r.t > f.t - SPEED_MS), { t: f.t, v }];
+      const span = f.t - recent[0].t;
+      return span >= SPEED_MS / 2 ? Math.abs(v - recent[0].v) / span * 1000 : null;
+    };
+  },
+};
+/** hip_drop above whichever foot is lower, from either view. In a lunge one foot leaves the floor, which isn't going down. */
+const hipsLow = {
+  views: [...FRONT, ...SIDE],
+  create: () => {
+    const drops = { left: createHipDrop(['LEFT']), right: createHipDrop(['RIGHT']) };
+    return ({ landmarks: l, t, side }) => {
+      const feet = [LM.LEFT_ANKLE, LM.RIGHT_ANKLE].filter(i => l[i].visibility > 0.5), low = feet.length ? l[feet.reduce((a, b) => (l[b].y > l[a].y ? b : a))] : null;
+      const stood = low ? l.map((p, i) => (i === LM.LEFT_ANKLE || i === LM.RIGHT_ANKLE ? { ...p, y: low.y, visibility: 1 } : p)) : l, both = { left: drops.left(stood, t), right: drops.right(stood, t) };
+      return both[side] ?? both.left ?? both.right;
+    };
+  },
+};
+
 export const MEASURES = {
   /** How far the hips have come down, as a share of standing hip height */
   hip_drop:   { views: FRONT, create: () => { const drop = createHipDrop(['LEFT', 'RIGHT']); return f => drop(f.landmarks, f.t); } },
@@ -137,6 +190,7 @@ export const MEASURES = {
   knee_cave_right: simple(FRONT, f => f.angles.rightKneeFrontalAngle),
   knee_inside_left:  kneeInside('left'),
   knee_inside_right: kneeInside('right'),
+  knee_inside_both:  simple(FRONT, f => { const [l, r] = ['left', 'right'].map(s => kneeInside(s).create()(f)); return l === null || r === null ? null : Math.min(l, r); }),
   knee_outside_left:  kneeOutside('left'),
   knee_outside_right: kneeOutside('right'),
   knee_outside_both:  simple(FRONT, f => {
@@ -199,6 +253,50 @@ export const MEASURES = {
   thigh_forward:     legFrom(({ at, near, forward }) => Math.atan2((at(near, 'HIP').x - at(near, 'KNEE').x) * forward, at(near, 'KNEE').y - at(near, 'HIP').y) * DEG),
   /** Chest in front of (+) or behind (-) the hips, in degrees */
   trunk_forward:     legFrom(({ at, near, forward }) => Math.atan2((at(near, 'SHOULDER').x - at(near, 'HIP').x) * forward, at(near, 'HIP').y - at(near, 'SHOULDER').y) * DEG),
+  /** Degrees away from a straight arm */
+  elbow_bend: armFrom(({ shoulder, elbow, wrist }) => 180 - angle(shoulder, elbow, wrist)),
+  /** Upper arm from the trunk: 0 by the side, 90 straight out in front, 180 overhead. arm_lower counts down from overhead */
+  arm_raise:  armFrom(({ shoulder, elbow, hip }) => angle(elbow, shoulder, hip)),
+  arm_lower:  armFrom(({ shoulder, elbow, hip }) => 180 - angle(elbow, shoulder, hip)),
+  /** Forearm from straight up and down */
+  forearm_tilt: armFrom(({ elbow, wrist }) => { const d = Math.abs(Math.atan2(wrist.x - elbow.x, elbow.y - wrist.y) * DEG); return Math.min(d, 180 - d); }),
+  /** How far the hand is in front of the shoulder, in torso lengths */
+  reach:      armFrom(({ shoulder, wrist, torso }) => Math.abs(wrist.x - shoulder.x) / torso),
+  hands_out:  handsOut,
+  hands_speed: handsSpeed,
+  /** hip_sag once the hands are far enough out for a plank. On the way there the hips are meant to be high */
+  plank_sag:  { views: SIDE, create: () => { const out = handsOut.create(); return f => (out(f) >= 2.2 ? f.posture?.sag ?? null : null); } },
+  /** Hips above (+) or below (-) the shoulders, in torso lengths. It doesn't need the legs, so they may move */
+  hips_up:    armFrom(({ shoulder, hip, torso }) => (shoulder.y - hip.y) / torso),
+  /** The same, for lifting the hips: 1 is level with the shoulders */
+  hips_rise:  armFrom(({ shoulder, hip, torso }) => 1 + (shoulder.y - hip.y) / torso),
+  hips_low:   hipsLow,
+  /** Standing up from a bent knee: 0 at a right angle, 90 with the leg straight */
+  stand_up:   fromPosture(p => (p.knee === null ? null : p.knee - 90)),
+  /** Thigh going back: 0 at a right angle to the trunk, 90 in line with it */
+  hip_open:   fromPosture(p => p.hip - 90),
+  /** Thigh coming closer to the trunk than a right angle */
+  hip_close:  fromPosture(p => 90 - p.hip),
+  hand_up_left:  handUp('left'),
+  hand_up_right: handUp('right'),
+  /** The lower arm, out to the side: 0 hanging, 90 level, 180 overhead */
+  arms_out:   fromFront(['SHOULDER', 'WRIST'], ({ at }) => Math.min(...['left', 'right'].map(s => { const a = at(s, 'SHOULDER'), w = at(s, 'WRIST'); return Math.atan2(Math.abs(w.x - a.x), w.y - a.y) * DEG; }))),
+  arms_high:  fromFront(['SHOULDER', 'WRIST'], ({ at }) => Math.max(...['left', 'right'].map(s => { const a = at(s, 'SHOULDER'), w = at(s, 'WRIST'); return Math.atan2(Math.abs(w.x - a.x), w.y - a.y) * DEG; }))),
+  /** Distance between the hands, in shoulder widths */
+  hands_apart: fromFront(['SHOULDER', 'WRIST'], ({ at }) => apart(at('left', 'WRIST'), at('right', 'WRIST')) / (apart(at('left', 'SHOULDER'), at('right', 'SHOULDER')) || 1e-6)),
+  foot_lift_left:  footLift('left'),
+  foot_lift_right: footLift('right'),
+  /** The other hip lower (+) than the one they stand on, in degrees */
+  hip_fall_left:  hipFall('left'),
+  hip_fall_right: hipFall('right'),
+  /** Seated: both knees over to one side, in torso lengths */
+  knees_over: fromFront(['HIP', 'KNEE'], ({ at, hx, torso }) => Math.abs((at('left', 'KNEE').x + at('right', 'KNEE').x) / 2 - hx) / torso),
+  /** Lean of the trunk to either side, in degrees from upright */
+  tilt:       simple(FRONT, f => { const v = sideLean(f); return v === null ? null : Math.abs(v); }),
+  /** Lying on one side: degrees between the legs, and the distance between the knees in torso lengths */
+  legs_apart:  fromFront(['HIP', 'ANKLE'], ({ at }) => { const way = s => Math.atan2(at(s, 'ANKLE').y - at(s, 'HIP').y, at(s, 'ANKLE').x - at(s, 'HIP').x) * DEG, d = Math.abs(way('left') - way('right')) % 360; return d > 180 ? 360 - d : d; }),
+  knees_apart: fromFront(['KNEE'], ({ at, torso }) => apart(at('left', 'KNEE'), at('right', 'KNEE')) / torso),
+  feet_apart:  fromFront(['ANKLE'], ({ at, torso }) => apart(at('left', 'ANKLE'), at('right', 'ANKLE')) / torso),
   heel_rise:  simple(SIDE, f => (f.side === 'right' ? f.angles.heelRiseRight : f.angles.heelRiseLeft) ?? null),
 };
 

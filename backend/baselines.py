@@ -8,11 +8,16 @@ from datetime import datetime
 VERSION = 1
 MIN_REPS = 3
 MAX_REPS, MAX_LEVELS, MAX_TEXT = 40, 40, 600_000
-STEP = {"knee_bend": 8, "hip_drop": 0.04, "arm_pull": 0.1, "trunk_lean": 5, "hip_lift": 2, "elbow_up": 0.1, "hands_up": 0.08}
-FAMILIES = ("trunk_lean", "heel_rise", "knee_cave", "knee_outside", "hip_shift", "side_lean", "trunk_rise", "pull_height",
-            "knee_inside", "knee_bend", "hip_line", "hip_bend", "hands_uneven", "press_height")
-MEASURES = {"trunk_lean", "heel_rise", "hip_shift", "side_lean", "trunk_rise", "knee_bend", "hip_sag", "hip_sag_knees", "hip_bend", "hands_uneven"} | {
-    f"{k}_{s}" for k in ("knee_cave", "knee_outside") for s in ("left", "right", "both")} | {"knee_inside_left", "knee_inside_right"}
+STEP = {"knee_bend": 8, "hip_drop": 0.04, "arm_pull": 0.1, "trunk_lean": 5, "hip_lift": 2, "elbow_up": 0.1,
+        "hands_up": 0.08, "elbow_bend": 8, "arm_lower": 10, "hand_up": 0.08, "hips_low": 0.04, "stand_up": 8,
+        "hip_open": 8, "hip_close": 5, "hips_rise": 0.08, "arms_out": 8, "hands_apart": 0.2, "hands_out": 0.2,
+        "knees_over": 0.05, "tilt": 2, "legs_apart": 4, "knees_apart": 0.05, "reach": 0.06}
+FAMILIES = ("trunk_lean", "heel_rise", "knee_cave", "knee_outside", "hip_shift", "side_lean", "knee_inside", "knee_bend",
+            "hip_line", "hip_bend", "hands_uneven", "press_height", "trunk_rise", "pull_height")
+MEASURES = {"hands_uneven", "heel_rise", "hip_bend", "hip_sag", "hip_sag_knees", "hip_shift", "knee_bend",
+            "knee_cave_both", "knee_cave_left", "knee_cave_right", "knee_inside_both", "knee_inside_left",
+            "knee_inside_right", "knee_outside_both", "knee_outside_left", "knee_outside_right", "plank_sag", "side_lean",
+            "trunk_lean", "trunk_rise"}
 _ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 _BASE64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 

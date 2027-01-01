@@ -2,10 +2,10 @@
  * draft_view.js
  * For the admin: checking drafts one at a time. Nobody else sees one until it's approved.
  */
-import { exerciseScene } from '../demos/scenes.js';
+import { exerciseScene, firstView } from '../demos/scenes.js';
 import { playDemo } from '../demos/player.js';
 import { PAIN_AREAS, PATTERNS } from '../exercises/schema.js';
-import { doseText, needsText } from '../exercises/exercise_view.js';
+import { doseText, needsText, viewSwitch, weightCard } from '../exercises/exercise_view.js';
 import { forSide } from '../exercises/coach.js';
 import { canRecord } from './reference.js';
 import { addNote, approveDraft, changeDraft, getDraft, listDrafts, rejectDraft, removeNote, reopenDraft } from './admin.js';
@@ -82,7 +82,8 @@ export function createDraftView(root, app) {
       <p class="guided-lead">${escape(e.summary)}</p>
       <p class="guided-note">${p.family ? [PATTERN_OF[p.family], STANCE[p.stance]].filter(Boolean).join(', ') : PATTERN[p.pattern]} · ${LEVELS[p.level]} · ${doseText(dose)}${draft.edited ? ' · edited by you' : ''}</p>
       ${waiting ? '' : `<div class="guided-outcome"><p>${draft.status === 'approved' ? 'Approved. Everyone can use it.' : `Rejected.${draft.note ? ` ${escape(draft.note)}` : ''}`}</p></div>`}
-      <div class="movement-demo"></div>
+      <div class="demo-tile tile is-sun"><div class="movement-demo"></div>${viewSwitch(guide, firstView(guide))}</div>
+      ${weightCard(guide)}
       <ol class="exercise-steps">${spoken.guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
       <p class="guided-note"><strong>${escape(guide.safety)}</strong></p>
       ${guide.camera ? `<p class="guided-note"><strong>Camera:</strong> ${escape(spoken.guide.camera)}</p>` : ''}
@@ -112,7 +113,9 @@ export function createDraftView(root, app) {
           <button class="btn-ghost" data-go="reopen">${draft.status === 'approved' ? 'Take it away from users and edit it' : 'Move back to drafts'}</button>
         </div>`}
       <div class="guided-actions">${waiting && inOrder('draft').some(d => d.id !== e.id) ? '<button class="guided-link" data-go="skip">Go to the next one</button>' : ''}<button class="guided-link" data-go="list">All new exercises</button></div>`);
-    playDemo($('.movement-demo'), exerciseScene(guide.demo, { view: guide.views?.[0] ?? null, side: dose.each_side ? 'left' : null }), `Animated demo of ${escape(e.name)}`);
+    const play = view => playDemo($('.movement-demo'), exerciseScene(guide.demo, { view, side: dose.each_side ? 'left' : null }), `Animated demo of ${escape(e.name)}`);
+    play(firstView(guide));
+    root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { root.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-pressed', x === b)); play(b.dataset.view); }));
 
     const here = visit;
     /** A note that was typed but not saved would be lost by moving on. */

@@ -264,7 +264,7 @@ test('a guided stretch runs on time alone, for each side', () => {
 });
 
 test('a demo made from poses keeps limbs the same length', () => {
-  for (const ex of index.map(e => load(e.id)).filter(e => e.guide.demo.poses)) {
+  for (const ex of index.map(e => load(e.id)).filter(e => e.guide.demo.poses && !Array.isArray(e.guide.demo.wide))) {
     const { poses } = ex.guide.demo, long = (p, l, i) => Math.hypot(p[l][i][0] - p[l][i + 1][0], p[l][i][1] - p[l][i + 1][1]);
     for (const p of poses) for (const l of ['trunk', 'nearArm', 'farArm', 'nearLeg', 'farLeg']) for (let i = 0; i + 1 < p[l].length; i++) assert.ok(Math.abs(long(p, l, i) - long(poses[0], l, i)) < 4, `${ex.id} ${l} ${i}`);
     const s = poseScene(ex.guide.demo);

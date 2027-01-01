@@ -13,6 +13,11 @@ const LIMIT = {
   arm_pull: ['Elbow height', true], elbow_up: ['How far down', true], hands_up: ['Hand height, as a share of the trunk', true], hands_uneven: ['Hands uneven, as a share of the trunk', true],
   hip_drop: ['How far down, as a share of standing height', true], knee_inside: ['Knee inside the foot, as a share of the trunk', true], knee_outside: ['Knee outside the toes, as a share of the trunk', true],
   back_change: ['Change in the bend of the back'], hip_bend: ['Bend at the hips'], hip_sag: ['Hips below the body line'], knee_bend: ['Bend at the knees'], trunk_lean: ['Lean of the trunk'], trunk_rise: ['Trunk lifted by'],
+  elbow_bend: ['Bend at the elbows'], arm_raise: ['Upper arm from the trunk'], arm_lower: ['Upper arm down from overhead'], forearm_tilt: ['Forearm away from vertical'], arms_out: ['Arms out to the side'], arms_high: ['Arms out to the side'],
+  reach: ['Hands in front, as a share of the trunk', true], hand_up: ['Hand height, as a share of the trunk', true], hips_up: ['Hips above the shoulders, as a share of the trunk', true], hips_low: ['How far down, as a share of standing height', true],
+  hands_out: ['Hands in front of the feet, as a share of the trunk', true], hands_speed: ['Speed of the hands, as a share of the trunk each second', true], hands_apart: ['Distance between the hands, as a share of shoulder width', true],
+  stand_up: ['Knee straightened from a right angle'], hip_open: ['Thigh opened from a right angle'], hip_close: ['Thigh past a right angle, towards the trunk'], hips_rise: ['Hip height, where 100% is level with the shoulders', true], foot_lift: ['Foot height, as a share of the trunk', true], hip_fall: ['Other hip lower by'], knees_over: ['Knees to the side, as a share of the trunk', true],
+  tilt: ['Lean to the side'], legs_apart: ['Angle between the legs'], knees_apart: ['Distance between the knees, as a share of the trunk', true], feet_apart: ['Distance between the feet, as a share of the trunk', true], hip_sag_knees: ['Hips below the body line'], plank_sag: ['Hips below the body line in the plank'], hip_lift: ['Hips above the body line'],
 };
 const about = f => LIMIT[f.measure.replace(/_(\{side\}|left|right|both)$/, '')] ?? [f.measure.replaceAll('_', ' ')];
 

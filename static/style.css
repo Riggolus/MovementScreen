@@ -1547,6 +1547,8 @@ body:has(.workout, #view-recording.active, #onboarding-overlay:not(.hidden)) .he
 .d-bone { stroke: #fff; stroke-width: 1.8; }
 .d-arc { stroke: #fff; stroke-width: 3.5; }
 .d-joint { fill: #fff; stroke: var(--text); stroke-width: 1.5; }
+.demo-svg .d-mat, .thumb .d-mat { fill: rgba(255,255,255,.45); stroke: none; }
+.demo-svg .d-pillow, .thumb .d-pillow { fill: #fff; stroke: none; }
 .demo-svg .d-floor { stroke: rgba(43,28,77,.18); stroke-width: 2; }
 .demo-svg .d-prop { stroke: #8a7bb0; stroke-width: 3; }
 .demo-svg .d-text { font: 600 11px Outfit, sans-serif; fill: var(--text-2); text-anchor: middle; }
@@ -1938,6 +1940,11 @@ body:has(.workout, #view-recording.active, #onboarding-overlay:not(.hidden)) .he
 .demo-tile.is-low .demo-svg { height: 200px; }
 .demo-tile .unit-switch { background: rgba(255,255,255,.55); }
 .demo-tile .unit-switch button { min-width: 76px; }
+.weight-card { padding: 16px 18px; margin: 0 0 14px; }
+.weight-card h2 { margin: 0 0 10px; font-size: 17px; }
+.weight-card div { display: flex; gap: 10px; }
+.weight-card svg { flex: 1; min-width: 0; max-width: 260px; background: var(--sun); border-radius: 14px; }
+.weight-card p { margin: 10px 0 0; }
 .joint-chart[hidden] { display: none; }
 .joint-chart { padding: 14px 18px 8px; margin-bottom: 18px; }
 .joint-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
